@@ -1505,7 +1505,9 @@ function finishSchema(
   const exactTuple =
     Array.isArray(schema.prefixItems) && convertTuple(out, schema.prefixItems, schema, ctx)
   if (isUnevaluatedAdditional(schema)) {
-    out.additionalProperties = convertAdditional(schema.unevaluatedProperties, ctx)
+    const additional = convertAdditional(schema.unevaluatedProperties, ctx)
+    // Code generators read `{ not: {} }` there as a map of any value, but `false` as closed.
+    out.additionalProperties = jsonKey(additional) === '{"not":{}}' ? false : additional
   }
   const names = enumNames(schema, ctx)
   if (names !== undefined) {
