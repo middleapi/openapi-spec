@@ -2803,6 +2803,27 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('keeps the empty allOf members of a schema a $ref points into', () => {
+    const r = '#/components/schemas/'
+    const schemas = convert({
+      components: {
+        schemas: {
+          // Written before the schema, and after it, so either order counts.
+          Early: { $ref: `${r}Rules/allOf/1` },
+          Rules: {
+            allOf: [{ if: { required: ['a'] }, then: { required: ['b'] } }, { maxLength: 3 }],
+          },
+          Late: { $ref: `${r}Rules/allOf/1` },
+          Other: {
+            allOf: [{ if: { required: ['a'] }, then: { required: ['b'] } }, { maxLength: 3 }],
+          },
+        },
+      },
+    }).components?.schemas
+    expect(schemas?.Rules).toEqual({ allOf: [{}, { maxLength: 3 }] })
+    expect(schemas?.Other).toEqual({ allOf: [{ maxLength: 3 }] })
+  })
+
   it('keeps an allOf member that is still being converted around a cycle', () => {
     // The inner schema is done while the outer one has no keys yet.
     const outer: Record<string, unknown> = {}
