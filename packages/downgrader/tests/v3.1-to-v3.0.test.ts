@@ -2797,6 +2797,21 @@ describe('downgradeSchemaV31ToV30', () => {
         allOf: [{ $comment: 'c' }, { type: 'string' }, {}, rule('a', 'b')],
       }),
     ).toEqual({ allOf: [{ type: 'string' }] })
+    // Also once a union of such members, or of one and null, merges into one.
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'object',
+        allOf: [
+          { anyOf: [rule('a', 'b'), { type: 'null' }] },
+          { anyOf: [rule('a', 'b'), rule('a', 'b')] },
+        ],
+      }),
+    ).toEqual({ type: 'object' })
+    expect(
+      downgradeSchemaV31ToV30({ allOf: [{ allOf: [rule('a', 'b')] }, { minLength: 1 }] }),
+    ).toEqual({
+      allOf: [{ minLength: 1 }],
+    })
     // An anyOf or oneOf branch that matches every value stays.
     expect(downgradeSchemaV31ToV30({ anyOf: [rule('a', 'b'), { type: 'string' }] })).toEqual({
       anyOf: [{}, { type: 'string' }],

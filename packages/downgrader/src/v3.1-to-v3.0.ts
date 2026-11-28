@@ -133,11 +133,12 @@ const nullableUnions: [schema: Record<string, unknown>, input: object, key: 'any
 // into. They keep it, so the `$ref` still resolves.
 const unionTargets = new Set<unknown>()
 
-// Converted schemas with an `allOf` member that is empty, such as one that
-// held only the `if` and `then` 3.0 lacks. It matches every value, and Redocly
-// warns on it, so it is removed once the whole input is converted, since a
-// cycle can meet a member before its conversion is done.
-const emptyMembers: [schema: Record<string, unknown>, input: object][] = []
+// Converted schemas with an `allOf`, whose empty members, such as one that
+// held only the `if` and `then` 3.0 lacks, match every value, and Redocly
+// warns on them. They are removed once the whole input is converted, since a
+// cycle can meet a member before its conversion is done, and `mergeNullable`
+// can empty one, as an `anyOf` of such a member and null.
+const allOfSchemas: [schema: Record<string, unknown>, input: object][] = []
 
 // Input schemas whose `allOf` a `$ref` kept as written points into. They keep
 // every member, so the `$ref` still resolves to the same one.
@@ -1545,8 +1546,8 @@ function finishSchema(
     constOutsideEnum ||
     schema.readOnly === true ||
     schema.writeOnly === true
-  if (Array.isArray(out.allOf) && out.allOf.some(isEmptyRecord)) {
-    emptyMembers.push([out, schema])
+  if (Array.isArray(out.allOf)) {
+    allOfSchemas.push([out, schema])
   }
   // 3.0 lacks `patternProperties`, and `additionalProperties` beside it is
   // dropped, as it would reject the properties `patternProperties` allowed.
@@ -1826,8 +1827,12 @@ function downgradeV30(root: unknown, convert: Convert): unknown {
         }
       }
     }
-    for (const [schema, input] of emptyMembers) {
-      if (!allOfTargets.has(input) && Array.isArray(schema.allOf)) {
+    for (const [schema, input] of allOfSchemas) {
+      if (
+        Array.isArray(schema.allOf) &&
+        schema.allOf.some(isEmptyRecord) &&
+        !allOfTargets.has(input)
+      ) {
         const members = schema.allOf.filter((member) => !isEmptyRecord(member))
         if (members.length === 0) {
           delete schema.allOf
@@ -1850,7 +1855,7 @@ function downgradeV30(root: unknown, convert: Convert): unknown {
     // Cleared even when conversion throws, so nothing keeps the input alive.
     nullableUnions.length = 0
     unionTargets.clear()
-    emptyMembers.length = 0
+    allOfSchemas.length = 0
     allOfTargets.clear()
     refTargets.clear()
     cutHolders.clear()
