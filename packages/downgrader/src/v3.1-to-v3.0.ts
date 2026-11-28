@@ -133,6 +133,17 @@ const nullableUnions: [schema: Record<string, unknown>, input: object, key: 'any
 // into. They keep it, so the `$ref` still resolves.
 const unionTargets = new Set<unknown>()
 
+// Converted schemas with an `allOf`, whose empty members, such as one that
+// held only the `if` and `then` 3.0 lacks, match every value, and Redocly
+// warns on them. They are removed once the whole input is converted, since a
+// cycle can meet a member before its conversion is done, and `mergeNullable`
+// can empty one, as an `anyOf` of such a member and null.
+const allOfSchemas: [schema: Record<string, unknown>, input: object][] = []
+
+// Input schemas whose `allOf` a `$ref` kept as written points into. They keep
+// every member, so the `$ref` still resolves to the same one.
+const allOfTargets = new Set<unknown>()
+
 // Input schemas a `$ref` kept as written points to, for `scalarOneOf`.
 const refTargets = new Set<unknown>()
 
@@ -495,6 +506,9 @@ function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
         unionTargets.add(resolvePointer(ref.slice(0, at), ctx))
       }
     }
+    for (let at = ref.indexOf('/allOf/'); at !== -1; at = ref.indexOf('/allOf/', at + 1)) {
+      allOfTargets.add(resolvePointer(ref.slice(0, at), ctx))
+    }
     const target = resolvePointer(ref, ctx)
     refTargets.add(target)
     // A `$ref` kept as written loses what its target loses. Converting the
@@ -617,6 +631,10 @@ function loosened(out: object): object {
 
 function isLoose(value: unknown): boolean {
   return typeof value === 'object' && value !== null && LOOSE.has(value)
+}
+
+function isEmptyRecord(value: unknown): boolean {
+  return isRecord(value) && Object.keys(value).length === 0
 }
 
 // With no in-place applicator beside it, it means exactly `additionalProperties`.
@@ -1528,6 +1546,9 @@ function finishSchema(
     constOutsideEnum ||
     schema.readOnly === true ||
     schema.writeOnly === true
+  if (Array.isArray(out.allOf)) {
+    allOfSchemas.push([out, schema])
+  }
   // 3.0 lacks `patternProperties`, and `additionalProperties` beside it is
   // dropped, as it would reject the properties `patternProperties` allowed.
   // Code generators read a missing one as allowing no other properties.
@@ -1806,6 +1827,20 @@ function downgradeV30(root: unknown, convert: Convert): unknown {
         }
       }
     }
+    for (const [schema, input] of allOfSchemas) {
+      if (
+        Array.isArray(schema.allOf) &&
+        schema.allOf.some(isEmptyRecord) &&
+        !allOfTargets.has(input)
+      ) {
+        const members = schema.allOf.filter((member) => !isEmptyRecord(member))
+        if (members.length === 0) {
+          delete schema.allOf
+        } else {
+          schema.allOf = members
+        }
+      }
+    }
     // A loop of such `$ref`s, which in 3.1 admits only null, would match
     // nothing, so each keeps its pair.
     if (collapsedPairs.length > 0) {
@@ -1820,6 +1855,8 @@ function downgradeV30(root: unknown, convert: Convert): unknown {
     // Cleared even when conversion throws, so nothing keeps the input alive.
     nullableUnions.length = 0
     unionTargets.clear()
+    allOfSchemas.length = 0
+    allOfTargets.clear()
     refTargets.clear()
     cutHolders.clear()
     collapsedPairs.length = 0

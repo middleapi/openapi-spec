@@ -2780,6 +2780,77 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({ type: 'array', items: {} })
   })
 
+  it('drops allOf members left empty, as an if and then in each member become', () => {
+    const rule = (a: string, b: string): OpenAPIV3_1.SchemaObject => ({
+      if: { properties: { plan: { const: a } }, required: ['plan'] },
+      then: { properties: { lifetime: { const: b } } },
+    })
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'object',
+        properties: { plan: { type: 'string' } },
+        allOf: [rule('free', 'no'), rule('paid', 'yes')],
+      }),
+    ).toEqual({ type: 'object', properties: { plan: { type: 'string' } } })
+    expect(
+      downgradeSchemaV31ToV30({
+        allOf: [{ $comment: 'c' }, { type: 'string' }, {}, rule('a', 'b')],
+      }),
+    ).toEqual({ allOf: [{ type: 'string' }] })
+    // Also once a union of such members, or of one and null, merges into one.
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'object',
+        allOf: [
+          { anyOf: [rule('a', 'b'), { type: 'null' }] },
+          { anyOf: [rule('a', 'b'), rule('a', 'b')] },
+        ],
+      }),
+    ).toEqual({ type: 'object' })
+    expect(
+      downgradeSchemaV31ToV30({ allOf: [{ allOf: [rule('a', 'b')] }, { minLength: 1 }] }),
+    ).toEqual({
+      allOf: [{ minLength: 1 }],
+    })
+    // An anyOf or oneOf branch that matches every value stays.
+    expect(downgradeSchemaV31ToV30({ anyOf: [rule('a', 'b'), { type: 'string' }] })).toEqual({
+      anyOf: [{}, { type: 'string' }],
+    })
+  })
+
+  it('keeps the empty allOf members of a schema a $ref points into', () => {
+    const r = '#/components/schemas/'
+    const schemas = convert({
+      components: {
+        schemas: {
+          // Written before the schema, and after it, so either order counts.
+          Early: { $ref: `${r}Rules/allOf/1` },
+          Rules: {
+            allOf: [{ if: { required: ['a'] }, then: { required: ['b'] } }, { maxLength: 3 }],
+          },
+          Late: { $ref: `${r}Rules/allOf/1` },
+          Other: {
+            allOf: [{ if: { required: ['a'] }, then: { required: ['b'] } }, { maxLength: 3 }],
+          },
+        },
+      },
+    }).components?.schemas
+    expect(schemas?.Rules).toEqual({ allOf: [{}, { maxLength: 3 }] })
+    expect(schemas?.Other).toEqual({ allOf: [{ maxLength: 3 }] })
+  })
+
+  it('keeps an allOf member that is still being converted around a cycle', () => {
+    // The inner schema is done while the outer one has no keys yet.
+    const outer: Record<string, unknown> = {}
+    const inner = { allOf: [outer, { type: 'object' }] }
+    outer.allOf = [inner]
+    const out = downgradeSchemaV31ToV30(outer as OpenAPIV3_1.SchemaObject) as {
+      allOf: [{ allOf: unknown[] }]
+    }
+    expect(out.allOf[0].allOf).toEqual([out, { type: 'object' }])
+    expect(out.allOf[0].allOf[0]).toBe(out)
+  })
+
   it('turns a propertyNames enum, as Zod writes a record with enum keys, into one property per name', () => {
     const value = { type: 'number' } as const
     expect(
@@ -3839,7 +3910,8 @@ describe('downgradeSchemaV31ToV30', () => {
           },
         },
       }).components?.schemas?.C
-      expect(c).toHaveProperty('allOf', [{}])
+      // The `$ref` is cut to `{}`, which the `allOf` then drops.
+      expect(c).not.toHaveProperty('allOf')
       expect(c).toHaveProperty(['properties', 'p', 'anyOf'])
     })
 
@@ -3883,7 +3955,7 @@ describe('downgradeSchemaV31ToV30', () => {
       })
       expect(out).toHaveProperty(['properties', 'either'], {
         anyOf: [
-          { allOf: [{}, extra] },
+          { allOf: [extra] },
           {
             type: 'object',
             properties: { kind: { type: 'string', enum: ['other'] } },
@@ -3909,7 +3981,7 @@ describe('downgradeSchemaV31ToV30', () => {
           },
         },
       }).components?.schemas
-      expect(schemas?.Link).toEqual({ allOf: [{}] })
+      expect(schemas?.Link).toEqual({})
       expect(schemas?.Tree).toHaveProperty(['properties', 'next'], {
         anyOf: [{ $ref: `${r}Link` }, { type: 'string', nullable: true, enum: [null] }],
       })
