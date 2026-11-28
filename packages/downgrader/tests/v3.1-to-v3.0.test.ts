@@ -3144,6 +3144,18 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(
       downgradeSchemaV31ToV30({ properties, unevaluatedProperties: { type: ['integer', 'null'] } }),
     ).toEqual({ properties, additionalProperties: { type: 'integer', nullable: true } })
+    // A schema that rejects every value closes the object the way code generators read.
+    expect(downgradeSchemaV31ToV30({ properties, unevaluatedProperties: { not: {} } })).toEqual({
+      properties,
+      additionalProperties: false,
+    })
+    expect(downgradeSchemaV31ToV30({ properties, unevaluatedProperties: { not: true } })).toEqual({
+      properties,
+      additionalProperties: false,
+    })
+    expect(
+      downgradeSchemaV31ToV30({ properties, unevaluatedProperties: { not: { type: 'string' } } }),
+    ).toEqual({ properties, additionalProperties: { not: { type: 'string' } } })
     // The variants of a closed union stay exclusive.
     expect(
       downgradeSchemaV31ToV30({
