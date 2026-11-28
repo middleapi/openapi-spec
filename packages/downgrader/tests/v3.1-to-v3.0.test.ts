@@ -2780,6 +2780,41 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({ type: 'array', items: {} })
   })
 
+  it('drops allOf members left empty, as an if and then in each member become', () => {
+    const rule = (a: string, b: string): OpenAPIV3_1.SchemaObject => ({
+      if: { properties: { plan: { const: a } }, required: ['plan'] },
+      then: { properties: { lifetime: { const: b } } },
+    })
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'object',
+        properties: { plan: { type: 'string' } },
+        allOf: [rule('free', 'no'), rule('paid', 'yes')],
+      }),
+    ).toEqual({ type: 'object', properties: { plan: { type: 'string' } } })
+    expect(
+      downgradeSchemaV31ToV30({
+        allOf: [{ $comment: 'c' }, { type: 'string' }, {}, rule('a', 'b')],
+      }),
+    ).toEqual({ allOf: [{ type: 'string' }] })
+    // An anyOf or oneOf branch that matches every value stays.
+    expect(downgradeSchemaV31ToV30({ anyOf: [rule('a', 'b'), { type: 'string' }] })).toEqual({
+      anyOf: [{}, { type: 'string' }],
+    })
+  })
+
+  it('keeps an allOf member that is still being converted around a cycle', () => {
+    // The inner schema is done while the outer one has no keys yet.
+    const outer: Record<string, unknown> = {}
+    const inner = { allOf: [outer, { type: 'object' }] }
+    outer.allOf = [inner]
+    const out = downgradeSchemaV31ToV30(outer as OpenAPIV3_1.SchemaObject) as {
+      allOf: [{ allOf: unknown[] }]
+    }
+    expect(out.allOf[0].allOf).toEqual([out, { type: 'object' }])
+    expect(out.allOf[0].allOf[0]).toBe(out)
+  })
+
   it('turns a propertyNames enum, as Zod writes a record with enum keys, into one property per name', () => {
     const value = { type: 'number' } as const
     expect(
@@ -3839,7 +3874,8 @@ describe('downgradeSchemaV31ToV30', () => {
           },
         },
       }).components?.schemas?.C
-      expect(c).toHaveProperty('allOf', [{}])
+      // The `$ref` is cut to `{}`, which the `allOf` then drops.
+      expect(c).not.toHaveProperty('allOf')
       expect(c).toHaveProperty(['properties', 'p', 'anyOf'])
     })
 
@@ -3883,7 +3919,7 @@ describe('downgradeSchemaV31ToV30', () => {
       })
       expect(out).toHaveProperty(['properties', 'either'], {
         anyOf: [
-          { allOf: [{}, extra] },
+          { allOf: [extra] },
           {
             type: 'object',
             properties: { kind: { type: 'string', enum: ['other'] } },
@@ -3909,7 +3945,7 @@ describe('downgradeSchemaV31ToV30', () => {
           },
         },
       }).components?.schemas
-      expect(schemas?.Link).toEqual({ allOf: [{}] })
+      expect(schemas?.Link).toEqual({})
       expect(schemas?.Tree).toHaveProperty(['properties', 'next'], {
         anyOf: [{ $ref: `${r}Link` }, { type: 'string', nullable: true, enum: [null] }],
       })

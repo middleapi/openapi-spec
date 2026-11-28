@@ -619,6 +619,10 @@ function isLoose(value: unknown): boolean {
   return typeof value === 'object' && value !== null && LOOSE.has(value)
 }
 
+function isEmptyRecord(value: unknown): boolean {
+  return isRecord(value) && Object.keys(value).length === 0
+}
+
 // With no in-place applicator beside it, it means exactly `additionalProperties`.
 function isUnevaluatedAdditional(schema: Record<string, unknown>): boolean {
   return (
@@ -1528,6 +1532,19 @@ function finishSchema(
     constOutsideEnum ||
     schema.readOnly === true ||
     schema.writeOnly === true
+  // A member left empty, such as one that held only the `if` and `then` 3.0
+  // lacks, matches every value, and Redocly warns on it. One still being
+  // converted, around a cycle, may only be empty so far.
+  if (Array.isArray(out.allOf) && out.allOf.some(isEmptyRecord)) {
+    const members = out.allOf.filter(
+      (member) => !isEmptyRecord(member) || ctx.converting.includes(member as object),
+    )
+    if (members.length === 0) {
+      delete out.allOf
+    } else {
+      out.allOf = members
+    }
+  }
   // 3.0 lacks `patternProperties`, and `additionalProperties` beside it is
   // dropped, as it would reject the properties `patternProperties` allowed.
   // Code generators read a missing one as allowing no other properties.
