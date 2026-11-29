@@ -1,4 +1,4 @@
-import { Router } from '@openapi-spec/router'
+import { createPrefixMatcher, Router } from '@openapi-spec/router'
 
 import { expectMatches, routerOf } from './helpers'
 
@@ -178,6 +178,7 @@ describe('Router', () => {
         ),
       )
       expect(router.match('GET', '/a/x/b')).toBeUndefined()
+      expect(() => createPrefixMatcher('/{+a}/x/{+b}')).toThrowError(TypeError)
     })
 
     it('accepts `{+` more than once when only one is a catch-all param', () => {

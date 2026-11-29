@@ -65,7 +65,7 @@ describe('createPrefixMatcher', () => {
       '/o/r': false,
       '/o/r/blobs/a': false,
     })
-    expectPrefix('/files/{+path}/{+more}/x', {
+    expectPrefix('/files/{+path}/x', {
       '/files': true,
       '/files/a/b/info': true,
       '/filesx': false,
