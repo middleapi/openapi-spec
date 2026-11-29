@@ -44,11 +44,18 @@ interface CatchAll<T> {
   /**
    * Sorts the more specific of two catch-alls starting at the same segment
    * first: a digit for each segment after the param, from the last one, `0`
-   * for a literal, `1` for a template and `2` for a param, then `3`, for none,
-   * then the keys of its templates, from the last one.
+   * for a literal, `1` and its key for a template and `2` for a param, then
+   * `3`, for none.
    */
-  readonly order: string
+  readonly key: string
   readonly route: Route<T>
+}
+
+/** The child for a template at a node, with the template's key and texts. */
+interface TemplateChild<T> {
+  readonly key: string
+  readonly texts: readonly string[]
+  readonly node: Node<T>
 }
 
 interface Node<T> {
@@ -59,7 +66,7 @@ interface Node<T> {
   /** The only literal child, while `literal` holds its text. */
   literalNode: Node<T> | undefined
   /** The children for segments with a template, most specific first. */
-  templates: { readonly template: Template; readonly node: Node<T> }[] | undefined
+  templates: TemplateChild<T>[] | undefined
   param: Node<T> | undefined
   /** The routes whose catch-all param starts here, most specific first. */
   catchAlls: CatchAll<T>[] | undefined
@@ -517,7 +524,6 @@ function addCatchAll<T>(
 ): void {
   const tail: (string | Template | undefined)[] = []
   let order = '3'
-  let keys = ''
   for (let i = index + 1; i < parts.length; i++) {
     const after = toSegment(parts[i]!, i - parts.length)
     if (typeof after === 'string') {
@@ -526,8 +532,7 @@ function addCatchAll<T>(
     } else if ('texts' in after) {
       tail.push(after)
       pushTemplateParams(params, after, i - parts.length)
-      order = `1${order}`
-      keys = after.key + keys
+      order = `1${after.key}${order}`
     } else {
       tail.push(undefined)
       params.push(after)
@@ -538,8 +543,8 @@ function addCatchAll<T>(
   // A stable sort keeps a route with the same segments as an earlier one
   // after it, where it never matches.
   node.catchAlls ??= []
-  node.catchAlls.push({ tail, order: order + keys, route: { data, params, tail: tail.length } })
-  node.catchAlls.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0))
+  node.catchAlls.push({ tail, key: order, route: { data, params, tail: tail.length } })
+  node.catchAlls.sort(byKey)
 }
 
 function pushTemplateParams(
@@ -562,15 +567,20 @@ function pushTemplateParams(
 function templateChild<T>(node: Node<T>, template: Template): Node<T> {
   const templates = (node.templates ??= [])
   for (const entry of templates) {
-    if (entry.template.key === template.key) {
+    if (entry.key === template.key) {
       return entry.node
     }
   }
 
   const child = { ...EMPTY_NODE }
-  templates.push({ template, node: child })
-  templates.sort((a, b) => (a.template.key < b.template.key ? -1 : 1))
+  templates.push({ key: template.key, texts: template.texts, node: child })
+  templates.sort(byKey)
   return child
+}
+
+/** Sorts templates and catch-alls, most specific first. */
+function byKey(a: { readonly key: string }, b: { readonly key: string }): number {
+  return a.key < b.key ? -1 : a.key > b.key ? 1 : 0
 }
 
 function literalChild<T>(node: Node<T>, segment: string): Node<T> {
@@ -812,12 +822,12 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
  * compiles it only for route sets with templates.
  */
 function findTemplate<T>(
-  templates: readonly { readonly template: Template; readonly node: Node<T> }[],
+  templates: readonly TemplateChild<T>[],
   segments: readonly string[],
   index: number,
 ): Route<T> | undefined {
-  for (const { template, node } of templates) {
-    if (templateValue(template.texts, segments[index]!) !== undefined) {
+  for (const { texts, node } of templates) {
+    if (templateValue(texts, segments[index]!) !== undefined) {
       const route = find(node, segments, index + 1)
       if (route !== undefined) {
         return route
