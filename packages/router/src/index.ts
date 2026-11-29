@@ -643,16 +643,16 @@ function toSegment(text: string, index: number): Segment {
 }
 
 /**
- * The value of the param in a decoded segment that matches its template, or
- * `undefined` if the segment does not. Values are never empty.
+ * Whether a decoded segment matches a template, with a non-empty value
+ * between its texts. It slices nothing, as most segments it checks are
+ * not taken.
  */
-function templateValue(template: Template, segment: string): string | undefined {
-  const end = segment.length - template.after.length
-  return end > template.before.length &&
+function matchesTemplate(template: Template, segment: string): boolean {
+  return (
+    segment.length - template.after.length > template.before.length &&
     segment.startsWith(template.before) &&
     segment.endsWith(template.after)
-    ? segment.slice(template.before.length, end)
-    : undefined
+  )
 }
 
 /**
@@ -664,7 +664,7 @@ function matchesPart(expected: string | Template | undefined, segment: string): 
     ? segment !== ''
     : typeof expected === 'string'
       ? segment === expected
-      : templateValue(expected, segment) !== undefined
+      : matchesTemplate(expected, segment)
 }
 
 /**
@@ -791,7 +791,7 @@ function findTemplate<T>(
   index: number,
 ): Route<T> | undefined {
   for (const { template, node } of templates) {
-    if (templateValue(template, segments[index]!) !== undefined) {
+    if (matchesTemplate(template, segments[index]!)) {
       const route = find(node, segments, index + 1)
       if (route !== undefined) {
         return route
@@ -831,7 +831,7 @@ function toParams<T>(route: Route<T>, segments: readonly string[]): Record<strin
   for (const { name, index, catchAll, template } of route.params!) {
     let value = segments[index < 0 ? segments.length + index : index]!
     if (template !== undefined) {
-      value = templateValue(template, value)!
+      value = value.slice(template.before.length, value.length - template.after.length)
     }
 
     // Faster than `segments.slice(index, end).join('/')`. A template literal
