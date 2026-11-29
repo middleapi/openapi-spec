@@ -44,8 +44,8 @@ interface CatchAll<T> {
   /**
    * Sorts the more specific of two catch-alls starting at the same segment
    * first: a digit for each segment after the param, from the last one, `0`
-   * for a literal, `1` for a template and `2` for a param, then `3`, for none,
-   * then the keys of its templates, from the last one.
+   * for a literal, `1` and its key for a template and `2` for a param, then
+   * `3`, for none.
    */
   readonly order: string
   readonly route: Route<T>
@@ -517,7 +517,6 @@ function addCatchAll<T>(
 ): void {
   const tail: (string | Template | undefined)[] = []
   let order = '3'
-  let keys = ''
   for (let i = index + 1; i < parts.length; i++) {
     const after = toSegment(parts[i]!, i - parts.length)
     if (typeof after === 'string') {
@@ -526,8 +525,7 @@ function addCatchAll<T>(
     } else if ('texts' in after) {
       tail.push(after)
       pushTemplateParams(params, after, i - parts.length)
-      order = `1${order}`
-      keys = after.key + keys
+      order = `1${after.key}${order}`
     } else {
       tail.push(undefined)
       params.push(after)
@@ -538,7 +536,7 @@ function addCatchAll<T>(
   // A stable sort keeps a route with the same segments as an earlier one
   // after it, where it never matches.
   node.catchAlls ??= []
-  node.catchAlls.push({ tail, order: order + keys, route: { data, params, tail: tail.length } })
+  node.catchAlls.push({ tail, order, route: { data, params, tail: tail.length } })
   node.catchAlls.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0))
 }
 

@@ -159,6 +159,17 @@ describe('params with text around them in a segment', () => {
     }
   })
 
+  it('ranks the one with more literal text first after a catch-all param, before the segments ahead of it', () => {
+    const paths = ['/f/{+p}/{x}/{a}.{b}', '/f/{+p}/{name}.json'] as const
+
+    for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
+      expectMatches(router, {
+        '/f/x/y/z.json': ['/f/{+p}/{name}.json', { p: 'x/y', name: 'z' }],
+        '/f/x/y/z.xml': ['/f/{+p}/{x}/{a}.{b}', { p: 'x', x: 'y', a: 'z', b: 'xml' }],
+      })
+    }
+  })
+
   it('matches routes added after requests', () => {
     const router = new Router<string>()
     router.add('GET', '/r/{id}', 'param')
