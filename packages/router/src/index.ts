@@ -790,9 +790,10 @@ function findTemplate<T>(
   segments: readonly string[],
   index: number,
 ): Route<T> | undefined {
-  for (const { template, node } of templates) {
-    if (matchesTemplate(template, segments[index]!)) {
-      const route = find(node, segments, index + 1)
+  const segment = segments[index]!
+  for (let i = 0; i < templates.length; i++) {
+    if (matchesTemplate(templates[i]!.template, segment)) {
+      const route = find(templates[i]!.node, segments, index + 1)
       if (route !== undefined) {
         return route
       }
