@@ -121,6 +121,7 @@ describe('params with text around them in a segment', () => {
         '/f/a.tar.gz': ['/f/{name}.tar.gz', { name: 'a' }],
         '/f/a.gz': ['/f/{name}.gz', { name: 'a' }],
         '/g/x/a.tar.gz': ['/g/{+p}/{name}.tar.gz', { p: 'x', name: 'a' }],
+        '/g/x/a.gz': ['/g/{+p}/{name}.gz', { p: 'x', name: 'a' }],
       })
     }
   })
