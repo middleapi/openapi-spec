@@ -98,6 +98,17 @@ describe('params with text around them in a segment', () => {
     }
   })
 
+  it('keeps that order whatever segments follow them', () => {
+    const paths = ['/{a}.{b}/{c}', '/{a}b/b'] as const
+
+    for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
+      expect(router.match('GET', '/x.yb/b')).toStrictEqual({
+        data: '/{a}.{b}/{c}',
+        params: { a: 'x', b: 'yb', c: 'b' },
+      })
+    }
+  })
+
   it('keeps braces literal around other names, and segments where two params touch', () => {
     const router = routerOf('/a/{x}{y}', '/b/{x}.{a.b}', '/c/{+x}.json')
 
