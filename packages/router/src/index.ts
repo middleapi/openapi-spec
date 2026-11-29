@@ -117,6 +117,13 @@ const TEMPLATE_PARAM = /\{([\w-]+)\}/
 /** Two `{name}` params with no `/` between them, so in one segment. */
 const TWO_IN_SEGMENT = /\{[\w-]+\}[^/]*\{[\w-]+\}/
 
+/**
+ * A `}` with more of its segment after it, as the first of two params in a
+ * segment has. Most paths have none, and this pattern rules them out at about
+ * half the cost of `TWO_IN_SEGMENT`.
+ */
+const TEXT_AFTER_BRACE = /\}[^/]/
+
 const FILTER_AFTER = 1024
 
 /**
@@ -263,7 +270,7 @@ function addParsed<T>(
  * params.
  */
 function checkParams(path: `/${string}`): void {
-  if (TWO_IN_SEGMENT.test(path)) {
+  if (TEXT_AFTER_BRACE.test(path) && TWO_IN_SEGMENT.test(path)) {
     throw new TypeError(
       `OpenAPI path "${path}" has more than one param in a segment, but only one is supported per segment.`,
     )
