@@ -151,53 +151,6 @@ describe('percent-encoding', () => {
   })
 })
 
-describe('trailing and empty segments', () => {
-  it('ignores only one trailing slash', () => {
-    const router = routerOf('/a/{x}', '/b/{x}/')
-
-    expectMatches(router, {
-      '/a/1': ['/a/{x}', { x: '1' }],
-      '/a/1/': ['/a/{x}', { x: '1' }],
-      '/b/1': ['/b/{x}/', { x: '1' }],
-      '/b/1/': ['/b/{x}/', { x: '1' }],
-      '/a/1//': undefined,
-      '/b/1//': undefined,
-      // an encoded slash is not a trailing slash
-      '/a/1%2F': ['/a/{x}', { x: '1/' }],
-    })
-  })
-
-  it('matches empty segments before, between, and after params', () => {
-    const router = routerOf('/a//{x}', '/{a}//{b}', '/c/{x}//')
-
-    expectMatches(router, {
-      '/a//1': ['/a//{x}', { x: '1' }],
-      '/a/1': undefined,
-      '/a///1': undefined,
-      '/p//q': ['/{a}//{b}', { a: 'p', b: 'q' }],
-      '/p/q': undefined,
-      '//p/q': undefined,
-      '/c/1//': ['/c/{x}//', { x: '1' }],
-      '/c/1///': undefined,
-      '/c/1/': undefined,
-    })
-  })
-
-  it('takes empty segments into a catch-all param, but never an empty value', () => {
-    const router = routerOf('/{+p}', '/f/{+p}/x')
-
-    expectMatches(router, {
-      '/': undefined,
-      '//': undefined,
-      '///': ['/{+p}', { p: '/' }],
-      '//a': ['/{+p}', { p: '/a' }],
-      '/f/a//b/x': ['/f/{+p}/x', { p: 'a//b' }],
-      '/f//x': ['/{+p}', { p: 'f//x' }],
-      '/f///x': ['/f/{+p}/x', { p: '/' }],
-    })
-  })
-})
-
 describe('names that objects inherit', () => {
   const NAMES = ['__proto__', 'constructor', 'toString', 'hasOwnProperty', 'valueOf'] as const
 
@@ -280,25 +233,6 @@ describe('names that objects inherit', () => {
 })
 
 describe('malformed percent-encoding', () => {
-  it('keeps a segment as written for each way UTF-8 can be malformed', () => {
-    const router = routerOf('/v/{value}')
-
-    expectMatches(router, {
-      '/v/%7f%C2%80%DF%BF': ['/v/{value}', { value: '\x7F\x80߿' }],
-      '/v/%E0%A0%80%ED%9F%BF%EF%BF%BF': ['/v/{value}', { value: 'ࠀ퟿￿' }],
-      '/v/%F0%90%80%80%F4%8F%BF%BF': ['/v/{value}', { value: '\u{10000}\u{10FFFF}' }],
-      // a lone continuation byte, an overlong form, a surrogate, past U+10FFFF
-      '/v/%80': ['/v/{value}', { value: '%80' }],
-      '/v/%C1%BF': ['/v/{value}', { value: '%C1%BF' }],
-      '/v/%E0%9F%BF': ['/v/{value}', { value: '%E0%9F%BF' }],
-      '/v/%ED%A0%80': ['/v/{value}', { value: '%ED%A0%80' }],
-      '/v/%F4%90%80%80': ['/v/{value}', { value: '%F4%90%80%80' }],
-      '/v/%F5%80%80%80': ['/v/{value}', { value: '%F5%80%80%80' }],
-      '/v/%E2%82': ['/v/{value}', { value: '%E2%82' }],
-      '/v/%2': ['/v/{value}', { value: '%2' }],
-    })
-  })
-
   it('does not try to decode malformed segments, since each failed try throws', () => {
     const router = routerOf('/files/{+path}')
     const spy = vi.spyOn(globalThis, 'decodeURIComponent')

@@ -31,35 +31,6 @@ describe('Router', () => {
       expect(router.match('GET', '/c')).toBeUndefined()
     })
 
-    it('ignores one trailing slash in routes and requests', () => {
-      expectMatches(routerOf('/', '/ping', '/echo/'), {
-        '/': ['/'],
-        '/ping/': ['/ping'],
-        '/p%69ng/': ['/ping'],
-        '/echo': ['/echo/'],
-        '/echo/': ['/echo/'],
-        // a second slash is an empty segment
-        '/ping//': undefined,
-        '//': undefined,
-      })
-    })
-
-    it('matches empty segments only as written', () => {
-      expectMatches(routerOf('/a/b', '/a//c'), {
-        '/a//b': undefined,
-        '//a/b': undefined,
-        '/a//c': ['/a//c'],
-        '/a/c': undefined,
-      })
-
-      // the root path has no segments, not one empty segment
-      const root = routerOf('//', '/{id}')
-      expectMatches(root, { '/': undefined, '//': ['//'] })
-
-      // also once a request path with `%` has put the static routes in the tree
-      expectMatches(root, { '/%31': ['/{id}', { id: '1' }], '/': undefined })
-    })
-
     it('matches path text literally, even characters that are route syntax elsewhere', () => {
       const literals = [
         '/.',
@@ -87,6 +58,58 @@ describe('Router', () => {
         '/id}/1': ['/id}/{x}', { x: '1' }],
         '/what%3F': ['/what%3F'],
         '/what': undefined,
+      })
+    })
+  })
+
+  describe('trailing and empty segments', () => {
+    it('ignores one trailing slash in routes and requests', () => {
+      expectMatches(routerOf('/', '/ping', '/echo/', '/a/{x}', '/b/{x}/'), {
+        '/': ['/'],
+        '/ping/': ['/ping'],
+        '/p%69ng/': ['/ping'],
+        '/echo': ['/echo/'],
+        '/echo/': ['/echo/'],
+        '/a/1/': ['/a/{x}', { x: '1' }],
+        '/b/1': ['/b/{x}/', { x: '1' }],
+        '/b/1/': ['/b/{x}/', { x: '1' }],
+        // a second slash is an empty segment
+        '/ping//': undefined,
+        '//': undefined,
+        '/a/1//': undefined,
+        '/b/1//': undefined,
+        // an encoded slash is not a trailing slash
+        '/a/1%2F': ['/a/{x}', { x: '1/' }],
+      })
+    })
+
+    it('matches empty segments only as written', () => {
+      expectMatches(routerOf('/a/b', '/a//c'), {
+        '/a//b': undefined,
+        '//a/b': undefined,
+        '/a//c': ['/a//c'],
+        '/a/c': undefined,
+      })
+
+      // the root path has no segments, not one empty segment
+      const root = routerOf('//', '/{id}')
+      expectMatches(root, { '/': undefined, '//': ['//'] })
+
+      // also once a request path with `%` has put the static routes in the tree
+      expectMatches(root, { '/%31': ['/{id}', { id: '1' }], '/': undefined })
+    })
+
+    it('matches empty segments before, between, and after params', () => {
+      expectMatches(routerOf('/a//{x}', '/{a}//{b}', '/c/{x}//'), {
+        '/a//1': ['/a//{x}', { x: '1' }],
+        '/a/1': undefined,
+        '/a///1': undefined,
+        '/p//q': ['/{a}//{b}', { a: 'p', b: 'q' }],
+        '/p/q': undefined,
+        '//p/q': undefined,
+        '/c/1//': ['/c/{x}//', { x: '1' }],
+        '/c/1///': undefined,
+        '/c/1/': undefined,
       })
     })
   })

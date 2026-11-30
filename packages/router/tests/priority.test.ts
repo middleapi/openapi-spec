@@ -126,8 +126,6 @@ describe('duplicates', () => {
     router.add('GET', '/st%61tic', 'second')
     router.add('GET', '/g/{+p}/{a}', 'first')
     router.add('GET', '/g/{+q}/{b}', 'second')
-    router.add('GET', '/d/%7Bx%7D.json', 'first')
-    router.add('GET', '/d/{x}.json', 'second')
 
     expectMatches(router, {
       '/a/1': ['first', { x: '1' }],
@@ -141,13 +139,20 @@ describe('duplicates', () => {
       '/static': ['first'],
       '/st%61tic': ['first'],
       '/g/1/2': ['first', { p: '1', a: '2' }],
-      '/d/{x}.json': ['first'],
-      '/d/%7Bx%7D.json': ['first'],
     })
   })
 
   it('keeps routes apart that read the same but differ in kind', () => {
-    const router = routerOf('/{x}', '/%7Bx%7D', '/{+x}', '/%7B+x%7D', '/{a}/{+b}', '/{a}/%7B+b%7D')
+    const router = routerOf(
+      '/{x}',
+      '/%7Bx%7D',
+      '/{+x}',
+      '/%7B+x%7D',
+      '/{a}/{+b}',
+      '/{a}/%7B+b%7D',
+      '/d/%7Bx%7D.json',
+      '/d/{x}.json',
+    )
 
     expectMatches(router, {
       '/{x}': ['/%7Bx%7D'],
@@ -157,6 +162,9 @@ describe('duplicates', () => {
       '/1/{+b}': ['/{a}/%7B+b%7D', { a: '1' }],
       '/1/2': ['/{a}/{+b}', { a: '1', b: '2' }],
       '/1/2/3': ['/{a}/{+b}', { a: '1', b: '2/3' }],
+      '/d/{x}.json': ['/d/%7Bx%7D.json'],
+      '/d/%7Bx%7D.json': ['/d/%7Bx%7D.json'],
+      '/d/1.json': ['/d/{x}.json', { x: '1' }],
     })
   })
 })

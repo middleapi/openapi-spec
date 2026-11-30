@@ -1,14 +1,6 @@
 import { createPrefixMatcher } from '@openapi-spec/router'
 
-import { routerOf } from './helpers'
-
-/** Checks each request path against a prefix, by whether it should match. */
-function expectPrefix(prefix: `/${string}`, expected: Record<`/${string}`, boolean>): void {
-  const matches = createPrefixMatcher(prefix)
-  for (const [path, match] of Object.entries(expected)) {
-    expect(matches(path as `/${string}`), `${prefix} for ${path}`).toBe(match)
-  }
-}
+import { expectPrefix, routerOf } from './helpers'
 
 describe('createPrefixMatcher', () => {
   it('matches the segments of the prefix, then anything', () => {

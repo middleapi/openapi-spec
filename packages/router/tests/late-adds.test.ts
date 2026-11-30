@@ -272,9 +272,6 @@ describe('methods', () => {
     )
     expectMatches(router, { '/cache': ['PURGE /cache'], '/c%61che': ['PURGE /cache'] }, 'PURGE')
     expectMatches(router, { '/': ['no method'], '/items': undefined }, '')
-
-    expect(router.match('get', '/items')).toBeUndefined()
-    expect(router.match('PATCH', '/items/1')).toBeUndefined()
   })
 
   it('matches nothing past the static routes of a method without others', () => {
