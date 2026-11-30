@@ -4,7 +4,7 @@ import type { Expected } from './helpers'
 import { expectMatches, routerOf } from './helpers'
 
 describe('routes added after requests', () => {
-  it('matches routes added at every part of a tree that requests built only in part', () => {
+  it('matches routes added to a tree that requests built only in part', () => {
     const router = routerOf('/a/{x}/b/{y}', '/a/{x}/c', '/d/{+p}/e')
     // builds `/a/{x}`, but not `/a/{x}/b/{y}` or `/d/{+p}`
     expectMatches(router, { '/a/1/c': ['/a/{x}/c', { x: '1' }] })
@@ -14,10 +14,10 @@ describe('routes added after requests', () => {
     router.add('GET', '/a/{x}/b/{+q}', '/a/{x}/b/{+q}')
     router.add('GET', '/d/{+r}/e', 'duplicate')
     router.add('GET', '/d/{x}', '/d/{x}')
-    // shares its parts up to `t` with the route before it
+    // the second reuses the `{x}` the first parsed
     router.add('GET', '/s/{x}/t/{y}', '/s/{x}/t/{y}')
     router.add('GET', '/s/{x}/t/u', '/s/{x}/t/u')
-    // has the part the route before it parsed last, at another index
+    // has `{x}` at another index than the routes before it
     router.add('GET', '/{x}', '/{x}')
 
     expectMatches(router, {
@@ -94,7 +94,7 @@ describe('routes added after requests', () => {
     })
   })
 
-  it('prefers a later route through a literal like a param over an earlier one the tree built', () => {
+  it('ranks a later route through a literal with braces among routes already built', () => {
     const router = routerOf('/a/{x}/{}/{y}', '/a/{x}/b', '/c/{x}/%7Bd%7D/{y}')
     // builds the routes whole, with two literals after `/a/{x}` and one after `/c/{x}`
     expectMatches(router, {
@@ -130,7 +130,7 @@ describe('routes added after requests', () => {
     })
   })
 
-  it('reads a param from its own segment when another route has the same param text at another segment', () => {
+  it('reads a param from its own segment when another route has it at another segment', () => {
     const router = routerOf('/x/%7Bid%7D')
     // builds `/x`, with the literal child `{id}`
     expectMatches(router, { '/x/{id}': ['/x/%7Bid%7D'] })
@@ -193,7 +193,7 @@ describe('routes added after requests', () => {
       router.match('GET', `/users/${id}`)
     }
 
-    // once the tree has served enough requests to build the filter of static paths, these need it to hold them
+    // the tree has served enough requests to build the filter of static paths, so `/users/me` must go into it
     router.add('GET', '/users/me', '/users/me')
     router.add('GET', '/teams/{id}', '/teams/{id}')
     router.add('GET', '/users/{id}/posts', '/users/{id}/posts')

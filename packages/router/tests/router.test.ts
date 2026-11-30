@@ -177,7 +177,7 @@ describe('Router', () => {
       })
     })
 
-    it('falls back to the next route when its value would be empty', () => {
+    it('falls back to the next route when no segment is left for it', () => {
       const router = routerOf('/files/{+path}', '/{+path}', '/{name}')
 
       // repeated, so a result that depends on state left by a match would show up
@@ -211,7 +211,7 @@ describe('Router', () => {
       }
     })
 
-    it('throws for a param name other than ASCII letters, digits, `_`, and `-`, adding nothing', () => {
+    it('throws for an unsupported param name, adding nothing', () => {
       const router = new Router<string>()
 
       for (const path of [

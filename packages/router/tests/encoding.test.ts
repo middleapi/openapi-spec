@@ -34,7 +34,7 @@ describe('percent-encoding', () => {
     })
   })
 
-  it('matches literal text whose malformed escapes read the same as a decoded request', () => {
+  it('matches malformed escapes as literal text, in routes and requests', () => {
     const router = routerOf('/a%25b', '/c%ZZ', '/caf%E9')
 
     expectMatches(router, {
@@ -178,7 +178,7 @@ describe('names that objects inherit', () => {
     })
   })
 
-  it('takes them as request text for params', () => {
+  it('matches them as param values', () => {
     const router = routerOf('/{id}/{+rest}', '/{id}')
 
     for (const name of NAMES) {

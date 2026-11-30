@@ -35,7 +35,7 @@ describe('priority', () => {
     })
   })
 
-  it('prefers a literal child, then a param, at every level of a resource', () => {
+  it('prefers a literal, then a param, at each segment', () => {
     const router = routerOf('/r/{id}', '/r/a', '/r/b/{x}', '/r/c/d', '/r/{id}/e')
 
     expectMatches(router, {
@@ -134,7 +134,7 @@ describe('duplicates', () => {
     })
   })
 
-  it('keeps routes apart that read the same but differ in kind', () => {
+  it('keeps a param apart from encoded braces that read the same', () => {
     const router = routerOf(
       '/{x}',
       '/%7Bx%7D',
