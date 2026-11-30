@@ -645,16 +645,19 @@ function toSegment(text: string, index: number): Segment {
 /**
  * Whether a decoded segment matches a template, with a non-empty value
  * between its texts. It slices nothing, as most segments it checks are
- * not taken. V8's `startsWith` compares a char at a time, so long text uses
- * `lastIndexOf` from 0, as Microsoft Graph's 113 templates at `/reports` need.
+ * not taken. The last and first chars rule out most templates, as for
+ * Microsoft Graph's 113 at `/reports`, which share a long start. V8's
+ * `startsWith` compares a char at a time, so `lastIndexOf` from 0 checks the rest.
  */
-function matchesTemplate(template: Template, segment: string): boolean {
+function matchesTemplate({ before, after }: Template, segment: string): boolean {
+  const last = before.length - 1
   return (
-    segment.length - template.after.length > template.before.length &&
-    (template.before.length < 16
-      ? segment.startsWith(template.before)
-      : segment.lastIndexOf(template.before, 0) === 0) &&
-    segment.endsWith(template.after)
+    segment.length - after.length > before.length &&
+    (last < 0 ||
+      (segment.charCodeAt(last) === before.charCodeAt(last) &&
+        segment.charCodeAt(0) === before.charCodeAt(0) &&
+        segment.lastIndexOf(before, 0) === 0)) &&
+    segment.endsWith(after)
   )
 }
 
