@@ -81,8 +81,8 @@ interface MethodRoutes<T> {
   readonly root: Node<T>
   /**
    * The data of each route whose segments hold no `{`, `/`, or `%` once
-   * decoded, by decoded path, for a request path without `%`. Keeping the
-   * data, not a route object, makes adding these routes cheaper.
+   * decoded, by decoded path, kept out of the tree. Keeping the data, not a
+   * route object, makes adding these routes cheaper.
    */
   readonly statics: Map<string, T>
   /**
@@ -94,11 +94,6 @@ interface MethodRoutes<T> {
   filter: Uint8Array | undefined
   /** The requests the tree has served without `filter`. */
   unfiltered: number
-  /**
-   * How many of the paths in `statics`, in the order they were added, are in
-   * the tree too, where only a request path with `%` looks for them.
-   */
-  indexed: number
   /**
    * The path, data, and `undefined` params of each other route, in the order
    * they were added, until a request looks up this method's tree. A flat list
@@ -128,7 +123,7 @@ const TWO_CATCH_ALLS = /\{\+[\w-]+\}[^]*\{\+[\w-]+\}/
 
 /**
  * A `{` that does not open `{name}` or `{+name}` at the end of its segment,
- * or `{+` twice. A path without either, as most are, passes `OTHER_NAME`,
+ * or `{+` twice. A path without either, as most are, matches none of `OTHER_NAME`,
  * `TWO_IN_SEGMENT`, and `TWO_CATCH_ALLS`, so this one cheaper test skips them.
  */
 const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?:\/|$))|\{\+[^]*\{\+/
@@ -242,11 +237,16 @@ export class Router<T> {
       routes.filter = filterOf(routes.statics)
     }
 
-    if (encoded && routes.indexed !== routes.statics.size) {
-      indexStatics(routes)
+    const segments = split(path, encoded)
+
+    // Static paths are kept decoded, and their segments hold no `/`.
+    if (encoded && !path.includes('%2F') && !path.includes('%2f')) {
+      const key = segments.join('/')
+      if (routes.statics.has(key)) {
+        return { data: routes.statics.get(key) as T, params: undefined }
+      }
     }
 
-    const segments = split(path, encoded)
     const found = find(routes.root, segments, 1)
 
     if (found === undefined) {
@@ -320,7 +320,6 @@ function routesOf<T>(methods: Map<string, MethodRoutes<T>>, method: string): Met
       statics: new Map(),
       filter: undefined,
       unfiltered: 0,
-      indexed: 0,
       pending: [],
     }
     methods.set(method, routes)
@@ -427,27 +426,6 @@ function filterOf(statics: Map<string, unknown>): Uint8Array {
     filter[slot(path)] = 1
   }
   return filter
-}
-
-/**
- * Adds the routes in `statics` to the tree, once a request path needs
- * decoding, so that adding them stays cheap for apps that never see one.
- * Counting the paths already added spares `add` from listing the others.
- */
-function indexStatics<T>(routes: MethodRoutes<T>): void {
-  let indexed = 0
-  for (const [path, data] of routes.statics) {
-    if (indexed++ < routes.indexed) {
-      continue
-    }
-    let node = routes.root
-    for (const segment of path.split('/').slice(1)) {
-      node = literalChild(node, segment)
-    }
-    node.route = { data, params: undefined, tail: 0 }
-  }
-
-  routes.indexed = indexed
 }
 
 /**
