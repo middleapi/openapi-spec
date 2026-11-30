@@ -53,7 +53,7 @@ underUser('/users/din/settings') // true
 underUser('/projects/42') // false
 ```
 
-`match` takes the request method and its percent-encoded path, without the query string, as `new URL(request.url).pathname` gives it. Paths are typed `` `/${string}` ``, so cast a plain `string`: `` url.pathname as `/${string}` ``. Methods are case-sensitive, as in HTTP: add `GET`, as requests send it, not OpenAPI's `get` key.
+`match` takes the request method and its percent-encoded path, without the query string: `` new URL(request.url).pathname as `/${string}` ``, cast because paths are typed `` `/${string}` ``. Methods are case-sensitive, as in HTTP: add `GET`, as requests send it, not OpenAPI's `get` key.
 
 ## Path templates
 
@@ -62,7 +62,7 @@ Param names use ASCII letters, digits, `_`, and `-`.
 Supported:
 
 - `/users/{id}`: one non-empty segment.
-- `/files/{name}.json`, `/v{version}/ping`: a param with text around it in its segment.
+- `/files/{name}.json`, `/v{version}/ping`: a param with text around it in its segment, with a non-empty value.
 - `/files/{+path}`: a catch-all param, one or more segments. It is RFC 6570 reserved expansion, as Google APIs use, not OpenAPI syntax.
 - `/files/x{+path}.json`: a catch-all with text before its first segment and after its last. `/files/xa/b.json` gives `{ path: 'a/b' }`.
 - `/files/{+path}/{name}.json`: segments after a catch-all, read from the end of the request.
