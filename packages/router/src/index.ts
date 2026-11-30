@@ -371,7 +371,7 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   let text = ''
   let whole = true
 
-  for (const segment of parse(prefix)) {
+  for (const segment of trimTrailingSlash(prefix).split('/').slice(1).map(toSegment)) {
     if (typeof segment === 'string') {
       head.push(segment)
       if (segment === '' || segment.includes('/') || segment.includes('%')) {
@@ -611,10 +611,6 @@ function literalChild<T>(node: Node<T>, segment: string): Node<T> {
     node.literals.set(segment, child)
   }
   return child
-}
-
-function parse(path: `/${string}`): Segment[] {
-  return trimTrailingSlash(path).split('/').map(toSegment).slice(1)
 }
 
 function toSegment(text: string, index: number): Segment {
