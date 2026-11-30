@@ -29,6 +29,7 @@ describe('params with text around them in a segment', () => {
         { period: 'D7' },
       ],
       '/reports/getEmailActivityUserCounts(period=D7)': undefined,
+      '/reports/getMailboxUsageStorage(period=D7)': undefined,
     })
   })
 
