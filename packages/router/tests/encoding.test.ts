@@ -278,3 +278,33 @@ describe('names that objects inherit', () => {
     expect(router.match('GET', '/a')).toBeUndefined()
   })
 })
+
+describe('malformed percent-encoding', () => {
+  it('keeps a segment as written for each way UTF-8 can be malformed', () => {
+    const router = routerOf('/v/{value}')
+
+    expectMatches(router, {
+      '/v/%7f%C2%80%DF%BF': ['/v/{value}', { value: '\x7F\x80߿' }],
+      '/v/%E0%A0%80%ED%9F%BF%EF%BF%BF': ['/v/{value}', { value: 'ࠀ퟿￿' }],
+      '/v/%F0%90%80%80%F4%8F%BF%BF': ['/v/{value}', { value: '\u{10000}\u{10FFFF}' }],
+      // a lone continuation byte, an overlong form, a surrogate, past U+10FFFF
+      '/v/%80': ['/v/{value}', { value: '%80' }],
+      '/v/%C1%BF': ['/v/{value}', { value: '%C1%BF' }],
+      '/v/%E0%9F%BF': ['/v/{value}', { value: '%E0%9F%BF' }],
+      '/v/%ED%A0%80': ['/v/{value}', { value: '%ED%A0%80' }],
+      '/v/%F4%90%80%80': ['/v/{value}', { value: '%F4%90%80%80' }],
+      '/v/%F5%80%80%80': ['/v/{value}', { value: '%F5%80%80%80' }],
+      '/v/%E2%82': ['/v/{value}', { value: '%E2%82' }],
+      '/v/%2': ['/v/{value}', { value: '%2' }],
+    })
+  })
+
+  it('does not try to decode malformed segments, since each failed try throws', () => {
+    const router = routerOf('/files/{+path}')
+    const spy = vi.spyOn(globalThis, 'decodeURIComponent')
+
+    expectMatches(router, { '/files/%FF/%/%C0%80': ['/files/{+path}', { path: '%FF/%/%C0%80' }] })
+    expect(spy).not.toHaveBeenCalled()
+    spy.mockRestore()
+  })
+})
