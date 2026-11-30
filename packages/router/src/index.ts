@@ -227,7 +227,14 @@ export class Router<T> {
       }
     }
 
+    // A path without `%2F` decodes whole, as static paths are kept, and splits
+    // into its decoded segments. A malformed escape leaves it as it is, and
+    // then its segments decode one at a time.
     const encoded = path.includes('%')
+    const decoded = encoded && !path.includes('%2F') && !path.includes('%2f') ? decode(path) : path
+    if (decoded !== path && routes.statics.has(decoded)) {
+      return { data: routes.statics.get(decoded) as T, params: undefined }
+    }
 
     // Adds the routes in `pending` to the tree, each up to where it waits.
     if (routes.pending.length > 0) {
@@ -239,16 +246,7 @@ export class Router<T> {
       routes.filter = filterOf(routes.statics)
     }
 
-    const segments = split(path, encoded)
-
-    // Static paths are kept decoded, and their segments hold no `/`.
-    if (encoded && !path.includes('%2F') && !path.includes('%2f')) {
-      const key = segments.join('/')
-      if (routes.statics.has(key)) {
-        return { data: routes.statics.get(key) as T, params: undefined }
-      }
-    }
-
+    const segments = split(decoded, encoded && decoded === path)
     const found = find(routes.root, segments, 1)
 
     if (found === undefined) {
@@ -272,16 +270,13 @@ function addParsed<T>(
   if (braced) {
     checkParams(path)
   } else {
-    // Without `{`, every segment is literal text.
-    const segments = parse(path) as string[]
-    // Paths with `{` wait in `pending`, so one whose decoded text has a `{`
-    // waits there too, keeping the first of two that read the same.
-    if (
-      segments.every(
-        (segment) => !segment.includes('/') && !segment.includes('%') && !segment.includes('{'),
-      )
-    ) {
-      addStatic(methods, method, `/${segments.join('/')}`, data)
+    // Without `{`, every segment is literal text. Static paths hold no `%`,
+    // and no `/` inside a segment, once decoded. Paths with `{` wait in
+    // `pending`, so one whose decoded text has a `{` waits there too, keeping
+    // the first of two that read the same.
+    const decoded = decode(trimTrailingSlash(path))
+    if (!/%2f/i.test(path) && !/[%{]/.test(decoded)) {
+      addStatic(methods, method, decoded, data)
       return
     }
   }
