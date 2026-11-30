@@ -185,7 +185,7 @@ describe('Router', () => {
       }
     })
 
-    it('throws for a param name other than letters, digits, `_`, and `-`, adding nothing', () => {
+    it('throws for a param name other than ASCII letters, digits, `_`, and `-`, adding nothing', () => {
       const router = new Router<string>()
 
       for (const path of [
@@ -198,7 +198,7 @@ describe('Router', () => {
       ] as const) {
         expect(() => router.add('GET', path, path)).toThrowError(
           new TypeError(
-            `OpenAPI path "${path}" has a param name other than letters, digits, "_", and "-", which is not supported.`,
+            `OpenAPI path "${path}" has a param name other than ASCII letters, digits, "_", and "-", which is not supported.`,
           ),
         )
         expect(() => createPrefixMatcher(path)).toThrowError(TypeError)

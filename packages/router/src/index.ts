@@ -119,7 +119,7 @@ const TWO_IN_SEGMENT = /\{\+?[\w-]+\}[^/]*\{\+?[\w-]+\}/
 
 /**
  * Braces in one segment around a name that is neither `name` nor `+name`
- * with letters, digits, `_`, and `-`, as in `{a.b}` or `{+}`.
+ * with ASCII letters, digits, `_`, and `-`, as in `{a.b}` or `{+}`.
  */
 const OTHER_NAME = /\{(?!\+?[\w-]+\})[^{}/]+\}/
 
@@ -172,8 +172,8 @@ const EMPTY_NODE: Readonly<Node<never>> = {
  *   included, with a non-empty value. A path can have one, with literal text
  *   before its first segment and after its last, as in `x{+path}.json`, and
  *   segments can follow it, as in `/files/{+path}/raw`.
- * - Names are made of letters, digits, `_`, and `-`. Braces around any other
- *   name throw, rather than match as literal text.
+ * - Names are made of ASCII letters, digits, `_`, and `-`. Braces around any
+ *   other name throw, rather than match as literal text.
  * - Any other text is literal, however it is percent-encoded in the route or
  *   the request: `/café` matches `/caf%C3%A9`, and `%2F` stays inside its
  *   segment.
@@ -193,8 +193,8 @@ export class Router<T> {
    * Adds a route for requests with exactly this `method`.
    *
    * @throws {TypeError} if `path` has more than one param in a segment, more
-   *   than one catch-all param, or a param name other than letters, digits,
-   *   `_`, and `-`, before adding anything
+   *   than one catch-all param, or a param name other than ASCII letters,
+   *   digits, `_`, and `-`, before adding anything
    */
   add(method: string, path: `/${string}`, data: T): void {
     // Without `{` or `%`, a path has only literal segments, which read the same decoded.
@@ -299,7 +299,7 @@ function checkParams(path: `/${string}`): void {
     // and at most one opens a catch-all.
   } else if (OTHER_NAME.test(path)) {
     throw new TypeError(
-      `OpenAPI path "${path}" has a param name other than letters, digits, "_", and "-", which is not supported.`,
+      `OpenAPI path "${path}" has a param name other than ASCII letters, digits, "_", and "-", which is not supported.`,
     )
   } else if (TWO_IN_SEGMENT.test(path)) {
     throw new TypeError(
@@ -353,8 +353,8 @@ function addStatic<T>(
  * prefix, or from its catch-all param on, are not checked.
  *
  * @throws {TypeError} if `prefix` has more than one param in a segment, more
- *   than one catch-all param, or a param name other than letters, digits, `_`,
- *   and `-`
+ *   than one catch-all param, or a param name other than ASCII letters,
+ *   digits, `_`, and `-`
  */
 export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string}`) => boolean {
   checkParams(prefix)
