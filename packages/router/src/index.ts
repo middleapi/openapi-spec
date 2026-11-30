@@ -14,10 +14,10 @@ interface Route<T> {
 
 interface RouteParam {
   readonly name: string
-  /** The index into the split path, or a negative one from its end for a segment after the catch-all param. */
+  /** Its index in the split path, or a negative one from the end after the catch-all. */
   readonly index: number
   readonly catchAll: boolean
-  /** The literal text around it in its segment, if any. */
+  /** The literal text around it, if any. */
   readonly template?: Template | undefined
 }
 
@@ -36,7 +36,7 @@ interface Template {
 }
 
 interface CatchAll<T> {
-  /** Each segment after the catch-all param: its literal text, its template, or `undefined` for a param. */
+  /** Each segment after the catch-all: literal text, a template, or `undefined` for a param. */
   readonly tail: readonly (string | Template | undefined)[]
   /**
    * Sorts the more specific of two catch-alls at a node first. For each
@@ -141,11 +141,7 @@ const ENCODED =
 
 const FILTER_AFTER = 1024
 
-/**
- * Each node starts as a copy of this one, which V8 makes in one step. An
- * object literal with `undefined` values would define each property in turn,
- * which adds up while a cold start builds the tree.
- */
+/** Nodes are copies of this, which V8 makes in one step, where a literal adds each key in turn. */
 const EMPTY_NODE: Readonly<Node<never>> = {
   literals: undefined,
   literal: undefined,
@@ -165,9 +161,9 @@ const EMPTY_NODE: Readonly<Node<never>> = {
  * - `{name}` with literal text around it in a segment, as in `{id}.json`, is
  *   a param too, with a non-empty value. A segment can have one param.
  * - `{+name}` is a catch-all param, matching one or more segments, slashes
- *   included, with a non-empty value. A path can have one, with literal text
- *   before its first segment and after its last, as in `x{+path}.json`, and
- *   segments can follow it, as in `/files/{+path}/raw`.
+ *   included, with a non-empty value. A path can have one. Literal text can
+ *   start the param's first segment and end its last, as in `x{+path}.json`,
+ *   and segments can follow it, as in `/files/{+path}/raw`.
  * - Names are made of ASCII letters, digits, `_`, and `-`. Braces in one
  *   segment around any other name throw, rather than match as literal text.
  * - Any other text is literal, however it is percent-encoded in the route or
@@ -257,9 +253,8 @@ export class Router<T> {
   }
 }
 
-// The helpers of `add` are functions, not methods, which a cold start calls
-// more cheaply. This one is apart from `add`, so V8 compiles it only once a
-// path has `{` or `%`.
+// Apart from `add`, so V8 compiles it only once a path has `{` or `%`. The
+// helpers of `add` are functions, not methods, which a cold start calls faster.
 function addParsed<T>(
   methods: Map<string, MethodRoutes<T>>,
   method: string,
@@ -334,9 +329,8 @@ function addStatic<T>(
   const statics = routes.statics
   if (!statics.has(path)) {
     statics.set(path, data)
-    // Marking the slot, rather than dropping the filter for the next request to
-    // build again, keeps adding routes between requests, as lazy routers do,
-    // from costing a pass over every static path each time.
+    // Rebuilding the filter instead would cost a pass over every static path
+    // for each route added between requests, as lazy routers do.
     if (routes.filter !== undefined) {
       routes.filter[slot(path)] = 1
     }
@@ -355,10 +349,10 @@ function addStatic<T>(
 export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string}`) => boolean {
   checkParams(prefix)
   const head: (string | Template | undefined)[] = []
-  // The literal segments the prefix starts with, as text, and whether they
-  // are all of it, as for most prefixes. The text stops before a segment with
-  // `%` once decoded, so a path that starts with it has no `%` there to
-  // decode. A loop, unlike callbacks, adds no functions for a cold start to
+  // `text` is the prefix's leading literal segments, up to one that is empty
+  // or has `/` or `%` once decoded, so a path that starts with it has nothing
+  // there to decode. `whole` is whether that is all of it, as for most
+  // prefixes. A loop, unlike callbacks, adds no functions for a cold start to
   // compile.
   let text = ''
   let whole = true
@@ -393,9 +387,9 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
 }
 
 /**
- * Whether `pathname` starts with the segments in `head`, `undefined` standing
- * for a param. Kept out of the prefix matcher, so that a cold start compiles it
- * only for a prefix with params or a path with `%` inside the prefix.
+ * Whether `pathname` starts with the segments in `head`: literal text, a
+ * template, or `undefined` for a param. Kept out of the prefix matcher, so a
+ * cold start compiles it only when comparing text is not enough.
  */
 function matchesHead(head: readonly (string | Template | undefined)[], pathname: string): boolean {
   let start = 1
@@ -433,10 +427,9 @@ function filterOf(statics: Map<string, unknown>): Uint8Array {
 }
 
 /**
- * Adds the routes waiting at `node`, which is at `start` in the split path, to
- * the tree, in one loop rather than a call per route, which V8 would see as
- * hot and optimize during a cold start. Each route goes in up to where it
- * waits again.
+ * Adds the routes waiting at `node`, at `start` in the split path, each up to
+ * where it waits again. One loop, as a call per route would look hot to V8
+ * and get optimized during a cold start.
  */
 function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
   node.pending = undefined
@@ -470,12 +463,12 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
       const part = parts[index]!
       let segment: Segment = part.includes('%') ? decode(part) : part
 
-      // Only a part with `{` once decoded can have a param. Past its first
-      // part, a route waits before one, and before literal text like it,
-      // which keeps the first of two that read the same. It waits even where
-      // the tree has grown, as for a route added after requests, unless the
-      // node has a literal child with this text, which `find` tries before
-      // the routes waiting there. Then it goes after them.
+      // Only a part with `{` once decoded can have a param. Past `start`, a
+      // route waits before one, and before literal text like it, which keeps
+      // the first of two that read the same. It waits even where the tree has
+      // grown, as for a route added after requests, unless the node has a
+      // literal child with this text, which `find` tries before the routes
+      // waiting there. Then it goes after them.
       if (segment.includes('{')) {
         if (index < literals) {
           literals = index
@@ -517,16 +510,14 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
       child = child.param
     }
 
-    // A copy holds just its params, where the array they were pushed to
-    // reserves room for 17.
+    // A copy is exact-size, where the array pushed to reserves room for 17.
     child.route ??= { data, params: params?.slice(), tail: 0 }
   }
 }
 
 /**
- * Adds a route whose catch-all param is the part at `index`. Keeping this out
- * of `expand` makes the code V8 compiles for a cold start's first request
- * smaller.
+ * Adds a route whose catch-all param is the part at `index`. Kept out of
+ * `expand` to shrink the code V8 compiles for a cold start's first request.
  */
 function addCatchAll<T>(
   node: Node<T>,
@@ -648,10 +639,10 @@ function toSegment(text: string, index: number): Segment {
 
 /**
  * Whether a decoded segment matches a template, with a non-empty value
- * between its texts. It slices nothing, as most segments it checks are
- * not taken. The last and first chars rule out most templates, as for
- * Microsoft Graph's 113 at `/reports`, which share a long start. V8's
- * `startsWith` compares a char at a time, so `lastIndexOf` from 0 checks the rest.
+ * between its texts. It slices nothing, as most segments it checks fail. The
+ * last and first chars rule out most templates fast, as Microsoft Graph's 113
+ * at `/reports` share a long start. `lastIndexOf` from 0 beats V8's
+ * `startsWith`, which compares a char at a time.
  */
 function matchesTemplate({ before, after }: Template, segment: string): boolean {
   const last = before.length - 1
@@ -678,9 +669,8 @@ function matchesPart(expected: string | Template | undefined, segment: string): 
 }
 
 /**
- * Spreads paths over 1024 slots by length and last char. With 127 per length,
- * paths whose lengths differ by 8 land 8 slots apart. With 128 they would
- * share a slot when their last chars match, as in many real APIs.
+ * Spreads paths over 1024 slots by length and last char. With 128 per length,
+ * paths 8 chars apart that end alike, as in many real APIs, would share one.
  */
 function slot(path: string): number {
   return (path.length * 127 + path.charCodeAt(path.length - 1)) & 1023
@@ -824,8 +814,8 @@ function matchesCatchAll<T>(
     return false
   }
 
-  // Its text comes before the first of its segments and after the last, which
-  // leaves a non-empty value between them unless it takes just one.
+  // Its text starts the first of its segments and ends the last, which leaves
+  // a non-empty value between them unless it takes just one.
   if (
     template !== undefined &&
     (end === index + 1

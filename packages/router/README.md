@@ -64,7 +64,7 @@ Supported:
 - `/users/{id}`: one non-empty segment.
 - `/files/{name}.json`, `/v{version}/ping`: a param with text around it in its segment, with a non-empty value.
 - `/files/{+path}`: a catch-all param, one or more segments. It is RFC 6570 reserved expansion, as Google APIs use, not OpenAPI syntax.
-- `/files/x{+path}.json`: a catch-all with text before its first segment and after its last. `/files/xa/b.json` gives `{ path: 'a/b' }`.
+- `/files/x{+path}.json`: a catch-all with text that starts its first segment and ends its last. `/files/xa/b.json` gives `{ path: 'a/b' }`.
 - `/files/{+path}/{name}.json`: segments after a catch-all, read from the end of the request.
 
 Throws a `TypeError` at `add` and `createPrefixMatcher`:
