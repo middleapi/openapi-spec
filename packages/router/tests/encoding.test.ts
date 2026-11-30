@@ -307,4 +307,11 @@ describe('malformed percent-encoding', () => {
     expect(spy).not.toHaveBeenCalled()
     spy.mockRestore()
   })
+
+  it('keeps a segment too long to check as written, without throwing', () => {
+    // The check overflows V8's regex stack at about 3.4M escapes.
+    const value = '%41'.repeat(10_000_000)
+
+    expect(routerOf('/v/{value}').match('GET', `/v/${value}`)?.params).toEqual({ value })
+  })
 })
