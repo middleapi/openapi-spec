@@ -17,7 +17,7 @@ interface RouteParam {
   /** The index into the split path, or a negative one from its end for a segment after the catch-all param. */
   readonly index: number
   readonly catchAll: boolean
-  /** The template of its segment, for a param with literal text around it there. */
+  /** The literal text around it in its segment, if any. */
   readonly template?: Template | undefined
 }
 
@@ -31,10 +31,7 @@ interface Template {
   readonly before: string
   /** The decoded literal text after the param. */
   readonly after: string
-  /**
-   * Tells templates apart by their literal text, and sorts the one with more
-   * of it first, then those with as much by that text.
-   */
+  /** Tells templates apart by their literal text, and sorts those with more of it first. */
   readonly key: string
 }
 
@@ -42,11 +39,10 @@ interface CatchAll<T> {
   /** Each segment after the catch-all param: its literal text, its template, or `undefined` for a param. */
   readonly tail: readonly (string | Template | undefined)[]
   /**
-   * Sorts the more specific of two catch-alls starting at the same segment
-   * first: a digit for each segment after the param, from the last one, `0`
-   * for a literal, `1` and its key for a template and `2` for a param, then
-   * `3`, for none, and last `0` and its key for literal text around the
-   * catch-all param itself, or `1` for none.
+   * Sorts the more specific of two catch-alls at a node first. For each
+   * segment after the param, from the last: `0` for a literal, `1` and its key
+   * for a template, or `2` for a param. Then `3`, so a longer tail sorts first,
+   * and last `0` and the key of `template`, or `1` without one.
    */
   readonly key: string
   /** The literal text around the catch-all param in its segments, as in `x{+path}.json`. */
@@ -73,10 +69,10 @@ interface Node<T> {
   catchAlls: CatchAll<T>[] | undefined
   route: Route<T> | undefined
   /**
-   * The routes waiting here, before a part with `{` once decoded,
-   * until a request needs the tree past this node, so that a cold start builds
-   * only the params its requests need: the split path of each, its data, and
-   * its params so far, in the order they were added.
+   * The split path, data, and params so far of each route waiting here, before
+   * a part with `{` once decoded, in the order they were added. They go in once
+   * a request needs the tree past this node, so a cold start builds only the
+   * params its requests need.
    */
   pending: unknown[] | undefined
 }
@@ -104,10 +100,9 @@ interface MethodRoutes<T> {
    */
   indexed: number
   /**
-   * The path, the data, and the params, `undefined` so far, of each other
-   * route not yet in the tree, in the order they were added, so a method that
-   * no request looks up in the tree never builds one. A flat list is cheaper
-   * to add to than an object per route.
+   * The path, data, and `undefined` params of each other route, in the order
+   * they were added, until a request looks up this method's tree. A flat list
+   * is cheaper to add to than an object per route.
    */
   pending: unknown[]
 }
@@ -263,8 +258,8 @@ export class Router<T> {
 }
 
 // The helpers of `add` are functions, not methods, which a cold start calls
-// more cheaply. This one is separate from `add`, so V8 compiles it only once a
-// path has `{` or `%`, which keeps cold starts short for route sets without any.
+// more cheaply. This one is apart from `add`, so V8 compiles it only once a
+// path has `{` or `%`.
 function addParsed<T>(
   methods: Map<string, MethodRoutes<T>>,
   method: string,
@@ -389,11 +384,11 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
     }
   }
 
-  // oRPC tests each pending lazy router's prefix on every request, so a prefix
-  // of only literal text is compared at once for a path without `%` before the
-  // prefix's length, and other paths are read only as far as the prefix goes.
-  // The second `%` search runs only for a path with one. A `const` lets V8
-  // fold `literal` into the matcher.
+  // oRPC tests each pending lazy router's prefix on every request, so a
+  // literal prefix is compared at once unless the path has `%` within its
+  // length, and other paths are read only as far as the prefix goes. `indexOf`
+  // runs only for a path with `%`. A `const` lets V8 fold `literal` into the
+  // matcher.
   const literal = text
 
   return (pathname) => {
@@ -592,15 +587,14 @@ function addCatchAll<T>(
 
   // A stable sort keeps a route with the same segments as an earlier one
   // after it, where it never matches.
-  node.catchAlls ??= []
-  node.catchAlls.push({ tail, key: order, template, route: { data, params, tail: tail.length } })
-  node.catchAlls.sort(byKey)
+  const catchAlls = (node.catchAlls ??= [])
+  catchAlls.push({ tail, key: order, template, route: { data, params, tail: tail.length } })
+  catchAlls.sort(byKey)
 }
 
 /**
- * The child for `template`, the one already there for a template with the
- * same literal text, with any param names, or a new one, kept after those
- * with more literal text.
+ * The child for `template`: the one already there for the same literal text,
+ * whatever the param name, or a new one, sorted in by `key`.
  */
 function templateChild<T>(node: Node<T>, template: Template): Node<T> {
   const templates = (node.templates ??= [])
@@ -708,10 +702,9 @@ function matchesPart(expected: string | Template | undefined, segment: string): 
 }
 
 /**
- * Spreads paths over 1024 slots by their length and last char. Paths whose
- * lengths differ by 8 land 8 slots apart, where a step of 128 per length would
- * put them in the same slot for the same last char, as happens to many paths
- * of real APIs.
+ * Spreads paths over 1024 slots by length and last char. With 127 per length,
+ * paths whose lengths differ by 8 land 8 slots apart. With 128 they would
+ * share a slot when their last chars match, as in many real APIs.
  */
 function slot(path: string): number {
   return (path.length * 127 + path.charCodeAt(path.length - 1)) & 1023
@@ -868,9 +861,7 @@ function matchesCatchAll<T>(
   }
 
   for (let i = 0; i < tail.length; i++) {
-    const expected = tail[i]
-    const segment = segments[end + i]!
-    if (!matchesPart(expected, segment)) {
+    if (!matchesPart(tail[i], segments[end + i]!)) {
       return false
     }
   }
