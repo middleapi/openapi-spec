@@ -73,7 +73,7 @@ Throws a `TypeError` at `add` and `createPrefixMatcher`:
 - `/{+a}/x/{+b}`: two catch-alls. `/1/x/2/x/3` splits as `1` + `2/x/3` or `1/x/2` + `3`.
 - `/{a.b}`, `/{+}`: an unsupported name.
 
-Everything else is literal, such as `/{}`, `?`, `:`, `*`, and `.`, and so are braces that span a `/`, as in `{name=projects/*}`. To match braces around a name literally, percent-encode them, as in `/%7Bid%7D`.
+Everything else is literal, such as `/{}`, `:`, `*`, `.`, and braces that span a `/`, as in `{name=projects/*}`. So are `?` and `#`: `/search?q={q}` matches only a request with `%3F`, never a query string. To match braces around a name literally, percent-encode them, as in `/%7Bid%7D`.
 
 - Literal text matches however it is percent-encoded: `/café` matches `/caf%C3%A9`. A `%2F` stays inside its segment. A segment with malformed encoding, such as `%zz`, is kept as written.
 - Param values are percent-decoded. A catch-all joins its segments with `/`.
@@ -95,11 +95,11 @@ router.match('GET', '/users/me/posts') // 'posts', with { id: 'me' }
 router.match('GET', '/users/me/likes') // 'fallback'
 ```
 
-Of two params with text around them, the one with more literal text wins, as `{name}.tar.gz` does over `{name}.gz`, whatever order they were added in. With as much text, they are tried in an order fixed by their text. Catch-all params that start at the same segment compare the segments after them from the last one, so `/files/{+path}/raw` beats `/files/{+path}` for `/files/a/raw`, and then the text around them, so `/files/{+path}.tar.gz` beats `/files/{+path}.gz`, which beats `/files/{+path}`. A route with the same method and segments as one added earlier, even with other param names, is ignored.
+Of two params with text around them, the one with more literal text wins, as `{name}.tar.gz` does over `{name}.gz`, whatever order they were added in. With as much text, they are tried in an order fixed by their text. Catch-all params that start at the same segment compare the segments after them from the last one, so `/files/{+path}/raw` beats `/files/{+path}` for `/files/a/raw`. Then they compare the text around them, so `/files/{+path}.tar.gz` beats `/files/{+path}.gz`, which beats `/files/{+path}`. A route with the same method and segments as one added earlier, even with other param names, is ignored.
 
 ## Performance
 
-A request path that matches a route without params is found with one lookup, of its decoded segments if it has `%`. Other paths are split into segments once and walk a tree of literal, param, and catch-all children, so the work grows with the number of segments, not the number of routes. Params with text around them at one segment, as in `{name}.json` and `{name}.xml`, are tried one at a time. A tree that holds, at many segments in a row, both literals and params a request could take can fall back many times before it finds a match, as with any router that backtracks.
+A request for a route without params is a map lookup, of the decoded path if it has `%`. Other request paths are split into segments once and walk a tree of literal, param, and catch-all children, so the work grows with the number of segments, not the number of routes. Params with text around them at one segment, as in `{name}.json` and `{name}.xml`, are tried one at a time. Like any router that backtracks, it can fall back many times when many segments in a row have both a literal and a param a request could take.
 
 `add` keeps each route with params as written, and the tree is built as requests reach it, one param at a time, so a process that starts cold pays only for the methods it serves and the params their requests reach.
 
