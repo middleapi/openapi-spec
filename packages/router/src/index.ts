@@ -136,6 +136,15 @@ const OTHER_NAME = /\{(?!\+?[\w-]+\})[^{}/]+\}/
  */
 const UNUSUAL_BRACE = /[^/]\{|\}[^/]|\{(?!\+?[\w-]+\}(?:\/|$))/
 
+/**
+ * Text whose escapes are UTF-8, by the table in RFC 3629, which
+ * `decodeURIComponent` decodes without throwing. A throw costs microseconds,
+ * so a request path with thousands of malformed segments would take
+ * milliseconds.
+ */
+const ENCODED =
+  /^[^%]*(?:%(?:[0-7][\da-f]|(?:c[2-9a-f]|d[\da-f])%[89ab][\da-f]|(?:e0%[ab]|ed%[89]|e[1-9a-cef]%[89ab])[\da-f]%[89ab][\da-f]|(?:f0%[9ab]|f[1-3]%[89ab]|f4%8)[\da-f](?:%[89ab][\da-f]){2})[^%]*)*$/i
+
 const FILTER_AFTER = 1024
 
 /**
@@ -748,8 +757,9 @@ function decode(text: string): string {
     return text
   }
 
+  // `ENCODED` can still throw, for text of millions of escapes.
   try {
-    return decodeURIComponent(text)
+    return ENCODED.test(text) ? decodeURIComponent(text) : text
   } catch {
     return text
   }
