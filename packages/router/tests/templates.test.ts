@@ -84,12 +84,24 @@ describe('params with text around them in a segment', () => {
   })
 
   it('ranks them after literals and before params, more literal text first', () => {
-    const router = routerOf('/f/{x}', '/f/{a}n', '/f/{name}.json', '/f/me.json', '/f/{+rest}')
+    const router = routerOf(
+      '/f/{x}',
+      '/f/{a}n',
+      '/f/x{b}n',
+      '/f/{name}.json',
+      '/f/me.json',
+      '/f/{}.json',
+      '/f/{+rest}',
+    )
 
     expectMatches(router, {
       '/f/me.json': ['/f/me.json'],
+      // braces keep a literal out of the static paths, so it ranks in the tree
+      '/f/{}.json': ['/f/{}.json'],
       '/f/you.json': ['/f/{name}.json', { name: 'you' }],
       '/f/you.xn': ['/f/{a}n', { a: 'you.x' }],
+      // more literal text wins, though `{a}n` sorts first by its text
+      '/f/xyn': ['/f/x{b}n', { b: 'y' }],
       '/f/you': ['/f/{x}', { x: 'you' }],
       '/f/a/b': ['/f/{+rest}', { rest: 'a/b' }],
     })
@@ -167,12 +179,13 @@ describe('params with text around them in a segment', () => {
   })
 
   it('compares the last segment after a catch-all param first, more literal text first', () => {
-    const paths = ['/f/{+p}/{x}/{a}n', '/f/{+p}/{name}.json'] as const
+    // the first route has a literal before its last segment, and text that sorts first
+    const paths = ['/f/{+p}/x/{a}.gz', '/f/{+p}/{name}.tar.gz'] as const
 
     for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
       expectMatches(router, {
-        '/f/x/y/z.json': ['/f/{+p}/{name}.json', { p: 'x/y', name: 'z' }],
-        '/f/x/y/z.xn': ['/f/{+p}/{x}/{a}n', { p: 'x', x: 'y', a: 'z.x' }],
+        '/f/1/x/a.tar.gz': ['/f/{+p}/{name}.tar.gz', { p: '1/x', name: 'a' }],
+        '/f/1/x/a.gz': ['/f/{+p}/x/{a}.gz', { p: '1', a: 'a' }],
       })
     }
   })

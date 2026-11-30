@@ -42,6 +42,8 @@ describe('priority', () => {
       '/r/a': ['/r/a'],
       '/r/b': ['/r/{id}', { id: 'b' }],
       '/r/b/1': ['/r/b/{x}', { x: '1' }],
+      // `b` beats `{id}` in the tree, not only among static paths
+      '/r/b/e': ['/r/b/{x}', { x: 'e' }],
       '/r/c/d': ['/r/c/d'],
       '/r/c/e': ['/r/{id}/e', { id: 'c' }],
       '/r/a/e': ['/r/{id}/e', { id: 'a' }],
