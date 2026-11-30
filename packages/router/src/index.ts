@@ -360,46 +360,40 @@ function addStatic<T>(
 export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string}`) => boolean {
   checkParams(prefix)
   const head: (string | Template | undefined)[] = []
-  // Built in this loop rather than with `every` and `map`, which a cold start
-  // would compile as two more functions.
-  let text: string | undefined = ''
+  // The literal segments the prefix starts with, as text, and whether that is
+  // all of it, as for most prefixes. Built in this loop rather than with
+  // `every` and `map`, which a cold start would compile as two more functions.
+  let text = ''
+  let whole = true
 
   for (const segment of parse(prefix)) {
     if (typeof segment === 'string') {
       head.push(segment)
       if (segment === '' || segment.includes('/')) {
-        text = undefined
-      } else if (text !== undefined) {
+        whole = false
+      } else if (whole) {
         text += '/' + segment
       }
     } else if (segment.catchAll) {
       break
     } else {
       head.push(segment.template)
-      text = undefined
+      whole = false
     }
   }
 
-  // oRPC tests each pending lazy router's prefix on every request, so a
-  // literal prefix is compared at once unless the path has `%` before the
-  // prefix ends, and other paths are read only as far as the prefix goes.
-  // `indexOf` runs only for a path with `%`. A `const` lets V8 fold `literal`
-  // into the matcher.
-  const literal = text
+  // oRPC tests each pending lazy router's prefix on every request, so its
+  // literal start is compared as text first. A path that starts with it
+  // matches a literal prefix unless it has `%` before it ends, and is read as
+  // far as the prefix goes otherwise. Any other path is read only if it has `%`
+  // there, which could decode to that text. `indexOf` runs only for a path with
+  // `%`.
 
-  return (pathname) => {
-    if (
-      literal !== undefined &&
-      (!pathname.includes('%') || pathname.indexOf('%') >= literal.length)
-    ) {
-      return (
-        pathname.startsWith(literal) &&
-        (pathname.length === literal.length || pathname.charCodeAt(literal.length) === 47)
-      )
-    }
-
-    return matchesHead(head, pathname)
-  }
+  return (pathname) =>
+    pathname.startsWith(text) && (pathname[text.length] ?? '/') === '/'
+      ? (whole && !(pathname.includes('%') && pathname.indexOf('%') < text.length)) ||
+        matchesHead(head, pathname)
+      : pathname.includes('%') && pathname.indexOf('%') < text.length && matchesHead(head, pathname)
 }
 
 /**
