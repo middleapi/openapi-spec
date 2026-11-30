@@ -119,7 +119,7 @@ const TWO_IN_SEGMENT = /\{\+?[\w-]+\}[^/]*\{\+?[\w-]+\}/
 
 /**
  * Braces in one segment around a name that is neither `name` nor `+name`
- * with letters, digits, `_`, and `-`, as in `{a.b}` or `{+}`.
+ * with ASCII letters, digits, `_`, and `-`, as in `{a.b}` or `{+}`.
  */
 const OTHER_NAME = /\{(?!\+?[\w-]+\})[^{}/]+\}/
 
@@ -299,7 +299,7 @@ function checkParams(path: `/${string}`): void {
     // and at most one opens a catch-all.
   } else if (OTHER_NAME.test(path)) {
     throw new TypeError(
-      `OpenAPI path "${path}" has a param name other than letters, digits, "_", and "-", which is not supported.`,
+      `OpenAPI path "${path}" has a param name other than ASCII letters, digits, "_", and "-", which is not supported.`,
     )
   } else if (TWO_IN_SEGMENT.test(path)) {
     throw new TypeError(
