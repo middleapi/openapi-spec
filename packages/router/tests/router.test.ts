@@ -95,7 +95,7 @@ describe('Router', () => {
       const root = routerOf('//', '/{id}')
       expectMatches(root, { '/': undefined, '//': ['//'] })
 
-      // also once a request path with `%` has put the static routes in the tree
+      // also after a request path with `%`, which looks up the static routes decoded
       expectMatches(root, { '/%31': ['/{id}', { id: '1' }], '/': undefined })
     })
 

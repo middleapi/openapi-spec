@@ -4,7 +4,12 @@ import { expectMatches, expectPrefix, routerOf } from './helpers'
 
 describe('params with text around them in a segment', () => {
   it('matches the text around the param and decodes its value', () => {
-    const router = routerOf('/files/{name}.json', '/apps/{id}:publish', '/v{version}/ping')
+    const router = routerOf(
+      '/files/{name}.json',
+      '/apps/{id}:publish',
+      '/v{version}/ping',
+      '/reports/getEmailActivityCounts(period={period})',
+    )
 
     expectMatches(router, {
       '/files/report.json': ['/files/{name}.json', { name: 'report' }],
@@ -19,6 +24,11 @@ describe('params with text around them in a segment', () => {
       '/apps/:publish': undefined,
       '/v2/ping': ['/v{version}/ping', { version: '2' }],
       '/v/ping': undefined,
+      '/reports/getEmailActivityCounts(period=D7)': [
+        '/reports/getEmailActivityCounts(period={period})',
+        { period: 'D7' },
+      ],
+      '/reports/getEmailActivityUserCounts(period=D7)': undefined,
     })
   })
 
