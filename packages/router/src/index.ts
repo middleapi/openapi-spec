@@ -205,14 +205,16 @@ export class Router<T> {
     }
 
     const path = trimTrailingSlash(pathname)
+    // Read once: a smaller `match` leaves V8 room to inline `slot` on misses.
+    const statics = routes.statics
 
     // No static path holds `%`, so a path with it never matches here, and
     // neither does one whose slot the filter leaves unmarked.
     const filter = routes.filter
     if (filter === undefined || filter[slot(path)] === 1) {
-      const data = routes.statics.get(path)
+      const data = statics.get(path)
       // A route's data can be `undefined` too.
-      if (data !== undefined || routes.statics.has(path)) {
+      if (data !== undefined || statics.has(path)) {
         return { data: data as T, params: undefined }
       }
     }
@@ -222,8 +224,8 @@ export class Router<T> {
     // then its segments decode one at a time.
     const encoded = path.includes('%')
     const decoded = encoded && !path.includes('%2F') && !path.includes('%2f') ? decode(path) : path
-    if (decoded !== path && routes.statics.has(decoded)) {
-      return { data: routes.statics.get(decoded) as T, params: undefined }
+    if (decoded !== path && statics.has(decoded)) {
+      return { data: statics.get(decoded) as T, params: undefined }
     }
 
     // Adds the routes in `pending` to the tree, each up to where it waits.
@@ -239,7 +241,7 @@ export class Router<T> {
     }
 
     if (filter === undefined && ++routes.unfiltered >= FILTER_AFTER) {
-      routes.filter = filterOf(routes.statics)
+      routes.filter = filterOf(statics)
     }
 
     const segments = split(decoded, encoded && decoded === path)
