@@ -128,13 +128,16 @@ const TWO_IN_SEGMENT = /\{\+?[\w-]+\}[^/]*\{\+?[\w-]+\}/
  */
 const OTHER_NAME = /\{(?!\+?[\w-]+\})[^{}/]+\}/
 
+/** Two `{+name}` catch-all params. */
+const TWO_CATCH_ALLS = /\{\+[\w-]+\}[^]*\{\+[\w-]+\}/
+
 /**
- * Text beside a brace in its segment, or a brace that does not open a whole
- * segment `{name}` or `{+name}`. Most paths have none, and this one pattern
- * rules them out for `OTHER_NAME` and `TWO_IN_SEGMENT` at less cost than
- * either.
+ * A `{` that does not open `{name}` or `{+name}` at the end of its segment.
+ * Most paths have none, and this one pattern rules them out for `OTHER_NAME`
+ * and `TWO_IN_SEGMENT` at less cost than either: of two params in a segment,
+ * the first has text after it.
  */
-const UNUSUAL_BRACE = /[^/]\{|\}[^/]|\{(?!\+?[\w-]+\}(?:\/|$))/
+const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?:\/|$))/
 
 /**
  * Text whose escapes are UTF-8, by the table in RFC 3629, which
@@ -297,7 +300,7 @@ function addParsed<T>(
  */
 function checkParams(path: `/${string}`): void {
   if (!UNUSUAL_BRACE.test(path)) {
-    // Every `{` opens a whole-segment param with a supported name.
+    // Every `{` opens a param with a supported name at the end of its segment.
   } else if (OTHER_NAME.test(path)) {
     throw new TypeError(
       `OpenAPI path "${path}" has a param name other than letters, digits, "_", and "-", which is not supported.`,
@@ -308,14 +311,11 @@ function checkParams(path: `/${string}`): void {
     )
   }
 
-  // Only a path with `{+` twice can have two catch-all params. `lastIndexOf`
-  // would cost more, as V8 runs it outside its fast builtins.
+  // Only a path with `{+` twice can have two catch-all params, and with one
+  // param per segment, each `{+name}` is one. `lastIndexOf` would cost more,
+  // as V8 runs it outside its fast builtins.
   const catchAll = path.indexOf('{+')
-  if (
-    catchAll !== -1 &&
-    path.includes('{+', catchAll + 2) &&
-    parse(path).filter((segment) => (segment as Partial<RouteParam>).catchAll === true).length > 1
-  ) {
+  if (catchAll !== -1 && path.includes('{+', catchAll + 2) && TWO_CATCH_ALLS.test(path)) {
     throw new TypeError(
       `OpenAPI path "${path}" has more than one catch-all param ({+name}), but only one is supported per path.`,
     )
