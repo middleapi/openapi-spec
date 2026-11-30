@@ -93,7 +93,10 @@ export function templateRequests(resources: number): Requests {
 
 /** The same path in rou3's syntax. */
 export function toRou3Path(path: string): string {
-  return path.replaceAll(/\{\+([\w-]+)\}/g, '**:$1').replaceAll(/\{([\w-]+)\}/g, ':$1')
+  return path
+    .replaceAll(/\{\+([\w-]+)\}/g, '**:$1')
+    .replaceAll(/\{([\w-]+)\}/g, ':$1')
+    .replaceAll(/[()]/g, '\\$&')
 }
 
 /**
