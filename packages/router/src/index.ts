@@ -47,10 +47,8 @@ interface CatchAll<T> {
   readonly route: Route<T>
 }
 
-/** The child for a template at a node, with the template's key. */
-interface TemplateChild<T> {
-  readonly key: string
-  readonly template: Template
+/** A template at a node, with the child it leads to. */
+interface TemplateChild<T> extends Template {
   readonly node: Node<T>
 }
 
@@ -578,7 +576,7 @@ function templateChild<T>(node: Node<T>, template: Template): Node<T> {
   }
 
   const child = { ...EMPTY_NODE }
-  templates.push({ key: template.key, template, node: child })
+  templates.push({ ...template, node: child })
   templates.sort(byKey)
   return child
 }
@@ -792,7 +790,7 @@ function findTemplate<T>(
 ): Route<T> | undefined {
   const segment = segments[index]!
   for (let i = 0; i < templates.length; i++) {
-    if (matchesTemplate(templates[i]!.template, segment)) {
+    if (matchesTemplate(templates[i]!, segment)) {
       const route = find(templates[i]!.node, segments, index + 1)
       if (route !== undefined) {
         return route
