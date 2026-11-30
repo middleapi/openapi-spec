@@ -122,11 +122,13 @@ const OTHER_NAME = /\{(?!\+?[\w-]+\})[^{}/]+\}/
 const TWO_CATCH_ALLS = /\{\+[\w-]+\}[^]*\{\+[\w-]+\}/
 
 /**
- * A `{` that does not open `{name}` or `{+name}` at the end of its segment,
- * or `{+` twice. A path without either, as most are, matches none of `OTHER_NAME`,
- * `TWO_IN_SEGMENT`, and `TWO_CATCH_ALLS`, so this one cheaper test skips them.
+ * A `{` that does not open `{name}` or `{+name}` as the last `{` of its
+ * segment, or `{+` twice. A path without either, as most are, `{id}.json` too,
+ * matches none of `OTHER_NAME`, `TWO_IN_SEGMENT`, and `TWO_CATCH_ALLS`, so this
+ * one cheaper test skips them. `/` or the end is tried first, as most params
+ * end their segment.
  */
-const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?:\/|$))|\{\+[^]*\{\+/
+const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?:\/|$|[^/{]+(?:\/|$)))|\{\+[^]*\{\+/
 
 /**
  * Text whose escapes are UTF-8, by the table in RFC 3629, which
@@ -295,8 +297,8 @@ function addParsed<T>(
  */
 function checkParams(path: `/${string}`): void {
   if (!UNUSUAL_BRACE.test(path)) {
-    // Every `{` opens a param with a supported name at the end of its segment,
-    // and at most one opens a catch-all.
+    // Every `{` opens a param with a supported name, the last `{` of its
+    // segment, and at most one opens a catch-all.
   } else if (OTHER_NAME.test(path)) {
     throw new TypeError(
       `OpenAPI path "${path}" has an unsupported param name. Use ASCII letters, digits, "_", and "-".`,
