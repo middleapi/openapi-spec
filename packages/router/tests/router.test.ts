@@ -178,7 +178,7 @@ describe('Router', () => {
       expect(router.match('GET', '/a/x/b')).toBeUndefined()
       expect(() => createPrefixMatcher('/{+a}/x/{+b}')).toThrowError(TypeError)
 
-      for (const path of ['/{+a}/x{+b}', '/a{+b}/{+c}.json'] as const) {
+      for (const path of ['/{+a}/x{+b}', '/a{+path}/{+name}.json'] as const) {
         expect(() => router.add('GET', path, path)).toThrowError(
           `OpenAPI path "${path}" has more than one catch-all param`,
         )

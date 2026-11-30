@@ -308,6 +308,41 @@ describe('malformed percent-encoding', () => {
     spy.mockRestore()
   })
 
+  it('decodes a segment only when its escapes are UTF-8, at each edge of the table in RFC 3629', () => {
+    // `decodeURIComponent` before the spy below replaces it
+    const decode = decodeURIComponent
+    const utf8 = (text: string): string | undefined => {
+      try {
+        return decode(text)
+      } catch {
+        return undefined
+      }
+    }
+    // Each lead byte, then bytes at the edges of the ranges for the others.
+    const hex = (byte: number) => `%${byte.toString(16).padStart(2, '0')}`
+    const edges = [0x7f, 0x80, 0x8a, 0x8f, 0x90, 0x9f, 0xa0, 0xbf, 0xc0].map(hex)
+    const tails = [
+      '',
+      ...edges,
+      ...edges.map((edge) => `%80${edge}`),
+      ...edges.map((edge) => `${edge}%80`),
+    ]
+    const values = Array.from({ length: 256 }, (_, lead) =>
+      ['', ...edges].flatMap((next) => tails.map((tail) => hex(lead) + next + tail)),
+    ).flat()
+    const router = routerOf('/v/{value}')
+    const spy = vi.spyOn(globalThis, 'decodeURIComponent')
+
+    expect(
+      values.filter(
+        (value) => router.match('GET', `/v/${value}`)?.params?.value !== (utf8(value) ?? value),
+      ),
+    ).toEqual([])
+    // no failed tries
+    expect(spy.mock.calls.filter(([text]) => utf8(text) === undefined)).toEqual([])
+    spy.mockRestore()
+  })
+
   it('keeps a segment too long to check as written, without throwing', () => {
     // The check overflows V8's regex stack at about 3.4M escapes.
     const value = '%41'.repeat(10_000_000)
