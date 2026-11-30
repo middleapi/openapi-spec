@@ -78,7 +78,11 @@ interface Node<T> {
 }
 
 interface MethodRoutes<T> {
-  readonly root: Node<T>
+  /**
+   * The tree, from the first request after a route that is not static, so
+   * that a miss for a method with only static routes skips it.
+   */
+  root: Node<T> | undefined
   /**
    * The data of each route whose segments hold no `{`, `/`, or `%` once
    * decoded, by decoded path, kept out of the tree. Keeping the data, not a
@@ -109,23 +113,11 @@ const PARAM_NAME = /^[\w-]+$/
 
 const TEMPLATE_PARAM = /\{(\+?[\w-]+)\}/
 
-/** Two `{name}` or `{+name}` params with no `/` between them, so in one segment. */
-const TWO_IN_SEGMENT = /\{\+?[\w-]+\}[^/]*\{\+?[\w-]+\}/
-
-/**
- * Braces in one segment around a name that is neither `name` nor `+name`
- * with ASCII letters, digits, `_`, and `-`, as in `{a.b}` or `{+}`.
- */
-const OTHER_NAME = /\{(?!\+?[\w-]+\})[^{}/]+\}/
-
-/** Two `{+name}` catch-all params. */
-const TWO_CATCH_ALLS = /\{\+[\w-]+\}[^]*\{\+[\w-]+\}/
-
 /**
  * A `{` that does not open `{name}` or `{+name}` as the last `{` of its
  * segment, or `{+` twice. A path without either, as most are, `{id}.json` too,
- * matches none of `OTHER_NAME`, `TWO_IN_SEGMENT`, and `TWO_CATCH_ALLS`, so this
- * one cheaper test skips them. `/` or the end is tried first, as most params
+ * matches none of the tests in `rejectParams`, so this one cheaper test skips
+ * them. `/` or the end is tried first, as most params
  * end their segment.
  */
 const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?:\/|$|[^/{]+(?:\/|$)))|\{\+[^]*\{\+/
@@ -134,10 +126,12 @@ const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?:\/|$|[^/{]+(?:\/|$)))|\{\+[^]*\{\+/
  * Text whose escapes are UTF-8, by the table in RFC 3629, which
  * `decodeURIComponent` decodes without throwing. A throw costs microseconds,
  * so a request path with thousands of malformed segments would take
- * milliseconds.
+ * milliseconds. Each lead byte is followed by the `%80` to `%BF` it needs, and
+ * the lookaheads rule out overlong forms, surrogates, and code points past
+ * U+10FFFF. Nested, it is shorter and compiles a quarter faster.
  */
 const ENCODED =
-  /^[^%]*(?:%(?:[0-7][\da-f]|(?:c[2-9a-f]|d[\da-f])%[89ab][\da-f]|(?:e0%[ab]|ed%[89]|e[1-9a-cef]%[89ab])[\da-f]%[89ab][\da-f]|(?:f0%[9ab]|f[1-3]%[89ab]|f4%8)[\da-f](?:%[89ab][\da-f]){2})[^%]*)*$/i
+  /^[^%]*(?:%(?:[0-7][\da-f]|(?:(?!c[01])[cd][\da-f]|(?:(?!e0%[89]|ed%[ab])e[\da-f]|(?!f0%8|f4%[9ab])f[0-4]%[89ab][\da-f])%[89ab][\da-f])%[89ab][\da-f])[^%]*)*$/i
 
 const FILTER_AFTER = 1024
 
@@ -234,8 +228,14 @@ export class Router<T> {
 
     // Adds the routes in `pending` to the tree, each up to where it waits.
     if (routes.pending.length > 0) {
-      expand(routes.root, routes.pending, 1)
+      expand((routes.root ??= { ...EMPTY_NODE }), routes.pending, 1)
       routes.pending = []
+    }
+
+    // A method with only static routes has no tree to look in.
+    const root = routes.root
+    if (root === undefined) {
+      return undefined
     }
 
     if (filter === undefined && ++routes.unfiltered >= FILTER_AFTER) {
@@ -243,7 +243,7 @@ export class Router<T> {
     }
 
     const segments = split(decoded, encoded && decoded === path)
-    const found = find(routes.root, segments, 1)
+    const found = find(root, segments, 1)
 
     if (found === undefined) {
       return undefined
@@ -286,18 +286,32 @@ function addParsed<T>(
  * `{a.b}`, rather than match those braces as literal text.
  */
 function checkParams(path: `/${string}`): void {
-  if (!UNUSUAL_BRACE.test(path)) {
-    // Every `{` opens a param with a supported name, the last `{` of its
-    // segment, and at most one opens a catch-all.
-  } else if (OTHER_NAME.test(path)) {
+  // Otherwise every `{` opens a param with a supported name, the last `{` of
+  // its segment, and at most one opens a catch-all.
+  if (UNUSUAL_BRACE.test(path)) {
+    rejectParams(path)
+  }
+}
+
+/**
+ * The throws of `checkParams`. Kept apart, with their regexes inside, so that
+ * V8 compiles them, and creates the regexes, only for a path with unusual
+ * braces.
+ */
+function rejectParams(path: string): void {
+  // Braces in one segment around a name that is neither `name` nor `+name`
+  // with ASCII letters, digits, `_`, and `-`, as in `{a.b}` or `{+}`.
+  if (/\{(?!\+?[\w-]+\})[^{}/]+\}/.test(path)) {
     throw new TypeError(
       `OpenAPI path "${path}" has an unsupported param name. Use ASCII letters, digits, "_", and "-".`,
     )
-  } else if (TWO_IN_SEGMENT.test(path)) {
+  } else if (/\{\+?[\w-]+\}[^/]*\{\+?[\w-]+\}/.test(path)) {
+    // Two `{name}` or `{+name}` params with no `/` between them
     throw new TypeError(
       `OpenAPI path "${path}" has more than one param in a segment. Use one per segment.`,
     )
-  } else if (TWO_CATCH_ALLS.test(path)) {
+  } else if (/\{\+[\w-]+\}[^]*\{\+[\w-]+\}/.test(path)) {
+    // Two `{+name}` catch-all params
     throw new TypeError(
       `OpenAPI path "${path}" has more than one catch-all param ({+name}). Use one per path.`,
     )
@@ -308,7 +322,7 @@ function routesOf<T>(methods: Map<string, MethodRoutes<T>>, method: string): Met
   let routes = methods.get(method)
   if (routes === undefined) {
     routes = {
-      root: { ...EMPTY_NODE },
+      root: undefined,
       statics: new Map(),
       filter: undefined,
       unfiltered: 0,
