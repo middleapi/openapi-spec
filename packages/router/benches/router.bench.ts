@@ -44,9 +44,11 @@ function compare(name: string, routes: Routes, requests: Requests): void {
     const ours = createOurs(routes)
     const rou3 = createRou3(routes)
 
-    // Serve 1024 requests first, as a running server has: our router builds
-    // its static-path filter then, and CodSpeed's few warmup calls fall short.
-    for (let i = 0; i < 1024; i++) {
+    // Serve requests first, as a running server has: our router builds its
+    // static-path filter after `FILTER_AFTER` (1024) requests that reach a
+    // method's tree, which CodSpeed's few warmup calls fall short of. A method
+    // may have only one such request per pass, so this runs 2048 passes.
+    for (let i = 0; i < 2048; i++) {
       for (const [method, pathname] of requests) {
         ours.match(method, pathname)
         findRoute(rou3, method, pathname)
@@ -142,6 +144,11 @@ comparePrefixes(
 comparePrefixes(
   'prefix match, 10 pending lazy routers with a param',
   Array.from({ length: 10 }, (_, i) => `/api/{version}/lazy${i}` as const),
+)
+// A prefix that starts with a param reads every path segment by segment.
+comparePrefixes(
+  'prefix match, 10 pending lazy routers starting with a param',
+  Array.from({ length: 10 }, (_, i) => `/{version}/api/lazy${i}` as const),
 )
 
 describe('load 10 lazy routers in turn, a request into each, 703 REST-style procedures', () => {
