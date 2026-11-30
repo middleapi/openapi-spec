@@ -53,7 +53,7 @@ underUser('/users/din/settings') // true
 underUser('/projects/42') // false
 ```
 
-`match` takes the request method and its percent-encoded path, without the query string: `` new URL(request.url).pathname as `/${string}` ``, cast because paths are typed `` `/${string}` ``. Methods are case-sensitive, as in HTTP: add `GET`, as requests send it, not OpenAPI's `get` key. A `HEAD` request matches only `HEAD` routes, not `GET` ones.
+`match` takes the request method and its percent-encoded path without the query string, such as `` new URL(request.url).pathname as `/${string}` ``. Methods are case-sensitive: add `GET`, as requests send it, not OpenAPI's `get` key. A `HEAD` request does not match `GET` routes.
 
 ## Path templates
 
@@ -71,9 +71,9 @@ Throws a `TypeError` at `add` and `createPrefixMatcher`:
 
 - `/files/{name}.{ext}`: two params in a segment. `a.b.c` splits as `a` + `b.c` or `a.b` + `c`.
 - `/{+a}/x/{+b}`: two catch-alls. `/1/x/2/x/3` splits as `1` + `2/x/3` or `1/x/2` + `3`.
-- `/{a.b}`, `/{+}`: an unsupported name. Percent-encode braces to match them literally, as in `/%7Ba.b%7D`.
+- `/{a.b}`, `/{+}`: an unsupported name.
 
-Everything else is literal, such as `/{}`, `:`, `*`, and `.`.
+Everything else is literal, such as `/{}`, `:`, `*`, and `.`. To match braces around a name literally, percent-encode them, as in `/%7Bid%7D`.
 
 - Literal text matches however it is percent-encoded: `/café` matches `/caf%C3%A9`. A `%2F` stays inside its segment. A segment with malformed encoding, such as `%zz`, is kept as written.
 - Param values are percent-decoded. A catch-all joins its segments with `/`.
@@ -101,9 +101,9 @@ Of two params with text around them, the one with more literal text wins, as `{n
 
 A request path without `%` that matches a route without params is found with one lookup. Other paths are split into segments once and walk a tree of literal, param, and catch-all children, so the work grows with the number of segments, not the number of routes. Params with text around them at one segment, as in `{name}.json` and `{name}.xml`, are tried one at a time. A tree that holds, at many segments in a row, both literals and params a request could take can fall back many times before it finds a match, as with any router that backtracks.
 
-`add` keeps each route with params as written, and the tree is built as requests reach it: a method's first request that needs the tree adds each route's segments up to its first param, and the segments from each param on wait until a request reaches that point. A process that starts cold and serves a few requests pays only for the methods it serves and the params their requests reach.
+`add` keeps each route with params as written, and the tree is built as requests reach it, one param at a time, so a process that starts cold pays only for the methods it serves and the params their requests reach.
 
-Paths with params cost more than static ones, since each of their segments is sliced out and matched on its own. Radix-tree routers such as [memoirist](https://github.com/SaltyAom/memoirist) and [find-my-way](https://github.com/delvedor/find-my-way) compare the path in place and can be faster on them.
+Radix-tree routers such as [memoirist](https://github.com/SaltyAom/memoirist) and [find-my-way](https://github.com/delvedor/find-my-way) compare the path in place, without slicing out segments, and can be faster on paths with params.
 
 [Benchmarks](https://github.com/middleapi/openapi-spec/tree/main/packages/router/benches) compare it with [rou3](https://github.com/h3js/rou3) on route sets like oRPC's. [CodSpeed](https://app.codspeed.io/middleapi/openapi-spec) runs them on every pull request to catch regressions.
 

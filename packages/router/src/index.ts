@@ -128,9 +128,8 @@ const TWO_CATCH_ALLS = /\{\+[\w-]+\}[^]*\{\+[\w-]+\}/
 
 /**
  * A `{` that does not open `{name}` or `{+name}` at the end of its segment,
- * or `{+` twice. Most paths have neither, and this one pattern rules them out
- * for `OTHER_NAME`, `TWO_IN_SEGMENT`, and `TWO_CATCH_ALLS` at less cost than
- * any: of two params in a segment, the first has text after it.
+ * or `{+` twice. A path without either, as most are, passes `OTHER_NAME`,
+ * `TWO_IN_SEGMENT`, and `TWO_CATCH_ALLS`, so this one cheaper test skips them.
  */
 const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?:\/|$))|\{\+[^]*\{\+/
 
@@ -360,9 +359,9 @@ function addStatic<T>(
 export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string}`) => boolean {
   checkParams(prefix)
   const head: (string | Template | undefined)[] = []
-  // The literal segments the prefix starts with, as text, and whether that is
-  // all of it, as for most prefixes. Built in this loop rather than with
-  // `every` and `map`, which a cold start would compile as two more functions.
+  // The literal segments the prefix starts with, as text, and whether they
+  // are all of it, as for most prefixes. A loop, unlike callbacks, adds no
+  // functions for a cold start to compile.
   let text = ''
   let whole = true
 
@@ -382,13 +381,10 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
     }
   }
 
-  // oRPC tests each pending lazy router's prefix on every request, so its
-  // literal start is compared as text first. A path that starts with it
-  // matches a literal prefix unless it has `%` before it ends, and is read as
-  // far as the prefix goes otherwise. Any other path is read only if it has `%`
-  // there, which could decode to that text. `indexOf` runs only for a path with
-  // `%`.
-
+  // oRPC tests each pending lazy router's prefix on every request, so the
+  // literal start is compared as text first. A path is read segment by segment
+  // only if it has `%` early enough to decode to that text, or starts with the
+  // text while the prefix goes on past it.
   return (pathname) =>
     pathname.startsWith(text) && (pathname[text.length] ?? '/') === '/'
       ? (whole && !(pathname.includes('%') && pathname.indexOf('%') < text.length)) ||
