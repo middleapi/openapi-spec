@@ -62,9 +62,6 @@ describe('createPrefixMatcher', () => {
       '/files/a/b/info': true,
       '/filesx': false,
     })
-  })
-
-  it('matches every path from a catch-all param in the first segment', () => {
     expectPrefix('/{+path}', { '/': true, '//': true, '/a': true, '/a/b%2F': true })
   })
 

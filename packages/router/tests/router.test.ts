@@ -11,7 +11,14 @@ describe('Router', () => {
 
       expectMatches(
         router,
-        { '/planet/create': ['create'], '/planet': undefined, '/planet/create/more': undefined },
+        {
+          '/planet/create': ['create'],
+          '/planet/cre%61te': ['create'],
+          '/planet': undefined,
+          '/pl%61net': undefined,
+          '/planet/create/more': undefined,
+          '/planet%2Fcreate': undefined,
+        },
         'POST',
       )
       expectMatches(router, { '/planet/create': ['read'] })
@@ -92,11 +99,7 @@ describe('Router', () => {
       })
 
       // the root path has no segments, not one empty segment
-      const root = routerOf('//', '/{id}')
-      expectMatches(root, { '/': undefined, '//': ['//'] })
-
-      // also after a request path with `%`, which looks up the static routes decoded
-      expectMatches(root, { '/%31': ['/{id}', { id: '1' }], '/': undefined })
+      expectMatches(routerOf('//', '/{id}'), { '/': undefined, '//': ['//'] })
     })
 
     it('matches empty segments before, between, and after params', () => {
