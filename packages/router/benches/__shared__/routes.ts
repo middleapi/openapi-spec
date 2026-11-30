@@ -63,7 +63,10 @@ export function restRequests(resources: number): Requests {
   ]
 }
 
-/** Procedures whose paths have a param with literal text around it, as in `/{id}.json`. */
+/**
+ * Procedures whose paths have a param with literal text around it, as in
+ * `/{id}.json`, or Microsoft Graph's `/getCounts(period={period})`.
+ */
 export function templateRoutes(resources: number): Routes {
   return Array.from({ length: resources }, (_, i) => {
     const base = `/api/v1/resource${i}` as const
@@ -71,6 +74,8 @@ export function templateRoutes(resources: number): Routes {
       ['GET', `${base}/{id}`],
       ['GET', `${base}/{id}.json`],
       ['GET', `${base}/{id}.xml`],
+      ['GET', `${base}/getCounts(period={period})`],
+      ['GET', `${base}/getDetail(period={period})`],
     ] as const
   }).flat()
 }
@@ -82,6 +87,7 @@ export function templateRequests(resources: number): Requests {
     ['GET', `${base}/123.xml`],
     ['GET', `${base}/123`],
     ['GET', `${base}/123.csv`],
+    ['GET', `${base}/getDetail(period=D7)`],
   ]
 }
 

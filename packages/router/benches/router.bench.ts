@@ -65,7 +65,7 @@ function compare(name: string, routes: Routes, requests: Requests): void {
 compare('match, 250 RPC-style procedures', rpcRoutes(50), rpcRequests(50))
 compare('match, 703 REST-style procedures', restRoutes(100), restRequests(100))
 compare(
-  'match, 300 procedures with params like {id}.json',
+  'match, 500 procedures with params like {id}.json',
   templateRoutes(100),
   templateRequests(100),
 )
