@@ -63,7 +63,7 @@ Supported:
 
 - `/users/{id}`: one non-empty segment.
 - `/files/{name}.json`, `/v{version}/ping`: a param with text around it in its segment, with a non-empty value.
-- `/files/{+path}`: a catch-all param, one or more segments. It is RFC 6570 reserved expansion, as Google APIs use, not OpenAPI syntax.
+- `/files/{+path}`: a catch-all param, one or more segments with a non-empty value, so `/files` needs its own route. It is RFC 6570 reserved expansion, as Google APIs use, not OpenAPI syntax.
 - `/files/x{+path}.json`: a catch-all with text that starts its first segment and ends its last. `/files/xa/b.json` gives `{ path: 'a/b' }`.
 - `/files/{+path}/{name}.json`: segments after a catch-all, read from the end of the request.
 
@@ -73,7 +73,7 @@ Throws a `TypeError` at `add` and `createPrefixMatcher`:
 - `/{+a}/x/{+b}`: two catch-alls. `/1/x/2/x/3` splits as `1` + `2/x/3` or `1/x/2` + `3`.
 - `/{a.b}`, `/{+}`: an unsupported name.
 
-Everything else is literal, such as `/{}`, `:`, `*`, `.`, and braces that span a `/`, as in `{name=projects/*}`. So are `?` and `#`: `/search?q={q}` matches only a request with `%3F`, never a query string. To match braces around a name literally, percent-encode them, as in `/%7Bid%7D`.
+Everything else is literal, such as `/{}`, `:`, `*`, `.`, and braces that span a `/`, as in `{name=projects/*}`. So are `?` and `#`: `/search?q={q}` matches `/search%3Fq=1`, and `/search?q=1` only if the query string is left on the path. To match braces around a name literally, percent-encode them, as in `/%7Bid%7D`.
 
 - Literal text matches however it is percent-encoded: `/café` matches `/caf%C3%A9`. A `%2F` stays inside its segment. A segment with malformed encoding, such as `%zz`, is kept as written.
 - Param values are percent-decoded. A catch-all joins its segments with `/`.
