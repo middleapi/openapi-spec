@@ -53,7 +53,7 @@ underUser('/users/din/settings') // true
 underUser('/projects/42') // false
 ```
 
-`match` takes the request method and its percent-encoded path without the query string, such as `` new URL(request.url).pathname as `/${string}` ``. Node's `req.url` keeps the query string, so cut it off first. Methods are case-sensitive: add `GET`, as requests send it, not OpenAPI's `get` key. A `HEAD` request does not match `GET` routes; match again with `GET` to serve it. `match` returns `undefined` both when no route has the path and when only other methods do, so to answer `405`, match the path with those methods.
+`match` takes the request method and its percent-encoded path without the query string, such as `` new URL(request.url).pathname as `/${string}` ``. Node's `req.url` keeps the query string, so cut it off first. Methods are case-sensitive: add `GET`, as requests send it, not OpenAPI's `get` key. A `HEAD` request does not match `GET` routes; match again with `GET` to serve it. `match` returns `undefined` both when no route has the path and when only other methods do, so to answer `405`, match the path with those methods. Each method has its own routes: with `POST /users/me` and `GET /users/{id}`, `GET /users/me` matches `/users/{id}`.
 
 ## Path templates
 
