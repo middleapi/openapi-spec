@@ -127,12 +127,12 @@ const OTHER_NAME = /\{(?!\+?[\w-]+\})[^{}/]+\}/
 const TWO_CATCH_ALLS = /\{\+[\w-]+\}[^]*\{\+[\w-]+\}/
 
 /**
- * A `{` that does not open `{name}` or `{+name}` at the end of its segment.
- * Most paths have none, and this one pattern rules them out for `OTHER_NAME`
- * and `TWO_IN_SEGMENT` at less cost than either: of two params in a segment,
- * the first has text after it.
+ * A `{` that does not open `{name}` or `{+name}` at the end of its segment,
+ * or `{+` twice. Most paths have neither, and this one pattern rules them out
+ * for `OTHER_NAME`, `TWO_IN_SEGMENT`, and `TWO_CATCH_ALLS` at less cost than
+ * any: of two params in a segment, the first has text after it.
  */
-const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?:\/|$))/
+const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?:\/|$))|\{\+[^]*\{\+/
 
 /**
  * Text whose escapes are UTF-8, by the table in RFC 3629, which
@@ -295,7 +295,8 @@ function addParsed<T>(
  */
 function checkParams(path: `/${string}`): void {
   if (!UNUSUAL_BRACE.test(path)) {
-    // Every `{` opens a param with a supported name at the end of its segment.
+    // Every `{` opens a param with a supported name at the end of its segment,
+    // and at most one opens a catch-all.
   } else if (OTHER_NAME.test(path)) {
     throw new TypeError(
       `OpenAPI path "${path}" has a param name other than letters, digits, "_", and "-", which is not supported.`,
@@ -304,13 +305,7 @@ function checkParams(path: `/${string}`): void {
     throw new TypeError(
       `OpenAPI path "${path}" has more than one param in a segment, but only one is supported per segment.`,
     )
-  }
-
-  // Only a path with `{+` twice can have two catch-all params, and with one
-  // param per segment, each `{+name}` is one. `lastIndexOf` would cost more,
-  // as V8 runs it outside its fast builtins.
-  const catchAll = path.indexOf('{+')
-  if (catchAll !== -1 && path.includes('{+', catchAll + 2) && TWO_CATCH_ALLS.test(path)) {
+  } else if (TWO_CATCH_ALLS.test(path)) {
     throw new TypeError(
       `OpenAPI path "${path}" has more than one catch-all param ({+name}), but only one is supported per path.`,
     )
@@ -385,10 +380,10 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   }
 
   // oRPC tests each pending lazy router's prefix on every request, so a
-  // literal prefix is compared at once unless the path has `%` within its
-  // length, and other paths are read only as far as the prefix goes. `indexOf`
-  // runs only for a path with `%`. A `const` lets V8 fold `literal` into the
-  // matcher.
+  // literal prefix is compared at once unless the path has `%` before the
+  // prefix ends, and other paths are read only as far as the prefix goes.
+  // `indexOf` runs only for a path with `%`. A `const` lets V8 fold `literal`
+  // into the matcher.
   const literal = text
 
   return (pathname) => {
