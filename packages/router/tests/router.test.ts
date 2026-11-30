@@ -195,7 +195,7 @@ describe('Router', () => {
 
       expect(() => router.add('GET', '/{+a}/x/{+b}', 'invalid')).toThrowError(
         new TypeError(
-          'OpenAPI path "/{+a}/x/{+b}" has more than one catch-all param ({+name}), but only one is supported per path.',
+          'OpenAPI path "/{+a}/x/{+b}" has more than one catch-all param ({+name}). Use one per path.',
         ),
       )
       expect(router.match('GET', '/a/x/b')).toBeUndefined()
@@ -221,7 +221,7 @@ describe('Router', () => {
       ] as const) {
         expect(() => router.add('GET', path, path)).toThrowError(
           new TypeError(
-            `OpenAPI path "${path}" has a param name other than ASCII letters, digits, "_", and "-", which is not supported.`,
+            `OpenAPI path "${path}" has an unsupported param name. Use ASCII letters, digits, "_", and "-".`,
           ),
         )
         expect(() => createPrefixMatcher(path)).toThrowError(TypeError)

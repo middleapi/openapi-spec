@@ -166,8 +166,8 @@ const EMPTY_NODE: Readonly<Node<never>> = {
  *   included, with a non-empty value. A path can have one, with literal text
  *   before its first segment and after its last, as in `x{+path}.json`, and
  *   segments can follow it, as in `/files/{+path}/raw`.
- * - Names are made of ASCII letters, digits, `_`, and `-`. Braces around any
- *   other name throw, rather than match as literal text.
+ * - Names are made of ASCII letters, digits, `_`, and `-`. Braces in one
+ *   segment around any other name throw, rather than match as literal text.
  * - Any other text is literal, however it is percent-encoded in the route or
  *   the request: `/café` matches `/caf%C3%A9`, and `%2F` stays inside its
  *   segment.
@@ -299,15 +299,15 @@ function checkParams(path: `/${string}`): void {
     // and at most one opens a catch-all.
   } else if (OTHER_NAME.test(path)) {
     throw new TypeError(
-      `OpenAPI path "${path}" has a param name other than ASCII letters, digits, "_", and "-", which is not supported.`,
+      `OpenAPI path "${path}" has an unsupported param name. Use ASCII letters, digits, "_", and "-".`,
     )
   } else if (TWO_IN_SEGMENT.test(path)) {
     throw new TypeError(
-      `OpenAPI path "${path}" has more than one param in a segment, but only one is supported per segment.`,
+      `OpenAPI path "${path}" has more than one param in a segment. Use one per segment.`,
     )
   } else if (TWO_CATCH_ALLS.test(path)) {
     throw new TypeError(
-      `OpenAPI path "${path}" has more than one catch-all param ({+name}), but only one is supported per path.`,
+      `OpenAPI path "${path}" has more than one catch-all param ({+name}). Use one per path.`,
     )
   }
 }
