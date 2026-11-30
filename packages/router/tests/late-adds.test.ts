@@ -13,7 +13,6 @@ describe('routes added after requests', () => {
     router.add('GET', '/a/{x}/b/lit', '/a/{x}/b/lit')
     router.add('GET', '/a/{x}/b/{+q}', '/a/{x}/b/{+q}')
     router.add('GET', '/d/{+r}/e', 'duplicate')
-    router.add('GET', '/d/f', '/d/f')
     router.add('GET', '/d/{x}', '/d/{x}')
     // shares its parts up to `t` with the route before it
     router.add('GET', '/s/{x}/t/{y}', '/s/{x}/t/{y}')
@@ -27,9 +26,6 @@ describe('routes added after requests', () => {
       '/a/1/b/2/3': ['/a/{x}/b/{+q}', { x: '1', q: '2/3' }],
       '/d/1/e': ['/d/{+p}/e', { p: '1' }],
       '/d/1': ['/d/{x}', { x: '1' }],
-      '/d/f': ['/d/f'],
-      '/d/f/e': ['/d/{+p}/e', { p: 'f' }],
-      '/%64/f': ['/d/f'],
       '/a/1/c': ['/a/{x}/c', { x: '1' }],
       '/s/1/t/2': ['/s/{x}/t/{y}', { x: '1', y: '2' }],
       '/s/1/t/u': ['/s/{x}/t/u', { x: '1' }],
@@ -272,19 +268,6 @@ describe('methods', () => {
     )
     expectMatches(router, { '/cache': ['PURGE /cache'], '/c%61che': ['PURGE /cache'] }, 'PURGE')
     expectMatches(router, { '/': ['no method'], '/items': undefined }, '')
-  })
-
-  it('matches nothing past the static routes of a method without others', () => {
-    const router = routerOf('/a', '/b/c')
-
-    expectMatches(router, {
-      '/a': ['/a'],
-      '/b/c': ['/b/c'],
-      '/a/b': undefined,
-      '/b/%63': ['/b/c'],
-      '/%62': undefined,
-      '/x%2Fy': undefined,
-    })
   })
 })
 

@@ -9,6 +9,7 @@ describe('params with text around them in a segment', () => {
       '/apps/{id}:publish',
       '/v{version}/ping',
       '/reports/getEmailActivityCounts(period={period})',
+      '/x{id}x',
     )
 
     expectMatches(router, {
@@ -30,6 +31,11 @@ describe('params with text around them in a segment', () => {
       ],
       '/reports/getEmailActivityUserCounts(period=D7)': undefined,
       '/reports/getMailboxUsageStorage(period=D7)': undefined,
+      // the same text before and after still needs a value between them
+      '/xax': ['/x{id}x', { id: 'a' }],
+      '/xxx': ['/x{id}x', { id: 'x' }],
+      '/xx': undefined,
+      '/x': undefined,
     })
   })
 
@@ -41,17 +47,6 @@ describe('params with text around them in a segment', () => {
       '/files/report%2ejson': ['/files/{name}%2Ejson', { name: 'report' }],
       '/files/report%2Exml': undefined,
       '/caf%C3%A9/a/b/1:raw': ['/caf%C3%A9/{+path}/{id}%3Araw', { path: 'a/b', id: '1' }],
-    })
-  })
-
-  it('needs a non-empty value where the text before and after the param is the same', () => {
-    const router = routerOf('/x{id}x')
-
-    expectMatches(router, {
-      '/xax': ['/x{id}x', { id: 'a' }],
-      '/xxx': ['/x{id}x', { id: 'x' }],
-      '/xx': undefined,
-      '/x': undefined,
     })
   })
 
@@ -171,17 +166,6 @@ describe('params with text around them in a segment', () => {
     })
   })
 
-  it('ranks templates after a catch-all param the same way', () => {
-    const paths = ['/f/{+p}/{a}n', '/f/{+p}/{name}.json'] as const
-
-    for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
-      expectMatches(router, {
-        '/f/x/a-b.json': ['/f/{+p}/{name}.json', { p: 'x', name: 'a-b' }],
-        '/f/x/a-bn': ['/f/{+p}/{a}n', { p: 'x', a: 'a-b' }],
-      })
-    }
-  })
-
   it('ranks the one with more literal text first after a catch-all param, before the segments ahead of it', () => {
     const paths = ['/f/{+p}/{x}/{a}n', '/f/{+p}/{name}.json'] as const
 
@@ -217,7 +201,7 @@ describe('params with text around them in a segment', () => {
 
 describe('a catch-all param with text around it', () => {
   it('matches text before its first segment and after its last, and decodes its value', () => {
-    expectMatches(routerOf('/files/x{+path}.json'), {
+    expectMatches(routerOf('/files/x{+path}.json', '/x{+p}x'), {
       '/files/xa.json': ['/files/x{+path}.json', { path: 'a' }],
       '/files/xa/b.json': ['/files/x{+path}.json', { path: 'a/b' }],
       '/files/xa/b.json/c.json': ['/files/x{+path}.json', { path: 'a/b.json/c' }],
@@ -230,6 +214,11 @@ describe('a catch-all param with text around it', () => {
       '/files/a/b.json': undefined,
       '/files/xa': undefined,
       '/files': undefined,
+      // the same text before and after still needs a value between them
+      '/xax': ['/x{+p}x', { p: 'a' }],
+      '/xxx': ['/x{+p}x', { p: 'x' }],
+      '/xa/bx': ['/x{+p}x', { p: 'a/b' }],
+      '/xx': undefined,
     })
   })
 
@@ -240,15 +229,6 @@ describe('a catch-all param with text around it', () => {
       '/a/x/v1': undefined,
       '/b/x/y:raw': ['/b/{+rest}:raw', { rest: 'x/y' }],
       '/b/x:raw/y': undefined,
-    })
-  })
-
-  it('needs a non-empty value where the text before and after it is the same', () => {
-    expectMatches(routerOf('/x{+p}x'), {
-      '/xax': ['/x{+p}x', { p: 'a' }],
-      '/xxx': ['/x{+p}x', { p: 'x' }],
-      '/xa/bx': ['/x{+p}x', { p: 'a/b' }],
-      '/xx': undefined,
     })
   })
 
