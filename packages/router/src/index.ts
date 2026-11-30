@@ -669,12 +669,13 @@ function toSegment(text: string, index: number): Segment {
 /**
  * Whether a decoded segment matches a template, with a non-empty value
  * between its texts. It slices nothing, as most segments it checks are
- * not taken.
+ * not taken. `lastIndexOf` from 0 is faster than V8's `startsWith` on long
+ * shared text, such as Microsoft Graph's 113 templates at `/reports`.
  */
 function matchesTemplate(template: Template, segment: string): boolean {
   return (
     segment.length - template.after.length > template.before.length &&
-    segment.startsWith(template.before) &&
+    (template.before === '' || segment.lastIndexOf(template.before, 0) === 0) &&
     segment.endsWith(template.after)
   )
 }
