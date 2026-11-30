@@ -53,7 +53,7 @@ underUser('/users/din/settings') // true
 underUser('/projects/42') // false
 ```
 
-`match` takes the request method and its percent-encoded path, without the query string: `` new URL(request.url).pathname as `/${string}` ``, cast because paths are typed `` `/${string}` ``. Methods are case-sensitive, as in HTTP: add `GET`, as requests send it, not OpenAPI's `get` key.
+`match` takes the request method and its percent-encoded path, without the query string: `` new URL(request.url).pathname as `/${string}` ``, cast because paths are typed `` `/${string}` ``. Methods are case-sensitive, as in HTTP: add `GET`, as requests send it, not OpenAPI's `get` key. A `HEAD` request matches only `HEAD` routes, not `GET` ones.
 
 ## Path templates
 
@@ -95,7 +95,7 @@ router.match('GET', '/users/me/posts') // 'posts', with { id: 'me' }
 router.match('GET', '/users/me/likes') // 'fallback'
 ```
 
-Of two params with text around them, the one with more literal text wins, as `{name}.tar.gz` does over `{name}.gz`, whatever order they were added in. Catch-all params that start at the same segment compare the segments after them from the last one, so `/files/{+path}/raw` beats `/files/{+path}` for `/files/a/raw`, and then the text around them, so `/files/{+path}.tar.gz` beats `/files/{+path}.gz`, which beats `/files/{+path}`. A route with the same method and segments as one added earlier, even with other param names, is ignored.
+Of two params with text around them, the one with more literal text wins, as `{name}.tar.gz` does over `{name}.gz`, whatever order they were added in. With as much text, they are tried in an order fixed by their text. Catch-all params that start at the same segment compare the segments after them from the last one, so `/files/{+path}/raw` beats `/files/{+path}` for `/files/a/raw`, and then the text around them, so `/files/{+path}.tar.gz` beats `/files/{+path}.gz`, which beats `/files/{+path}`. A route with the same method and segments as one added earlier, even with other param names, is ignored.
 
 ## Performance
 
