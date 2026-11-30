@@ -53,17 +53,17 @@ underUser('/users/din/settings') // true
 underUser('/projects/42') // false
 ```
 
-`match` takes the request method and its percent-encoded path, without the query string, as `new URL(request.url).pathname` gives it. Methods match exactly, so pass them in the case the routes use.
+`match` takes the request method and its percent-encoded path, without the query string, as `new URL(request.url).pathname` gives it. Methods are case-sensitive, as in HTTP: add `GET`, as requests send it, not OpenAPI's `get` key.
 
 ## Path templates
 
-Param names use letters, digits, `_`, and `-`.
+Param names use ASCII letters, digits, `_`, and `-`.
 
 Supported:
 
 - `/users/{id}`: one non-empty segment.
 - `/files/{name}.json`, `/v{version}/ping`: a param with text around it in its segment.
-- `/files/{+path}`: a catch-all param, one or more segments.
+- `/files/{+path}`: a catch-all param, one or more segments. It is RFC 6570 reserved expansion, as Google APIs use, not OpenAPI syntax.
 - `/files/x{+path}.json`: a catch-all with text before its first segment and after its last. `/files/xa/b.json` gives `{ path: 'a/b' }`.
 - `/files/{+path}/{name}.json`: segments after a catch-all, read from the end of the request.
 
@@ -75,9 +75,9 @@ Throws a `TypeError` at `add` and `createPrefixMatcher`:
 
 Everything else is literal, such as `/{}`, `:`, `*`, and `.`.
 
-- Literal text matches however it is percent-encoded: `/café` matches `/caf%C3%A9`. A `%2F` stays inside its segment.
+- Literal text matches however it is percent-encoded: `/café` matches `/caf%C3%A9`. A `%2F` stays inside its segment. A segment with malformed encoding, such as `%zz`, is kept as written.
 - Param values are percent-decoded. A catch-all joins its segments with `/`.
-- One trailing slash is ignored. Other empty segments are kept: `/a//b` does not match `/a/b`.
+- One trailing slash is ignored, in routes and requests. Other empty segments are kept: `/a//b` does not match `/a/b`.
 
 ## Priority
 
