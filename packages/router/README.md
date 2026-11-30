@@ -53,7 +53,7 @@ underUser('/users/din/settings') // true
 underUser('/projects/42') // false
 ```
 
-`match` takes the request method and its percent-encoded path, without the query string, as `new URL(request.url).pathname` gives it. Methods are case-sensitive, as in HTTP: add `GET`, as requests send it, not OpenAPI's `get` key.
+`match` takes the request method and its percent-encoded path, without the query string, as `new URL(request.url).pathname` gives it. Paths are typed `` `/${string}` ``, so cast a plain `string`: `` url.pathname as `/${string}` ``. Methods are case-sensitive, as in HTTP: add `GET`, as requests send it, not OpenAPI's `get` key.
 
 ## Path templates
 
