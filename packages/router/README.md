@@ -57,25 +57,27 @@ underUser('/projects/42') // false
 
 ## Path templates
 
-A param is `{name}` or `{+name}`, with a name made of letters, digits, `_`, and `-`. These patterns are supported:
+Param names use letters, digits, `_`, and `-`.
 
-- `{name}` as a whole segment, as in `/users/{id}`. It matches one non-empty segment.
-- `{name}` with literal text around it in a segment, as in `/files/{name}.json`, `/apps/{id}:publish`, or `/v{version}/ping`. Its value cannot be empty.
-- `{+name}` as a whole segment, as in `/files/{+path}`. This catch-all param matches one or more segments, slashes included, and its value cannot be empty.
-- `{+name}` with literal text around it, as in `/files/x{+path}.json`. The text before it starts its first segment and the text after it ends its last one, so `/files/xa/b.json` gives `{ path: 'a/b' }`.
-- Segments after a catch-all param, as in `/files/{+path}/raw` or `/files/{+path}/{name}.json`. They are read from the end of the request path, so the catch-all param takes whatever is left in between: `/files/a/b.json/c.json` gives `{ path: 'a/b.json', name: 'c' }`.
+Supported:
 
-Adding a path, or creating a prefix matcher, with one of these patterns throws a `TypeError`, since a request could match it in more than one way, or it is not a param this router reads:
+- `/users/{id}`: one non-empty segment.
+- `/files/{name}.json`, `/v{version}/ping`: a param with text around it in its segment.
+- `/files/{+path}`: a catch-all param, one or more segments.
+- `/files/x{+path}.json`: a catch-all with text before its first segment and after its last. `/files/xa/b.json` gives `{ path: 'a/b' }`.
+- `/files/{+path}/{name}.json`: segments after a catch-all, read from the end of the request.
 
-- More than one param in a segment, as in `/files/{name}.{ext}`. `a.b.c` could be `a` and `b.c`, or `a.b` and `c`. The same goes for `{+path}.{ext}`, `{name}-{+rest}`, and `{a}{b}`. Use one param, as in `/files/{file}`, and split its value yourself.
-- More than one catch-all param, as in `/{+a}/x/{+b}`. `/1/x/2/x/3` could be `{ a: '1', b: '2/x/3' }` or `{ a: '1/x/2', b: '3' }`. The same goes for `/{+a}/x{+b}`.
-- Braces around a name with other characters, as in `/{a.b}`, `/{+}`, or `/{a b}`. Reading them as literal text would quietly leave a route that only a request with those braces in it reaches. To match braces as literal text, percent-encode them, as in `/%7Ba.b%7D`.
+Throws a `TypeError` at `add` and `createPrefixMatcher`:
 
-Any other text is literal, including braces that are not a param, as in `/{}` or `/{id`, and characters other routers treat as syntax, such as `:`, `*`, `?`, `(`, and `.`.
+- `/files/{name}.{ext}`: two params in a segment. `a.b.c` splits as `a` + `b.c` or `a.b` + `c`.
+- `/{+a}/x/{+b}`: two catch-alls. `/1/x/2/x/3` splits as `1` + `2/x/3` or `1/x/2` + `3`.
+- `/{a.b}`, `/{+}`: an unsupported name. Percent-encode braces to match them literally, as in `/%7Ba.b%7D`.
 
-- Literal text matches however the route or the request percent-encodes it: `/café` matches `/caf%C3%A9`, and `/v1^beta` matches `/v1%5Ebeta`. A `%2F` stays inside its segment. Text whose percent-encoding is malformed is compared as written.
-- Param values are percent-decoded. A catch-all param joins its decoded segments with `/`.
-- One trailing slash is ignored, in routes and in requests. Other empty segments are kept: `/a//b` does not match `/a/b`.
+Everything else is literal, such as `/{}`, `:`, `*`, and `.`.
+
+- Literal text matches however it is percent-encoded: `/café` matches `/caf%C3%A9`. A `%2F` stays inside its segment.
+- Param values are percent-decoded. A catch-all joins its segments with `/`.
+- One trailing slash is ignored. Other empty segments are kept: `/a//b` does not match `/a/b`.
 
 ## Priority
 
