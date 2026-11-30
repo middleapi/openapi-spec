@@ -166,7 +166,7 @@ describe('params with text around them in a segment', () => {
     })
   })
 
-  it('ranks the one with more literal text first after a catch-all param, before the segments ahead of it', () => {
+  it('compares the last segment after a catch-all param first, more literal text first', () => {
     const paths = ['/f/{+p}/{x}/{a}n', '/f/{+p}/{name}.json'] as const
 
     for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
@@ -200,7 +200,7 @@ describe('params with text around them in a segment', () => {
 })
 
 describe('a catch-all param with text around it', () => {
-  it('matches text before its first segment and after its last, and decodes its value', () => {
+  it('matches text that starts its first segment and ends its last, and decodes its value', () => {
     expectMatches(routerOf('/files/x{+path}.json', '/x{+p}x'), {
       '/files/xa.json': ['/files/x{+path}.json', { path: 'a' }],
       '/files/xa/b.json': ['/files/x{+path}.json', { path: 'a/b' }],
@@ -258,12 +258,12 @@ describe('a catch-all param with text around it', () => {
   })
 
   it('ranks segments after it before its text', () => {
-    const paths = ['/f/{+p}.json', '/f/{+p}/raw'] as const
+    const paths = ['/f/{+p}w', '/f/{+p}/raw'] as const
 
     for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
       expectMatches(router, {
-        '/f/a.json/raw': ['/f/{+p}/raw', { p: 'a.json' }],
-        '/f/a/raw.json': ['/f/{+p}.json', { p: 'a/raw' }],
+        '/f/a/raw': ['/f/{+p}/raw', { p: 'a' }],
+        '/f/a/new': ['/f/{+p}w', { p: 'a/ne' }],
       })
     }
   })

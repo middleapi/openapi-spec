@@ -102,7 +102,7 @@ describe('createPrefixMatcher', () => {
     })
   })
 
-  it('compares a path whose escapes all come after the prefix as written', () => {
+  it('matches a path with escapes in or after the prefix', () => {
     expectPrefix('/api/v1/planets', {
       '/api/v1/planets/a%20b': true,
       '/api/v1/planets/%ZZ/x': true,
