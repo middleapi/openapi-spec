@@ -356,15 +356,17 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   checkParams(prefix)
   const head: (string | Template | undefined)[] = []
   // The literal segments the prefix starts with, as text, and whether they
-  // are all of it, as for most prefixes. A loop, unlike callbacks, adds no
-  // functions for a cold start to compile.
+  // are all of it, as for most prefixes. The text stops before a segment with
+  // `%` once decoded, so a path that starts with it has no `%` there to
+  // decode. A loop, unlike callbacks, adds no functions for a cold start to
+  // compile.
   let text = ''
   let whole = true
 
   for (const segment of parse(prefix)) {
     if (typeof segment === 'string') {
       head.push(segment)
-      if (segment === '' || segment.includes('/')) {
+      if (segment === '' || segment.includes('/') || segment.includes('%')) {
         whole = false
       } else if (whole) {
         text += '/' + segment
@@ -379,13 +381,15 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
 
   // oRPC tests each pending lazy router's prefix on every request, so the
   // literal start is compared as text first. A path is read segment by segment
-  // only if it has `%` early enough to decode to that text, or starts with the
-  // text while the prefix goes on past it.
+  // only if it starts with the text while the prefix goes on past it, or has
+  // `%` with only the start of the text before it, which could decode to the
+  // rest.
   return (pathname) =>
     pathname.startsWith(text) && (pathname[text.length] ?? '/') === '/'
-      ? (whole && !(pathname.includes('%') && pathname.indexOf('%') < text.length)) ||
+      ? whole || matchesHead(head, pathname)
+      : pathname.includes('%') &&
+        text.startsWith(pathname.slice(0, pathname.indexOf('%'))) &&
         matchesHead(head, pathname)
-      : pathname.includes('%') && pathname.indexOf('%') < text.length && matchesHead(head, pathname)
 }
 
 /**
@@ -407,7 +411,10 @@ function matchesHead(head: readonly (string | Template | undefined)[], pathname:
       end = pathname.length
     }
 
-    if (!matchesPart(expected, decode(pathname.slice(start, end)))) {
+    // A param or an empty segment matches the text the same decoded or not,
+    // so only a literal or a template decodes it.
+    const part = pathname.slice(start, end)
+    if (!matchesPart(expected, expected ? decode(part) : part)) {
       return false
     }
 
