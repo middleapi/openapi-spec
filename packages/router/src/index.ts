@@ -523,12 +523,7 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
         continue
       }
 
-      // An array literal holds just its items, where a push to `[]` reserves 17.
-      if (params === undefined) {
-        params = [segment]
-      } else {
-        params.push(segment)
-      }
+      ;(params ??= []).push(segment)
 
       if (segment.catchAll) {
         addCatchAll(child, parts, index, data, params, segment.template)
@@ -544,7 +539,9 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
       child = child.param
     }
 
-    child.route ??= { data, params, tail: 0 }
+    // A copy holds just its params, where the array they were pushed to
+    // reserves room for 17.
+    child.route ??= { data, params: params?.slice(), tail: 0 }
   }
 }
 
@@ -578,7 +575,12 @@ function addCatchAll<T>(
   // A stable sort keeps a route with the same segments as an earlier one
   // after it, where it never matches.
   const catchAlls = (node.catchAlls ??= [])
-  catchAlls.push({ tail, key: order, template, route: { data, params, tail: tail.length } })
+  catchAlls.push({
+    tail,
+    key: order,
+    template,
+    route: { data, params: params.slice(), tail: tail.length },
+  })
   catchAlls.sort(byKey)
 }
 
