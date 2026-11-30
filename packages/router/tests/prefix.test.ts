@@ -88,6 +88,7 @@ describe('createPrefixMatcher', () => {
       '/ab': false,
       '/a%2525b': false,
     })
+    expectPrefix('/a%2541', { '/a%2541': true, '/a%41': false, '/aA': false })
     expectPrefix('/api', { '/api/%ZZ': true, '/api/%': true, '/%ZZ': false, '/api%ZZ': false })
     expectPrefix('/caf%C3%A9', {
       '/café': true,
