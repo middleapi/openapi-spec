@@ -49,7 +49,7 @@ describe('routes added after requests', () => {
       ['/a/{x}/b/{+y}/c', '/a/{p}/b/{+q}/c', '/a/1/b/2/c', { x: '1', y: '2' }],
       ['/a/%7Bx%7D/b/{y}', '/a/%7bx%7d/b/{q}', '/a/%7Bx%7D/b/2', { y: '2' }],
       ['/a/{x}/%7Bb%7D/{y}', '/a/{p}/%7bb%7d/{q}/', '/a/1/{b}/2', { x: '1', y: '2' }],
-      ['/a/{x}/{a.b}/{y}', '/a/{p}/%7Ba.b%7D/{q}', '/a/1/{a.b}/2', { x: '1', y: '2' }],
+      ['/a/{x}/{}/{y}', '/a/{p}/%7B%7D/{q}', '/a/1/{}/2', { x: '1', y: '2' }],
     ]
     const warmups: `/${string}`[][] = [
       [],
@@ -59,7 +59,7 @@ describe('routes added after requests', () => {
       ['/a/1/b'],
       ['/a/1/b/2'],
       ['/a/1/b/2/3'],
-      ['/a/%7Bx%7D/b/1', '/a/1/{a.b}', '/a/1/%7Bb%7D/2'],
+      ['/a/%7Bx%7D/b/1', '/a/1/{}', '/a/1/%7Bb%7D/2'],
     ]
 
     for (const [first, second, request, params] of duplicates) {
@@ -99,20 +99,20 @@ describe('routes added after requests', () => {
   })
 
   it('prefers a later route through a literal like a param over an earlier one the tree built', () => {
-    const router = routerOf('/a/{x}/{a.b}/{y}', '/a/{x}/b', '/c/{x}/%7Bd%7D/{y}')
+    const router = routerOf('/a/{x}/{}/{y}', '/a/{x}/b', '/c/{x}/%7Bd%7D/{y}')
     // builds the routes whole, with two literals after `/a/{x}` and one after `/c/{x}`
     expectMatches(router, {
-      '/a/1/{a.b}/2': ['/a/{x}/{a.b}/{y}', { x: '1', y: '2' }],
+      '/a/1/{}/2': ['/a/{x}/{}/{y}', { x: '1', y: '2' }],
       '/c/1/{d}/2': ['/c/{x}/%7Bd%7D/{y}', { x: '1', y: '2' }],
     })
 
-    router.add('GET', '/a/{x}/{a.b}/z', '/a/{x}/{a.b}/z')
+    router.add('GET', '/a/{x}/{}/z', '/a/{x}/{}/z')
     router.add('GET', '/c/{x}/{d}/z', '/c/{x}/{d}/z')
     router.add('GET', '/c/{x}/%7Bd%7D/z', '/c/{x}/%7Bd%7D/z')
 
     expectMatches(router, {
-      '/a/1/{a.b}/z': ['/a/{x}/{a.b}/z', { x: '1' }],
-      '/a/1/{a.b}/2': ['/a/{x}/{a.b}/{y}', { x: '1', y: '2' }],
+      '/a/1/{}/z': ['/a/{x}/{}/z', { x: '1' }],
+      '/a/1/{}/2': ['/a/{x}/{}/{y}', { x: '1', y: '2' }],
       '/c/1/{d}/z': ['/c/{x}/%7Bd%7D/z', { x: '1' }],
       '/c/1/e/z': ['/c/{x}/{d}/z', { x: '1', d: 'e' }],
     })

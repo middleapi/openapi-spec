@@ -69,8 +69,6 @@ describe('Router', () => {
         '/(x)',
         '/items:batchGet',
         '/{}',
-        '/{+}',
-        '/{a.b}',
         '/{id',
         '/id}',
       ] as const
@@ -179,12 +177,40 @@ describe('Router', () => {
       )
       expect(router.match('GET', '/a/x/b')).toBeUndefined()
       expect(() => createPrefixMatcher('/{+a}/x/{+b}')).toThrowError(TypeError)
+
+      for (const path of ['/{+a}/x{+b}', '/a{+b}/{+c}.json'] as const) {
+        expect(() => router.add('GET', path, path)).toThrowError(
+          `OpenAPI path "${path}" has more than one catch-all param`,
+        )
+      }
+    })
+
+    it('throws for a param name other than letters, digits, `_`, and `-`, adding nothing', () => {
+      const router = new Router<string>()
+
+      for (const path of [
+        '/{a.b}',
+        '/{+}',
+        '/{a b}',
+        '/x/{+a.b}',
+        '/x/{id}.{a.b}',
+        '/{$x}',
+      ] as const) {
+        expect(() => router.add('GET', path, path)).toThrowError(
+          new TypeError(
+            `OpenAPI path "${path}" has a param name other than letters, digits, "_", and "-", which is not supported.`,
+          ),
+        )
+        expect(() => createPrefixMatcher(path)).toThrowError(TypeError)
+      }
+      expect(router.match('GET', '/a.b')).toBeUndefined()
+      expect(router.match('GET', '/%7Ba.b%7D')).toBeUndefined()
     })
 
     it('accepts `{+` more than once when only one is a catch-all param', () => {
-      expectMatches(routerOf('/{+a}/x{+b}', '/{id}/{+c}/{+d'), {
-        '/1/2/x{+b}': ['/{+a}/x{+b}', { a: '1/2' }],
+      expectMatches(routerOf('/{id}/{+c}/{+d', '/e/{+f/{+g}'), {
         '/1/2/3/{+d': ['/{id}/{+c}/{+d', { id: '1', c: '2/3' }],
+        '/e/{+f/1/2': ['/e/{+f/{+g}', { g: '1/2' }],
       })
     })
   })
