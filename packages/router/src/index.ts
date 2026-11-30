@@ -182,8 +182,9 @@ const EMPTY_NODE: Readonly<Node<never>> = {
  *   param with text around it, which beats a param, which beats a catch-all
  *   param, falling back to the next one when the rest of the path does not
  *   match. Of two params with text around them, the one with more literal text
- *   wins. Catch-all params starting at the same segment compare the segments
- *   after them from the end, then the text around them the same way.
+ *   wins, and with as much, an order fixed by their text decides. Catch-all
+ *   params starting at the same segment compare the segments after them from
+ *   the end, then the text around them the same way.
  * - A route with the same method and segments as an earlier one is ignored.
  */
 export class Router<T> {
