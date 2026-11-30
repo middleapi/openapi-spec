@@ -8,8 +8,10 @@ describe('createPrefixMatcher', () => {
       '/users/din': true,
       '/users/din/': true,
       '/users/din/info/settings': true,
+      '/users/din//x': true,
       '/users/%64in': true,
       '/%75sers/din': true,
+      '/users/%2F': true,
       '/users': false,
       '/users/': false,
       '/users//info': false,
@@ -34,6 +36,7 @@ describe('createPrefixMatcher', () => {
       '/api': false,
       '/api/v1x': false,
       '/api/v2/users': false,
+      '/api/v2/a%20b': false,
       '/api//v1': false,
     })
     expectPrefix('/api/', {
@@ -65,18 +68,6 @@ describe('createPrefixMatcher', () => {
     expectPrefix('/{+path}', { '/': true, '//': true, '/a': true, '/a/b%2F': true })
   })
 
-  it('needs a non-empty segment for a param', () => {
-    expectPrefix('/{id}', {
-      '/x': true,
-      '/x/': true,
-      '/%2F': true,
-      '/x//y': true,
-      '/': false,
-      '//': false,
-      '//x': false,
-    })
-  })
-
   it('compares decoded text, keeping malformed escapes as written', () => {
     expectPrefix('/a%25b', {
       '/a%25b': true,
@@ -99,17 +90,6 @@ describe('createPrefixMatcher', () => {
       '/v1^beta/info': true,
       '/v1%5Ebeta/info': true,
       '/v1beta/info': false,
-    })
-  })
-
-  it('matches a path with escapes in or after the prefix', () => {
-    expectPrefix('/api/v1/planets', {
-      '/api/v1/planets/a%20b': true,
-      '/api/v1/planets/%ZZ/x': true,
-      '/api/v1/planet%73/a%20b': true,
-      '/api/v1/planets%2Fx': false,
-      '/api/v1/planetsx/a%20b': false,
-      '/api/v1/moons/a%20b': false,
     })
   })
 

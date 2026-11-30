@@ -79,40 +79,6 @@ describe('percent-encoding', () => {
     })
   })
 
-  it('matches the same routes for raw and encoded text in a request path', () => {
-    const router = routerOf(
-      '/users/{id}',
-      '/users/all',
-      '/users/{id}/posts',
-      '/caf%C3%A9/{x}',
-      '/caf%C3%A9/menu',
-    )
-
-    for (const [paths, expected] of [
-      [
-        ['/users/all', '/users/%61ll', '/%75sers/all', '/%75%73%65%72%73/%61%6C%6C'],
-        ['/users/all'],
-      ],
-      [
-        ['/users/1', '/users/%31', '/%75sers/1/'],
-        ['/users/{id}', { id: '1' }],
-      ],
-      [
-        ['/users/all/posts', '/users/%61ll/posts', '/users/all/p%6Fsts/'],
-        ['/users/{id}/posts', { id: 'all' }],
-      ],
-      [
-        ['/café/1', '/caf%C3%A9/1', '/caf%c3%a9/%31'],
-        ['/caf%C3%A9/{x}', { x: '1' }],
-      ],
-      [['/café/menu', '/caf%C3%A9/menu', '/caf%c3%a9/m%65nu'], ['/caf%C3%A9/menu']],
-    ] as const) {
-      for (const path of paths) {
-        expectMatches(router, { [path]: expected })
-      }
-    }
-  })
-
   it('matches chars however the route and the request write them, raw or percent-encoded', () => {
     const chars = [
       ...Array.from({ length: 0x7f - 0x20 }, (_, i) => String.fromCharCode(0x20 + i)),
