@@ -44,6 +44,15 @@ function compare(name: string, routes: Routes, requests: Requests): void {
     const ours = createOurs(routes)
     const rou3 = createRou3(routes)
 
+    // Serve 1024 requests first, as a running server has: our router builds
+    // its static-path filter then, and CodSpeed's few warmup calls fall short.
+    for (let i = 0; i < 1024; i++) {
+      for (const [method, pathname] of requests) {
+        ours.match(method, pathname)
+        findRoute(rou3, method, pathname)
+      }
+    }
+
     bench('@openapi-spec/router', () => {
       for (let i = 0; i < REPEAT; i++) {
         for (const [method, pathname] of requests) {
@@ -70,55 +79,70 @@ compare(
   templateRequests(100),
 )
 
-describe('add, then a request for each method, 703 REST-style procedures', () => {
-  const routes = restRoutes(100)
-  // This router builds a method's tree on its first request that needs one.
-  const requests = [
-    ['GET', '/api/v1/resource0/1'],
-    ['PATCH', '/api/v1/resource0/1'],
-    ['DELETE', '/api/v1/resource0/1'],
-  ] as const
-
-  bench('@openapi-spec/router', () => {
-    const router = createOurs(routes)
-    for (const [method, pathname] of requests) {
-      router.match(method, fresh(pathname))
-    }
-  })
-
-  bench('rou3', () => {
-    const router = createRou3(routes)
-    for (const [method, pathname] of requests) {
-      findRoute(router, method, fresh(pathname))
-    }
-  })
-})
-
-describe('prefix match, 10 pending lazy routers', () => {
-  // oRPC tests each pending lazy router's prefix on every request until it loads.
-  const prefixes = Array.from({ length: 10 }, (_, i) => `/api/v1/lazy${i}` as const)
-  const ours = prefixes.map(createPrefixMatcher)
-  const rou3 = prefixes.map((prefix) => routeToRegExp(`${toRou3Path(prefix)}/**`))
-  const requests = restRequests(100)
-
-  bench('@openapi-spec/router', () => {
-    for (const [, pathname] of requests) {
-      const path = fresh(pathname)
-      for (const matches of ours) {
-        matches(path)
+// This router builds a method's tree on its first request that needs one.
+function compareAdd(name: string, routes: Routes, requests: Requests): void {
+  describe(name, () => {
+    bench('@openapi-spec/router', () => {
+      const router = createOurs(routes)
+      for (const [method, pathname] of requests) {
+        router.match(method, fresh(pathname))
       }
-    }
-  })
+    })
 
-  bench('rou3', () => {
-    for (const [, pathname] of requests) {
-      const path = fresh(pathname)
-      for (const regExp of rou3) {
-        regExp.test(path)
+    bench('rou3', () => {
+      const router = createRou3(routes)
+      for (const [method, pathname] of requests) {
+        findRoute(router, method, fresh(pathname))
       }
-    }
+    })
   })
-})
+}
+
+compareAdd('add, then a request for each method, 703 REST-style procedures', restRoutes(100), [
+  ['GET', '/api/v1/resource0/1'],
+  ['PATCH', '/api/v1/resource0/1'],
+  ['DELETE', '/api/v1/resource0/1'],
+])
+compareAdd('add, then a request, 500 procedures with params like {id}.json', templateRoutes(100), [
+  ['GET', '/api/v1/resource99/123.json'],
+])
+
+// oRPC tests each pending lazy router's prefix on every request until it loads.
+function comparePrefixes(name: string, prefixes: readonly `/${string}`[]): void {
+  describe(name, () => {
+    const ours = prefixes.map(createPrefixMatcher)
+    const rou3 = prefixes.map((prefix) => routeToRegExp(`${toRou3Path(prefix)}/**`))
+    const requests = restRequests(100)
+
+    bench('@openapi-spec/router', () => {
+      for (const [, pathname] of requests) {
+        const path = fresh(pathname)
+        for (const matches of ours) {
+          matches(path)
+        }
+      }
+    })
+
+    bench('rou3', () => {
+      for (const [, pathname] of requests) {
+        const path = fresh(pathname)
+        for (const regExp of rou3) {
+          regExp.test(path)
+        }
+      }
+    })
+  })
+}
+
+comparePrefixes(
+  'prefix match, 10 pending lazy routers',
+  Array.from({ length: 10 }, (_, i) => `/api/v1/lazy${i}` as const),
+)
+// A path that starts with the literal text, `/api` here, is read segment by segment.
+comparePrefixes(
+  'prefix match, 10 pending lazy routers with a param',
+  Array.from({ length: 10 }, (_, i) => `/api/{version}/lazy${i}` as const),
+)
 
 describe('load 10 lazy routers in turn, a request into each, 703 REST-style procedures', () => {
   // oRPC adds a lazy router's routes when a request first needs it, after the
