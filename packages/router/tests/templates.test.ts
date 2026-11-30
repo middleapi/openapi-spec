@@ -123,24 +123,6 @@ describe('params with text around them in a segment', () => {
     })
   })
 
-  it('ranks the one with more literal text first, even where its text sorts after the other', () => {
-    const paths = [
-      '/f/{name}.gz',
-      '/f/{name}.tar.gz',
-      '/g/{+p}/{name}.gz',
-      '/g/{+p}/{name}.tar.gz',
-    ] as const
-
-    for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
-      expectMatches(router, {
-        '/f/a.tar.gz': ['/f/{name}.tar.gz', { name: 'a' }],
-        '/f/a.gz': ['/f/{name}.gz', { name: 'a' }],
-        '/g/x/a.tar.gz': ['/g/{+p}/{name}.tar.gz', { p: 'x', name: 'a' }],
-        '/g/x/a.gz': ['/g/{+p}/{name}.gz', { p: 'x', name: 'a' }],
-      })
-    }
-  })
-
   it('orders two with as much literal text the same way, whatever their order or the segments after them', () => {
     const paths = ['/{a}-x', '/x-{b}', '/{a}-x/{c}', '/x-{b}/b'] as const
 

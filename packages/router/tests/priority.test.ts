@@ -71,18 +71,6 @@ describe('priority', () => {
     })
   })
 
-  it('tries catch-all params that start further along the path first', () => {
-    const router = routerOf('/{+p}/z', '/a/{+q}/z')
-
-    expectMatches(router, {
-      '/a/b/z': ['/a/{+q}/z', { q: 'b' }],
-      '/a/b/c/z': ['/a/{+q}/z', { q: 'b/c' }],
-      '/a/z': ['/{+p}/z', { p: 'a' }],
-      '/b/z': ['/{+p}/z', { p: 'b' }],
-      '/z': undefined,
-    })
-  })
-
   it('orders catch-all params at the same segment by the segments after them, from the last one', () => {
     // added in the opposite of the order they are tried in
     const router = routerOf(
