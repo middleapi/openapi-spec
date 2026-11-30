@@ -73,7 +73,7 @@ Throws a `TypeError` at `add` and `createPrefixMatcher`:
 - `/{+a}/x/{+b}`: two catch-alls. `/1/x/2/x/3` splits as `1` + `2/x/3` or `1/x/2` + `3`.
 - `/{a.b}`, `/{+}`: an unsupported name.
 
-Everything else is literal, such as `/{}`, `:`, `*`, and `.`. To match braces around a name literally, percent-encode them, as in `/%7Bid%7D`.
+Everything else is literal, such as `/{}`, `?`, `:`, `*`, and `.`, and so are braces that span a `/`, as in `{name=projects/*}`. To match braces around a name literally, percent-encode them, as in `/%7Bid%7D`.
 
 - Literal text matches however it is percent-encoded: `/café` matches `/caf%C3%A9`. A `%2F` stays inside its segment. A segment with malformed encoding, such as `%zz`, is kept as written.
 - Param values are percent-decoded. A catch-all joins its segments with `/`.

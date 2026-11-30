@@ -70,7 +70,7 @@ describe('params with text around them in a segment', () => {
     ] as const) {
       expect(() => router.add('GET', path, path)).toThrowError(
         new TypeError(
-          `OpenAPI path "${path}" has more than one param in a segment, but only one is supported per segment.`,
+          `OpenAPI path "${path}" has more than one param in a segment. Use one per segment.`,
         ),
       )
       expect(() => createPrefixMatcher(path)).toThrowError(TypeError)
