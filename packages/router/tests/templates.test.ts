@@ -1,6 +1,6 @@
 import { createPrefixMatcher, Router } from '@openapi-spec/router'
 
-import { expectMatches, routerOf } from './helpers'
+import { expectMatches, expectPrefix, routerOf } from './helpers'
 
 describe('params with text around them in a segment', () => {
   it('matches the text around the param and decodes its value', () => {
@@ -31,8 +31,6 @@ describe('params with text around them in a segment', () => {
       '/files/report%2Exml': undefined,
       '/caf%C3%A9/a/b/1:raw': ['/caf%C3%A9/{+path}/{id}%3Araw', { path: 'a/b', id: '1' }],
     })
-    expect(createPrefixMatcher('/files/{name}%2Ejson')('/files/report.json')).toBe(true)
-    expect(createPrefixMatcher('/files/{name}%2Ejson')('/files/report.xml')).toBe(false)
   })
 
   it('needs a non-empty value where the text before and after the param is the same', () => {
@@ -80,15 +78,7 @@ describe('params with text around them in a segment', () => {
   })
 
   it('ranks them after literals and before params, more literal text first', () => {
-    const router = routerOf(
-      '/f/{x}',
-      '/f/{a}n',
-      '/f/{name}.json',
-      '/f/me.json',
-      '/f/{+rest}',
-      '/g/{x}.zip/raw',
-      '/g/{id}/{+rest}',
-    )
+    const router = routerOf('/f/{x}', '/f/{a}n', '/f/{name}.json', '/f/me.json', '/f/{+rest}')
 
     expectMatches(router, {
       '/f/me.json': ['/f/me.json'],
@@ -96,18 +86,22 @@ describe('params with text around them in a segment', () => {
       '/f/you.xn': ['/f/{a}n', { a: 'you.x' }],
       '/f/you': ['/f/{x}', { x: 'you' }],
       '/f/a/b': ['/f/{+rest}', { rest: 'a/b' }],
-      '/g/a.zip/raw': ['/g/{x}.zip/raw', { x: 'a' }],
-      // falls back to the param when the rest of the path does not match
-      '/g/a.zip/other': ['/g/{id}/{+rest}', { id: 'a.zip', rest: 'other' }],
     })
   })
 
-  it('falls back to the next one when the rest of the path does not match', () => {
-    const router = routerOf('/h/{name}.json/raw', '/h/{a}n/other')
+  it('falls back to the next template, or a param, when the rest of the path does not match', () => {
+    const router = routerOf(
+      '/h/{name}.json/raw',
+      '/h/{a}n/other',
+      '/g/{x}.zip/raw',
+      '/g/{id}/{+rest}',
+    )
 
     expectMatches(router, {
       '/h/x.json/raw': ['/h/{name}.json/raw', { name: 'x' }],
       '/h/x.json/other': ['/h/{a}n/other', { a: 'x.jso' }],
+      '/g/a.zip/raw': ['/g/{x}.zip/raw', { x: 'a' }],
+      '/g/a.zip/other': ['/g/{id}/{+rest}', { id: 'a.zip', rest: 'other' }],
     })
   })
 
@@ -129,21 +123,13 @@ describe('params with text around them in a segment', () => {
     }
   })
 
-  it('orders two with as much literal text the same way, whatever the order routes were added in', () => {
-    const paths = ['/{a}-x', '/x-{b}'] as const
+  it('orders two with as much literal text the same way, whatever their order or the segments after them', () => {
+    const paths = ['/{a}-x', '/x-{b}', '/{a}-x/{c}', '/x-{b}/b'] as const
 
     for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
-      expect(router.match('GET', '/x-x')).toStrictEqual({ data: '/{a}-x', params: { a: 'x' } })
-    }
-  })
-
-  it('keeps that order whatever segments follow them', () => {
-    const paths = ['/{a}-x/{c}', '/x-{b}/b'] as const
-
-    for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
-      expect(router.match('GET', '/x-x/b')).toStrictEqual({
-        data: '/{a}-x/{c}',
-        params: { a: 'x', c: 'b' },
+      expectMatches(router, {
+        '/x-x': ['/{a}-x', { a: 'x' }],
+        '/x-x/b': ['/{a}-x/{c}', { a: 'x', c: 'b' }],
       })
     }
   })
@@ -197,25 +183,24 @@ describe('params with text around them in a segment', () => {
   })
 
   it('matches routes added after requests', () => {
-    const router = new Router<string>()
-    router.add('GET', '/r/{id}', 'param')
-    expect(router.match('GET', '/r/1.json')).toStrictEqual({
-      data: 'param',
-      params: { id: '1.json' },
-    })
+    const router = routerOf('/r/{id}')
+    expectMatches(router, { '/r/1.json': ['/r/{id}', { id: '1.json' }] })
 
-    router.add('GET', '/r/{id}.json', 'json')
-    router.add('GET', '/r/v{n}', 'version')
-    expect(router.match('GET', '/r/1.json')).toStrictEqual({ data: 'json', params: { id: '1' } })
-    expect(router.match('GET', '/r/v2')).toStrictEqual({ data: 'version', params: { n: '2' } })
+    router.add('GET', '/r/{id}.json', '/r/{id}.json')
+    router.add('GET', '/r/v{n}', '/r/v{n}')
+    expectMatches(router, {
+      '/r/1.json': ['/r/{id}.json', { id: '1' }],
+      '/r/v2': ['/r/v{n}', { n: '2' }],
+    })
   })
 
-  it('checks them in a prefix', () => {
-    const matches = createPrefixMatcher('/v{version}/api')
-
-    expect(matches('/v1/api/users')).toBe(true)
-    expect(matches('/v/api/users')).toBe(false)
-    expect(matches('/x1/api')).toBe(false)
+  it('checks them in a prefix, however the prefix percent-encodes their text', () => {
+    expectPrefix('/v{version}/api', {
+      '/v1/api/users': true,
+      '/v/api/users': false,
+      '/x1/api': false,
+    })
+    expectPrefix('/files/{name}%2Ejson', { '/files/report.json': true, '/files/report.xml': false })
   })
 })
 
@@ -310,9 +295,6 @@ describe('a catch-all param with text around it', () => {
   })
 
   it('checks a prefix up to the catch-all param', () => {
-    const matches = createPrefixMatcher('/files/x{+path}.json')
-
-    expect(matches('/files/xa/b.json')).toBe(true)
-    expect(matches('/other/xa.json')).toBe(false)
+    expectPrefix('/files/x{+path}.json', { '/files/xa/b.json': true, '/other/xa.json': false })
   })
 })

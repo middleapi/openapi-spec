@@ -1,4 +1,4 @@
-import { Router } from '@openapi-spec/router'
+import { createPrefixMatcher, Router } from '@openapi-spec/router'
 import { expect } from 'vitest'
 
 /** The data a request should match, and its params, if the route has any. */
@@ -23,5 +23,13 @@ export function expectMatches(
     expect(router.match(method, path as `/${string}`), `${method} ${path}`).toStrictEqual(
       match && { data: match[0], params: match[1] },
     )
+  }
+}
+
+/** Checks each request path against a prefix, by whether it should match. */
+export function expectPrefix(prefix: `/${string}`, expected: Record<`/${string}`, boolean>): void {
+  const matches = createPrefixMatcher(prefix)
+  for (const [path, match] of Object.entries(expected)) {
+    expect(matches(path as `/${string}`), `${prefix} for ${path}`).toBe(match)
   }
 }
