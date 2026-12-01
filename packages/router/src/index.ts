@@ -79,8 +79,9 @@ interface Node<T> {
 
 interface MethodRoutes<T> {
   /**
-   * The tree, from the first request after a route that is not static, so
-   * that a miss for a method with only static routes skips it.
+   * The tree, built by the first request after a route that is not static.
+   * Without it, as for a method with only static routes, a miss skips `split`
+   * and `find`.
    */
   root: Node<T> | undefined
   /**
@@ -117,8 +118,7 @@ const TEMPLATE_PARAM = /\{(\+?)([\w-]+)\}/
  * A `{` that does not open `{name}` or `{+name}` as the last `{` of its
  * segment, or `{+` twice. A path without either, as most are, `{id}.json` too,
  * matches none of the tests in `rejectParams`, so this one cheaper test skips
- * them. `/` or the end is tried first, as most params
- * end their segment.
+ * them. `/` or the end is tried first, as most params end their segment.
  */
 const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?:\/|$|[^/{]+(?:\/|$)))|\{\+[^]*\{\+/
 
@@ -128,7 +128,8 @@ const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?:\/|$|[^/{]+(?:\/|$)))|\{\+[^]*\{\+/
  * so a request path with thousands of malformed segments would take
  * milliseconds. Each lead byte is followed by the `%80` to `%BF` it needs, and
  * the lookaheads rule out overlong forms, surrogates, and code points past
- * U+10FFFF. Nested, it is shorter and compiles a quarter faster.
+ * U+10FFFF. The lead bytes share their tails, which makes it shorter and about
+ * 30% cheaper to compile.
  */
 const ENCODED =
   /^[^%]*(?:%(?:[0-7][\da-f]|(?:(?!c[01])[cd][\da-f]|(?:(?!e0%[89]|ed%[ab])e[\da-f]|(?!f0%8|f4%[9ab])f[0-4]%[89ab][\da-f])%[89ab][\da-f])%[89ab][\da-f])[^%]*)*$/i
@@ -285,11 +286,9 @@ function addParsed<T>(
  * Throws for a path whose params could split a request path in more than one
  * way, with two params in a segment, as in `{name}.{ext}`, or two catch-all
  * params, and for one with a param name the router does not read, as in
- * `{a.b}`, rather than match those braces as literal text. Called only for a
- * path `UNUSUAL_BRACE` matches, as otherwise every `{` opens a param with a
- * supported name, the last `{` of its segment, and at most one opens a
- * catch-all. Kept apart, with its regexes inside, so that V8 compiles it, and
- * creates the regexes, only for such a path.
+ * `{a.b}`, rather than match those braces as literal text. Called only when
+ * `UNUSUAL_BRACE` matches, so V8 compiles it, and creates its regexes, only
+ * for such a path.
  */
 function rejectParams(path: string): void {
   // Braces in one segment around a name that is neither `name` nor `+name`
@@ -299,12 +298,12 @@ function rejectParams(path: string): void {
       `OpenAPI path "${path}" has an unsupported param name. Use ASCII letters, digits, "_", and "-".`,
     )
   } else if (/\{\+?[\w-]+\}[^/]*\{\+?[\w-]+\}/.test(path)) {
-    // Two `{name}` or `{+name}` params with no `/` between them
+    // Two `{name}` or `{+name}` params with no `/` between them.
     throw new TypeError(
       `OpenAPI path "${path}" has more than one param in a segment. Use one per segment.`,
     )
   } else if (/\{\+[\w-]+\}[^]*\{\+[\w-]+\}/.test(path)) {
-    // Two `{+name}` catch-all params
+    // Two `{+name}` catch-all params.
     throw new TypeError(
       `OpenAPI path "${path}" has more than one catch-all param ({+name}). Use one per path.`,
     )
@@ -361,8 +360,8 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   // `text` is the prefix's leading literal segments, up to one that is empty
   // or has `/` or `%` once decoded, so a path that starts with it has nothing
   // there to decode. `whole` is whether that is all of it, as for most
-  // prefixes. A loop, unlike callbacks, adds no functions for a cold start to
-  // compile.
+  // prefixes. A loop, unlike a new callback, adds no function for a cold start
+  // to compile.
   let text = ''
   let whole = true
 
@@ -383,11 +382,11 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   }
 
   // oRPC tests each pending lazy router's prefix on every request, so the
-  // literal start is compared as text first, after the char that must end it,
-  // which rules out most paths more cheaply than V8's `startsWith`. A path is
-  // read segment by segment only if it starts with the text while the prefix
-  // goes on past it, or has `%` with only the start of the text before it,
-  // which could decode to the rest.
+  // literal start is compared as text first. The char that must follow it is
+  // checked before `startsWith`, as it rules out most paths more cheaply. A
+  // path is read segment by segment only if it starts with the text while the
+  // prefix goes on past it, or has `%` with only the start of the text before
+  // it, which could decode to the rest.
   return (pathname) =>
     (pathname[text.length] ?? '/') === '/' && pathname.startsWith(text)
       ? whole || matchesHead(head, pathname)
@@ -415,8 +414,8 @@ function matchesHead(head: readonly (string | Template | undefined)[], pathname:
       end = pathname.length
     }
 
-    // A param or an empty segment matches the text the same decoded or not,
-    // so only a literal or a template decodes it.
+    // A param or an empty literal matches a part the same decoded or not, so
+    // only other literals and templates decode it.
     const part = pathname.slice(start, end)
     if (!matchesPart(expected, expected ? decode(part) : part)) {
       return false
@@ -478,7 +477,7 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
       // the first of two that read the same. It waits even where the tree has
       // grown, as for a route added after requests, unless the node has a
       // literal child with this text, which `find` tries before the routes
-      // waiting there. Then it goes after them.
+      // waiting there. Then those go in first, and it after them.
       if (segment.includes('{')) {
         if (index < literals) {
           literals = index
@@ -643,9 +642,9 @@ function toSegment(text: string, index: number): Segment {
 /**
  * Whether a decoded segment matches a template, with a non-empty value
  * between its texts. It slices nothing, as most segments it checks fail. The
- * last and first chars rule out most templates fast, as Microsoft Graph's 113
- * at `/reports` share a long start. `lastIndexOf` from 0 beats V8's
- * `startsWith`, which compares a char at a time.
+ * chars at the end and start of `before` rule out most templates fast, as
+ * Microsoft Graph's 113 at `/reports` share a long start. `lastIndexOf` from 0
+ * beats V8's `startsWith`, which compares a char at a time.
  */
 function matchesTemplate({ before, after }: Template, segment: string): boolean {
   const last = before.length - 1
@@ -685,8 +684,9 @@ function trimTrailingSlash(path: string): string {
 
 /**
  * Splits a path with its trailing slash trimmed, keeping the empty string
- * before its first slash. A loop is faster than `path.split('/')`, which V8
- * makes cheap only for strings it has interned, unlike request paths.
+ * before its first slash, and decodes each segment if `encoded`. A loop is
+ * faster than `path.split('/')`, which V8 makes cheap only for strings it has
+ * interned, unlike request paths.
  */
 function split(path: string, encoded: boolean): string[] {
   // Every path but the root's, which is empty, starts with a slash, so the

@@ -53,7 +53,7 @@ underUser('/users/din/settings') // true
 underUser('/projects/42') // false
 ```
 
-`match` takes the request method and its percent-encoded path without the query string, such as `` new URL(request.url).pathname as `/${string}` ``. Node's `req.url` keeps the query string, so cut it off first. `match` reads `.` and `..` segments as text, while `new URL` resolves them, so check access on the same path you match.
+`match` takes the request method and its percent-encoded path without the query string, such as `` new URL(request.url).pathname as `/${string}` ``. Node's `req.url` keeps the query string, so cut it off first. `match` and `createPrefixMatcher` read `.` and `..` segments as text, while `new URL` resolves them, so check access on the same path you match.
 
 Each method has its own routes:
 
