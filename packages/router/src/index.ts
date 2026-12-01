@@ -111,7 +111,7 @@ type Segment = string | RouteParam
 
 const PARAM_NAME = /^[\w-]+$/
 
-const TEMPLATE_PARAM = /\{(\+?[\w-]+)\}/
+const TEMPLATE_PARAM = /\{(\+?)([\w-]+)\}/
 
 /**
  * A `{` that does not open `{name}` or `{+name}` as the last `{` of its
@@ -187,8 +187,7 @@ export class Router<T> {
     // Without `{` or `%`, a path has only literal segments, which read the same decoded.
     const braced = path.includes('{')
     if (!braced && !path.includes('%')) {
-      addStatic(this.methods, method, trimTrailingSlash(path), data)
-      return
+      return addStatic(this.methods, method, trimTrailingSlash(path), data)
     }
 
     addParsed(this.methods, method, path, data, braced)
@@ -265,7 +264,9 @@ function addParsed<T>(
   braced: boolean,
 ): void {
   if (braced) {
-    checkParams(path)
+    if (UNUSUAL_BRACE.test(path)) {
+      rejectParams(path)
+    }
   } else {
     // Without `{`, every segment is literal text. Static paths hold no `%`,
     // and no `/` inside a segment, once decoded. Paths with `{` wait in
@@ -273,8 +274,7 @@ function addParsed<T>(
     // the first of two that read the same.
     const decoded = decode(trimTrailingSlash(path))
     if (!/%2f/i.test(path) && !/[%{]/.test(decoded)) {
-      addStatic(methods, method, decoded, data)
-      return
+      return addStatic(methods, method, decoded, data)
     }
   }
 
@@ -285,20 +285,11 @@ function addParsed<T>(
  * Throws for a path whose params could split a request path in more than one
  * way, with two params in a segment, as in `{name}.{ext}`, or two catch-all
  * params, and for one with a param name the router does not read, as in
- * `{a.b}`, rather than match those braces as literal text.
- */
-function checkParams(path: `/${string}`): void {
-  // Otherwise every `{` opens a param with a supported name, the last `{` of
-  // its segment, and at most one opens a catch-all.
-  if (UNUSUAL_BRACE.test(path)) {
-    rejectParams(path)
-  }
-}
-
-/**
- * The throws of `checkParams`. Kept apart, with their regexes inside, so that
- * V8 compiles them, and creates the regexes, only for a path with unusual
- * braces.
+ * `{a.b}`, rather than match those braces as literal text. Called only for a
+ * path `UNUSUAL_BRACE` matches, as otherwise every `{` opens a param with a
+ * supported name, the last `{` of its segment, and at most one opens a
+ * catch-all. Kept apart, with its regexes inside, so that V8 compiles it, and
+ * creates the regexes, only for such a path.
  */
 function rejectParams(path: string): void {
   // Braces in one segment around a name that is neither `name` nor `+name`
@@ -363,7 +354,9 @@ function addStatic<T>(
  *   digits, `_`, and `-`
  */
 export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string}`) => boolean {
-  checkParams(prefix)
+  if (UNUSUAL_BRACE.test(prefix)) {
+    rejectParams(prefix)
+  }
   const head: (string | Template | undefined)[] = []
   // `text` is the prefix's leading literal segments, up to one that is empty
   // or has `/` or `%` once decoded, so a path that starts with it has nothing
@@ -597,8 +590,7 @@ function literalChild<T>(node: Node<T>, segment: string): Node<T> {
   if (node.literals === undefined) {
     if (node.literalNode === undefined) {
       node.literal = segment
-      node.literalNode = { ...EMPTY_NODE }
-      return node.literalNode
+      return (node.literalNode = { ...EMPTY_NODE })
     }
     if (segment === node.literal) {
       return node.literalNode
@@ -626,23 +618,21 @@ function toSegment(text: string, index: number): Segment {
   }
 
   // `add` and `createPrefixMatcher` reject a segment with two params, so
-  // splitting on a pattern with a group gives at most the text before one,
-  // its name, and the text after it.
+  // splitting on a pattern with groups gives at most the text before one, its
+  // `+` if any, its name, and the text after it.
   const parts = text.includes('{') ? text.split(TEMPLATE_PARAM) : undefined
-  if (parts?.length === 3) {
-    const name = parts[1]!
-    const catchAll = name.charCodeAt(0) === 43
+  if (parts?.length === 4) {
     const before = decode(parts[0]!)
-    const after = decode(parts[2]!)
+    const after = decode(parts[3]!)
     // The first character sorts the template with more literal text first,
     // and JSON keeps one key from being the start of another.
     const key =
       String.fromCharCode(Math.max(0, 65535 - before.length - after.length)) +
       JSON.stringify([before, after])
     return {
-      name: catchAll ? name.slice(1) : name,
+      name: parts[2]!,
       index,
-      catchAll,
+      catchAll: parts[1] === '+',
       template: { before, after, key },
     }
   }
@@ -725,13 +715,9 @@ function split(path: string, encoded: boolean): string[] {
 }
 
 function decode(text: string): string {
-  if (!text.includes('%')) {
-    return text
-  }
-
   // `ENCODED` can still throw, for text of millions of escapes.
   try {
-    return ENCODED.test(text) ? decodeURIComponent(text) : text
+    return text.includes('%') && ENCODED.test(text) ? decodeURIComponent(text) : text
   } catch {
     return text
   }
