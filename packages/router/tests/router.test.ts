@@ -23,6 +23,7 @@ describe('Router', () => {
       )
       expectMatches(router, { '/planet/create': ['read'] })
       expectMatches(router, { '/planet/create': undefined }, 'PUT')
+      expectMatches(router, { '/planet/create': undefined }, 'HEAD')
       expectMatches(router, { '/planet/create': undefined }, 'post')
     })
 
@@ -49,6 +50,7 @@ describe('Router', () => {
         '/{}',
         '/{id',
         '/id}',
+        '/v1/{name=projects/*}',
       ] as const
       const router = routerOf(...literals, '/what%3F', '/id}/{x}', '/f/{+p}/id}')
 
@@ -123,6 +125,7 @@ describe('Router', () => {
         '/nested/echo/world': ['/nested/echo/{value}', { value: 'world' }],
         '/nested/%65cho/dinwwwh%2F': ['/nested/echo/{value}', { value: 'dinwwwh/' }],
         '/nested/echo/a%20b/': ['/nested/echo/{value}', { value: 'a b' }],
+        '/nested/echo/..': ['/nested/echo/{value}', { value: '..' }],
         '/nested/echo': undefined,
         '/nested/echo/': undefined,
         '/nested/echo//': undefined,
@@ -161,6 +164,7 @@ describe('Router', () => {
         '/files//etc/hosts': ['/files/{+path}', { path: '/etc/hosts' }],
         '/files/a//': ['/files/{+path}', { path: 'a/' }],
         '/files/%2F': ['/files/{+path}', { path: '/' }],
+        '/files/..%2Fetc': ['/files/{+path}', { path: '../etc' }],
         '/files///': ['/files/{+path}', { path: '/' }],
         '/files': undefined,
         '/files/': undefined,
@@ -221,6 +225,7 @@ describe('Router', () => {
         '/x/{+a.b}',
         '/x/{id}.{a.b}',
         '/{$x}',
+        '/{é}',
       ] as const) {
         expect(() => router.add('GET', path, path)).toThrowError(
           new TypeError(
