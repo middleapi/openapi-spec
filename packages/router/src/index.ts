@@ -189,11 +189,28 @@ export class Router<T> {
   add(method: string, path: `/${string}`, data: T): void {
     // Without `{` or `%`, a path has only literal segments, which read the same decoded.
     const braced = path.includes('{')
-    if (!braced && !path.includes('%')) {
-      return addStatic(this.methods, method, trimTrailingSlash(path), data)
+    const key = braced || path.includes('%') ? parsedKey(path, braced) : trimTrailingSlash(path)
+    let routes = this.methods.get(method)
+    if (routes === undefined) {
+      routes = {
+        root: undefined,
+        statics: new Map(),
+        filter: undefined,
+        unfiltered: 0,
+        pending: [],
+      }
+      this.methods.set(method, routes)
     }
-
-    addParsed(this.methods, method, path, data, braced)
+    if (key === undefined) {
+      routes.pending.push(path, data, undefined)
+    } else if (!routes.statics.has(key)) {
+      routes.statics.set(key, data)
+      // Rebuilding the filter instead would cost a pass over every static path
+      // for each route added between requests, as lazy routers do.
+      if (routes.filter !== undefined) {
+        routes.filter[slot(key)] = 1
+      }
+    }
   }
 
   /**
@@ -262,31 +279,21 @@ export class Router<T> {
   }
 }
 
-// Apart from `add`, so V8 compiles it only once a path has `{` or `%`. The
-// helpers of `add` are functions, not methods, which a cold start calls faster.
-function addParsed<T>(
-  methods: Map<string, MethodRoutes<T>>,
-  method: string,
-  path: `/${string}`,
-  data: T,
-  braced: boolean,
-): void {
+// Apart from `add`, so V8 compiles it only once a path has `{` or `%`. Gives
+// the static key of the path, or `undefined` for one that waits in `pending`.
+function parsedKey(path: string, braced: boolean): string | undefined {
   if (braced) {
     if (UNUSUAL_BRACE.test(path)) {
       rejectParams(path)
     }
-  } else {
-    // Without `{`, every segment is literal text. Static paths hold no `%`,
-    // and no `/` inside a segment, once decoded. Paths with `{` wait in
-    // `pending`, so one whose decoded text has a `{` waits there too, keeping
-    // the first of two that read the same.
-    const decoded = decode(trimTrailingSlash(path))
-    if (!/%2f/i.test(path) && !/[%{]/.test(decoded)) {
-      return addStatic(methods, method, decoded, data)
-    }
+    return undefined
   }
-
-  routesOf(methods, method).pending.push(path, data, undefined)
+  // Without `{`, every segment is literal text. Static paths hold no `%`,
+  // and no `/` inside a segment, once decoded. Paths with `{` wait in
+  // `pending`, so one whose decoded text has a `{` waits there too, keeping
+  // the first of two that read the same.
+  const decoded = decode(trimTrailingSlash(path))
+  return /%2f/i.test(path) || /[%{]/.test(decoded) ? undefined : decoded
 }
 
 /**
@@ -314,39 +321,6 @@ function rejectParams(path: string): void {
     throw new TypeError(
       `OpenAPI path "${path}" has more than one catch-all param ({+name}). Use one per path.`,
     )
-  }
-}
-
-function routesOf<T>(methods: Map<string, MethodRoutes<T>>, method: string): MethodRoutes<T> {
-  let routes = methods.get(method)
-  if (routes === undefined) {
-    routes = {
-      root: undefined,
-      statics: new Map(),
-      filter: undefined,
-      unfiltered: 0,
-      pending: [],
-    }
-    methods.set(method, routes)
-  }
-  return routes
-}
-
-function addStatic<T>(
-  methods: Map<string, MethodRoutes<T>>,
-  method: string,
-  path: string,
-  data: T,
-): void {
-  const routes = routesOf(methods, method)
-  const statics = routes.statics
-  if (!statics.has(path)) {
-    statics.set(path, data)
-    // Rebuilding the filter instead would cost a pass over every static path
-    // for each route added between requests, as lazy routers do.
-    if (routes.filter !== undefined) {
-      routes.filter[slot(path)] = 1
-    }
   }
 }
 
