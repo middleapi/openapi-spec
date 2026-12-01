@@ -229,10 +229,9 @@ export class Router<T> {
     const statics = routes.statics
 
     // No static path holds `%`, so a path with it never matches here, and
-    // neither does one whose slot the filter leaves unmarked. The root's empty
-    // path skips `slot`, where reading past its end would slow `match` for good.
+    // neither does one whose slot the filter leaves unmarked.
     const filter = routes.filter
-    if (filter === undefined || path === '' || filter[slot(path)] === 1) {
+    if (filter === undefined || filter[slot(path)] === 1) {
       const data = statics.get(path)
       // A route's data can be `undefined` too.
       if (data !== undefined || statics.has(path)) {
@@ -654,10 +653,11 @@ function matchesPart(expected: string | Template | undefined, segment: string): 
 /**
  * Spreads paths over 1024 slots by length and last char. With 128 in place of
  * 127, paths 8 chars apart that end alike, as in many real APIs, would share
- * one.
+ * one. The root's empty path gets slot 0 without reading past its end, which
+ * would slow `match` for good.
  */
 function slot(path: string): number {
-  return (path.length * 127 + path.charCodeAt(path.length - 1)) & 1023
+  return path.length && (path.length * 127 + path.charCodeAt(path.length - 1)) & 1023
 }
 
 function trimTrailingSlash(path: string): string {
