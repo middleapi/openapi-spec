@@ -65,10 +65,11 @@ export function restRequests(resources: number): Requests {
 
 /**
  * Procedures whose paths have a param with literal text around it, as in
- * `/{id}.json`, or Microsoft Graph's `/getCounts(period={period})`.
+ * `/{id}.json`, or Microsoft Graph's `/getCounts(period={period})`, and a
+ * catch-all param with text around it.
  */
 export function templateRoutes(resources: number): Routes {
-  return Array.from({ length: resources }, (_, i) => {
+  const routes = Array.from({ length: resources }, (_, i) => {
     const base = `/api/v1/resource${i}` as const
     return [
       ['GET', `${base}/{id}`],
@@ -78,6 +79,8 @@ export function templateRoutes(resources: number): Routes {
       ['GET', `${base}/getDetail(period={period})`],
     ] as const
   }).flat()
+
+  return [...routes, ['GET', '/api/v1/files/x{+path}.json']]
 }
 
 export function templateRequests(resources: number): Requests {
@@ -88,13 +91,14 @@ export function templateRequests(resources: number): Requests {
     ['GET', `${base}/123`],
     ['GET', `${base}/123.csv`],
     ['GET', `${base}/getDetail(period=D7)`],
+    ['GET', '/api/v1/files/xdocs/guide/intro.json'],
   ]
 }
 
-/** The same path in rou3's syntax. */
+/** The same path in rou3's syntax, which has no text around a catch-all param. */
 export function toRou3Path(path: string): string {
   return path
-    .replaceAll(/\{\+([\w-]+)\}/g, '**:$1')
+    .replaceAll(/[^/]*\{\+([\w-]+)\}[^/]*/g, '**:$1')
     .replaceAll(/\{([\w-]+)\}/g, ':$1')
     .replaceAll(/[()]/g, '\\$&')
 }
