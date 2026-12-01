@@ -113,7 +113,7 @@ A route with the same method and segments as an earlier one, even with other par
 
 A route without params is a map lookup, of the decoded path if it has `%`. Other paths are split into segments once and walk a tree, so the work grows with the number of segments, not routes. Params with text around them at one segment, as in `{name}.json` and `{name}.xml`, are tried one at a time. Like any router that backtracks, it can fall back many times when many segments in a row have both a literal and a param a request could take.
 
-`add` keeps routes with params as written and builds the tree as requests reach it, one param at a time, so a cold start pays only for the methods and params its requests use.
+`add` keeps routes with params as written; the tree is built as requests reach it, one param at a time, so a cold start pays only for the methods and params its requests use.
 
 Radix-tree routers such as [memoirist](https://github.com/SaltyAom/memoirist) and [find-my-way](https://github.com/delvedor/find-my-way) compare the path in place, without slicing out segments, and can be faster on paths with params.
 
