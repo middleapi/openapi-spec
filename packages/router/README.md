@@ -53,7 +53,7 @@ underUser('/users/din/settings') // true
 underUser('/projects/42') // false
 ```
 
-`match` takes the request method and its percent-encoded path without the query string, such as `` new URL(request.url).pathname as `/${string}` ``. Node's `req.url` keeps the query string, so cut it off first.
+`match` takes the request method and its percent-encoded path without the query string, such as `` new URL(request.url).pathname as `/${string}` ``. Node's `req.url` keeps the query string, so cut it off first. `match` reads `.` and `..` segments as text, while `new URL` resolves them, so check access on the same path you match.
 
 Each method has its own routes:
 
@@ -83,7 +83,7 @@ Throws a `TypeError` at `add` and `createPrefixMatcher`:
 Everything else is literal, such as `/{}`, `:`, `*`, `.`, `?`, `#`, and braces that span a `/`, as in `{name=projects/*}`. So `/search?q={q}` matches `/search%3Fq=1`, and `/search?q=1` only if the query string is left on the path. To match braces around a name literally, percent-encode them, as in `/%7Bid%7D`.
 
 - Literal text matches however it is percent-encoded: `/café` matches `/caf%C3%A9`. A `%2F` stays inside its segment. A segment with malformed encoding, such as `%zz`, is kept as written.
-- Param values are percent-decoded. A catch-all joins its segments with `/`.
+- Param values are percent-decoded, so one can be `..` or hold a `/`: `/files/..%2Fetc` gives `{ path: '../etc' }`. A catch-all joins its segments with `/`.
 - One trailing slash is ignored, in routes and requests. Other empty segments are kept: `/a//b` does not match `/a/b`.
 
 ## Priority
