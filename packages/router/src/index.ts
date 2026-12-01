@@ -129,15 +129,15 @@ const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?:\/|$|[^/{]+(?:\/|$)))|\{\+[^]*\{\+/
  * so a request path with thousands of malformed segments would take
  * milliseconds. Each lead byte is followed by the `%80` to `%BF` it needs, and
  * the lookaheads rule out overlong forms, surrogates, and code points past
- * U+10FFFF. The lead bytes share their tails, which makes it shorter and about
- * 30% cheaper to compile.
+ * U+10FFFF. The lead bytes share their tails, which makes it shorter and
+ * cheaper to compile.
  */
 const ENCODED =
   /^[^%]*(?:%(?:[0-7][\da-f]|(?:(?!c[01])[cd][\da-f]|(?:(?!e0%[89]|ed%[ab])e[\da-f]|(?!f0%8|f4%[9ab])f[0-4]%[89ab][\da-f])%[89ab][\da-f])%[89ab][\da-f])[^%]*)*$/i
 
 const FILTER_AFTER = 1024
 
-/** Nodes are copies of this, which V8 makes in one step, where a literal adds each key in turn. */
+/** Nodes are copies of this, which V8 makes in one step, where an object literal adds each key in turn. */
 const EMPTY_NODE: Readonly<Node<never>> = {
   literals: undefined,
   literal: undefined,
@@ -161,7 +161,8 @@ const EMPTY_NODE: Readonly<Node<never>> = {
  *   start the param's first segment and end its last, as in `x{+path}.json`,
  *   and segments can follow it, as in `/files/{+path}/raw`.
  * - Names are made of ASCII letters, digits, `_`, and `-`. Braces in one
- *   segment around any other name throw, rather than match as literal text.
+ *   segment around any other non-empty text throw, rather than match as
+ *   literal text.
  * - Any other text is literal, however it is percent-encoded in the route or
  *   the request: `/café` matches `/caf%C3%A9`, and `%2F` stays inside its
  *   segment.
@@ -223,10 +224,11 @@ export class Router<T> {
     }
 
     // A path without `%2F` decodes whole, as static paths are kept, and splits
-    // into its decoded segments. A malformed escape leaves it as it is, and
-    // then its segments decode one at a time. A regex finds `%2F` in one pass,
-    // where `includes` costs more with each `%` in the path. The filter is not
-    // used here: hashing decoded strings too slows `slot` for every request.
+    // into its decoded segments. A path with `%2F` or a malformed escape stays
+    // as it is, and its segments decode one at a time. A regex finds `%2F` in
+    // one pass, where `includes` costs more with each `%` in the path. The
+    // filter is not used here: hashing decoded strings as well slows `slot`
+    // for every request.
     const encoded = path.includes('%')
     const decoded = encoded && !/%2f/i.test(path) ? decode(path) : path
     if (decoded !== path && statics.has(decoded)) {
@@ -676,8 +678,9 @@ function matchesPart(expected: string | Template | undefined, segment: string): 
 }
 
 /**
- * Spreads paths over 1024 slots by length and last char. With 128 per length,
- * paths 8 chars apart that end alike, as in many real APIs, would share one.
+ * Spreads paths over 1024 slots by length and last char. With 128 in place of
+ * 127, paths 8 chars apart that end alike, as in many real APIs, would share
+ * one.
  */
 function slot(path: string): number {
   return (path.length * 127 + path.charCodeAt(path.length - 1)) & 1023
