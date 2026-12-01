@@ -21,7 +21,7 @@
   </a>
 </div>
 
-`@openapi-spec/router` matches HTTP requests against [OpenAPI](https://spec.openapis.org/) path templates such as `/planets/{id}` and `/files/{+path}`, with no route syntax of its own to translate them into. It is built for how [oRPC](https://orpc.dev) routes [OpenAPI procedures](https://orpc.dev/docs/openapi/routing): small, with no dependencies, and faster than [rou3](https://github.com/h3js/rou3) on the route sets oRPC builds.
+`@openapi-spec/router` matches HTTP requests against [OpenAPI](https://spec.openapis.org/) path templates such as `/planets/{id}` and `/files/{+path}`, as written, with no route syntax of its own. It is built for how [oRPC](https://orpc.dev) routes [OpenAPI procedures](https://orpc.dev/docs/openapi/routing): small, with no dependencies, and faster than [rou3](https://github.com/h3js/rou3) on the route sets oRPC builds.
 
 ## Usage
 
@@ -53,17 +53,24 @@ underUser('/users/din/settings') // true
 underUser('/projects/42') // false
 ```
 
-`match` takes the request method and its percent-encoded path without the query string, such as `` new URL(request.url).pathname as `/${string}` ``. Node's `req.url` keeps the query string, so cut it off first. Methods are case-sensitive: add `GET`, as requests send it, not OpenAPI's `get` key. A `HEAD` request does not match `GET` routes; match again with `GET` to serve it. `match` returns `undefined` both when no route has the path and when only other methods do, so to answer `405`, match the path with those methods. Each method has its own routes: with `POST /users/me` and `GET /users/{id}`, `GET /users/me` matches `/users/{id}`.
+`match` takes the request method and its percent-encoded path without the query string, such as `` new URL(request.url).pathname as `/${string}` ``. Node's `req.url` keeps the query string, so cut it off first.
+
+Each method has its own routes:
+
+- Methods are case-sensitive: add `GET`, as requests send it, not OpenAPI's `get` key.
+- With `POST /users/me` and `GET /users/{id}`, `GET /users/me` matches `/users/{id}`.
+- `HEAD` does not match `GET` routes; match again with `GET` to serve it.
+- `match` returns `undefined` whether no route has the path or only other methods do. To answer `405`, match the path with those methods.
 
 ## Path templates
 
-Param names use ASCII letters, digits, `_`, and `-`.
+Param names use ASCII letters, digits, `_`, and `-`. Every param needs a non-empty value.
 
 Supported:
 
-- `/users/{id}`: one non-empty segment.
-- `/files/{name}.json`, `/v{version}/ping`: a param with text around it in its segment, with a non-empty value.
-- `/files/{+path}`: a catch-all param, one or more segments, with a non-empty value, so `/files` needs its own route. It is RFC 6570 reserved expansion, as Google APIs use, not OpenAPI syntax.
+- `/users/{id}`: one segment.
+- `/files/{name}.json`, `/v{version}/ping`: a param with text around it in its segment.
+- `/files/{+path}`: a catch-all param, one or more segments, so `/files` needs its own route. It is RFC 6570 reserved expansion, as Google APIs use, not OpenAPI syntax.
 - `/files/x{+path}.json`: a catch-all with text that starts its first segment and ends its last. `/files/xa/b.json` gives `{ path: 'a/b' }`.
 - `/files/{+path}/{name}.json`: segments after a catch-all, read from the end of the request.
 
@@ -73,7 +80,7 @@ Throws a `TypeError` at `add` and `createPrefixMatcher`:
 - `/{+a}/x/{+b}`: two catch-alls. `/1/x/2/x/3` splits as `1` + `2/x/3` or `1/x/2` + `3`.
 - `/{a.b}`, `/{+}`: an unsupported name.
 
-Everything else is literal, such as `/{}`, `:`, `*`, `.`, and braces that span a `/`, as in `{name=projects/*}`. So are `?` and `#`: `/search?q={q}` matches `/search%3Fq=1`, and `/search?q=1` only if the query string is left on the path. To match braces around a name literally, percent-encode them, as in `/%7Bid%7D`.
+Everything else is literal, such as `/{}`, `:`, `*`, `.`, `?`, `#`, and braces that span a `/`, as in `{name=projects/*}`. So `/search?q={q}` matches `/search%3Fq=1`, and `/search?q=1` only if the query string is left on the path. To match braces around a name literally, percent-encode them, as in `/%7Bid%7D`.
 
 - Literal text matches however it is percent-encoded: `/café` matches `/caf%C3%A9`. A `%2F` stays inside its segment. A segment with malformed encoding, such as `%zz`, is kept as written.
 - Param values are percent-decoded. A catch-all joins its segments with `/`.
@@ -81,7 +88,7 @@ Everything else is literal, such as `/{}`, `:`, `*`, `.`, and braces that span a
 
 ## Priority
 
-When more than one route matches, segments compare from left to right. At each segment a literal beats a param with text around it, which beats a param, which beats a catch-all param, and a route that fails further on falls back to the next candidate:
+When more than one route matches, segments compare from left to right. At each one a literal beats a param with text around it, which beats a param, which beats a catch-all param. A route that fails further on falls back to the next candidate:
 
 ```ts
 router.add('GET', '/users/me', 'me')
@@ -95,13 +102,18 @@ router.match('GET', '/users/me/posts') // 'posts', with { id: 'me' }
 router.match('GET', '/users/me/likes') // 'fallback'
 ```
 
-Of two params with text around them, the one with more literal text wins, as `{name}.tar.gz` does over `{name}.gz`, whatever order they were added in. With as much text, they are tried in an order fixed by their text. Catch-all params that start at the same segment compare the segments after them from the last one, so `/files/{+path}/raw` beats `/files/{+path}` for `/files/a/raw`. Then they compare the text around them, so `/files/{+path}.tar.gz` beats `/files/{+path}.gz`, which beats `/files/{+path}`. A route with the same method and segments as one added earlier, even with other param names, is ignored.
+Of two params with text around them, the one with more literal text wins, whatever order they were added in: `{name}.tar.gz` beats `{name}.gz`. With as much text, they are tried in an order fixed by their text. Catch-all params that start at the same segment compare the segments after them from the last one, then the text around them:
+
+- `/files/{+path}/raw` beats `/files/{+path}` for `/files/a/raw`.
+- `/files/{+path}.tar.gz` beats `/files/{+path}.gz`, which beats `/files/{+path}`.
+
+A route with the same method and segments as an earlier one, even with other param names, is ignored.
 
 ## Performance
 
-A request for a route without params is a map lookup, of the decoded path if it has `%`. Other request paths are split into segments once and walk a tree of literal, param, and catch-all children, so the work grows with the number of segments, not the number of routes. Params with text around them at one segment, as in `{name}.json` and `{name}.xml`, are tried one at a time. Like any router that backtracks, it can fall back many times when many segments in a row have both a literal and a param a request could take.
+A route without params is a map lookup, of the decoded path if it has `%`. Other paths are split into segments once and walk a tree, so the work grows with the number of segments, not routes. Params with text around them at one segment, as in `{name}.json` and `{name}.xml`, are tried one at a time. Like any router that backtracks, it can fall back many times when many segments in a row have both a literal and a param a request could take.
 
-`add` keeps each route with params as written, and the tree is built as requests reach it, one param at a time, so a process that starts cold pays only for the methods it serves and the params their requests reach.
+`add` keeps routes with params as written; the tree is built as requests reach it, one param at a time, so a cold start pays only for the methods and params its requests use.
 
 Radix-tree routers such as [memoirist](https://github.com/SaltyAom/memoirist) and [find-my-way](https://github.com/delvedor/find-my-way) compare the path in place, without slicing out segments, and can be faster on paths with params.
 
