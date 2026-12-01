@@ -76,7 +76,7 @@ function compare(name: string, routes: Routes, requests: Requests): void {
 compare('match, 250 RPC-style procedures', rpcRoutes(50), rpcRequests(50))
 compare('match, 703 REST-style procedures', restRoutes(100), restRequests(100))
 compare(
-  'match, 500 procedures with params like {id}.json',
+  'match, 501 procedures with params like {id}.json',
   templateRoutes(100),
   templateRequests(100),
 )
@@ -105,7 +105,7 @@ compareAdd('add, then a request for each method, 703 REST-style procedures', res
   ['PATCH', '/api/v1/resource0/1'],
   ['DELETE', '/api/v1/resource0/1'],
 ])
-compareAdd('add, then a request, 500 procedures with params like {id}.json', templateRoutes(100), [
+compareAdd('add, then a request, 501 procedures with params like {id}.json', templateRoutes(100), [
   ['GET', '/api/v1/resource99/123.json'],
 ])
 
