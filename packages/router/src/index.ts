@@ -211,9 +211,10 @@ export class Router<T> {
     const statics = routes.statics
 
     // No static path holds `%`, so a path with it never matches here, and
-    // neither does one whose slot the filter leaves unmarked.
+    // neither does one whose slot the filter leaves unmarked. The root's empty
+    // path skips `slot`, where reading past its end would slow `match` for good.
     const filter = routes.filter
-    if (filter === undefined || filter[slot(path)] === 1) {
+    if (filter === undefined || path === '' || filter[slot(path)] === 1) {
       const data = statics.get(path)
       // A route's data can be `undefined` too.
       if (data !== undefined || statics.has(path)) {
