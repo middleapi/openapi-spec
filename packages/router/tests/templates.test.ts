@@ -239,10 +239,18 @@ describe('a catch-all param with text around it', () => {
   })
 
   it('ranks it after a param, and before a plain catch-all param, more literal text first', () => {
-    const paths = ['/f/{+p}', '/f/{+p}.gz', '/f/{+p}.tar.gz', '/f/{name}', '/f/{name}.gz'] as const
+    const paths = [
+      '/f/{+p}',
+      '/f/{+p}.gz',
+      '/f/{+p}.tar.gz',
+      '/f/{name}',
+      '/f/{name}.gz',
+      '/f/{name}.tar.gz',
+    ] as const
 
     for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
       expectMatches(router, {
+        '/f/a.tar.gz': ['/f/{name}.tar.gz', { name: 'a' }],
         '/f/a.gz': ['/f/{name}.gz', { name: 'a' }],
         '/f/a': ['/f/{name}', { name: 'a' }],
         '/f/a/b.tar.gz': ['/f/{+p}.tar.gz', { p: 'a/b' }],

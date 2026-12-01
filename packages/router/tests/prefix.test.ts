@@ -38,6 +38,7 @@ describe('createPrefixMatcher', () => {
       '/api/v2/users': false,
       '/api/v2/a%20b': false,
       '/api//v1': false,
+      '/api/v1/../v2': true,
     })
     expectPrefix('/api/', {
       '/api': true,
