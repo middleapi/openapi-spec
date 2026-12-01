@@ -1,3 +1,4 @@
+/** A route that matched a request, as `match` returns it. */
 export interface RouterMatch<T> {
   /** The data the route was added with. */
   data: T
@@ -196,7 +197,8 @@ export class Router<T> {
 
   /**
    * Finds the route for a request, given its percent-encoded path without the
-   * query string.
+   * query string. Gives `undefined` if no route with this `method` matches,
+   * even if one with another method does.
    */
   match(method: string, pathname: `/${string}`): RouterMatch<T> | undefined {
     const routes = this.methods.get(method)
