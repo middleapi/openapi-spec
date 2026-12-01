@@ -79,9 +79,9 @@ interface Node<T> {
 
 interface MethodRoutes<T> {
   /**
-   * The tree, built by the first request after a route that is not static.
-   * Without it, as for a method with only static routes, a miss skips `split`
-   * and `find`.
+   * The tree, built by the first request that a static route does not
+   * answer. Without it, as for a method with only static routes, a miss skips
+   * `split` and `find`.
    */
   root: Node<T> | undefined
   /**
