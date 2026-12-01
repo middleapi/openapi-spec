@@ -223,11 +223,12 @@ export class Router<T> {
 
     // A path without `%2F` decodes whole, as static paths are kept, and splits
     // into its decoded segments. A malformed escape leaves it as it is, and
-    // then its segments decode one at a time. Without `%2F`, one regex test is
-    // cheaper than two `includes`. The filter skips hashing the decoded path, as above.
+    // then its segments decode one at a time. A regex finds `%2F` in one pass,
+    // where `includes` costs more with each `%` in the path. The filter is not
+    // used here: hashing decoded strings too slows `slot` for every request.
     const encoded = path.includes('%')
     const decoded = encoded && !/%2f/i.test(path) ? decode(path) : path
-    if (encoded && (filter === undefined || filter[slot(decoded)] === 1) && statics.has(decoded)) {
+    if (decoded !== path && statics.has(decoded)) {
       return { data: statics.get(decoded) as T, params: undefined }
     }
 
