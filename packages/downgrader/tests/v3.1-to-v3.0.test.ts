@@ -3149,10 +3149,15 @@ describe('downgradeSchemaV31ToV30', () => {
         properties: { kind: { type: 'string', enum: ['cat'] } },
         required: ['kind'],
       }
+      const base = { ...inline, discriminator: { propertyName: 'kind' } }
       for (const anyOf of [[{ required: ['kind'] }], [tag]]) {
-        const base = { ...inline, anyOf, discriminator: { propertyName: 'kind' } }
-        expect(downgradeSchemaV31ToV30(base)).toEqual(base)
+        expect(downgradeSchemaV31ToV30({ ...base, anyOf })).toEqual({ ...base, anyOf })
       }
+      const Pet = { ...base, anyOf: [{ ...ref, minProperties: 2 }] }
+      expect(convert({ components: { schemas: { Cat: tag, Pet } } }).components?.schemas).toEqual({
+        Cat: tag,
+        Pet: { ...base, anyOf: [{ minProperties: 2, allOf: [ref] }] },
+      })
     })
 
     it('removes a discriminator that a $ref or a type list would give an allOf or anyOf to act on', () => {
