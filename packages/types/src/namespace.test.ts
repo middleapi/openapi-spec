@@ -12,9 +12,26 @@ const program = ts.createProgram([testFile], {
   noEmit: true,
 })
 const checker = program.getTypeChecker()
+
+// An object's required fields, or the string values of a union.
+function summarize(symbol: ts.Symbol) {
+  const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
+  const type = checker.getDeclaredTypeOfSymbol(target)
+  const names = type.isUnion()
+    ? type.types.filter((member) => member.isStringLiteral()).map((member) => member.value)
+    : type
+        .getProperties()
+        .filter((field) => !(field.flags & ts.SymbolFlags.Optional))
+        .map((field) => field.name)
+  return names.toSorted().join(', ')
+}
+
 const source = program.getSourceFile(testFile)!
 
-const namespaces = new Map<string, { exported: string[]; referenced: Set<string> }>()
+const namespaces = new Map<
+  string,
+  { exported: string[]; referenced: Set<string>; summary: string[] }
+>()
 const specifiers: string[] = []
 
 for (const statement of source.statements) {
@@ -23,12 +40,11 @@ for (const statement of source.statements) {
     const specifier = statement.moduleSpecifier as ts.StringLiteral
     const module = checker.getSymbolAtLocation(specifier)!
     specifiers.push(specifier.text)
+    const symbols = checker.getExportsOfModule(module)
     namespaces.set(bindings.name.text, {
-      exported: checker
-        .getExportsOfModule(module)
-        .map((symbol) => symbol.name)
-        .toSorted(),
+      exported: symbols.map((symbol) => symbol.name).toSorted(),
       referenced: new Set(),
+      summary: symbols.map((symbol) => `${symbol.name}: ${summarize(symbol)}`).toSorted(),
     })
   }
 }
@@ -50,4 +66,8 @@ it('imports every version entry as a namespace', () => {
 it.each([...namespaces])('references every %s member as a type', (_, { exported, referenced }) => {
   expect(exported.length).toBeGreaterThan(0)
   expect([...referenced].toSorted()).toEqual(exported)
+})
+
+it.each([...namespaces])('keeps the required fields and string values of %s', (_, { summary }) => {
+  expect(summary.filter((line) => !line.endsWith(': '))).toMatchSnapshot()
 })
