@@ -893,7 +893,7 @@ describe('downgradeSchemaV31ToV30', () => {
       // An integer is a number too, and a `oneOf` with a type or null twice
       // would match no value of it.
       const kept: OpenAPIV3_1.SchemaObject[] = [
-        { type: ['integer', 'number'] },
+        { anyOf: [{ type: 'integer', minimum: 1 }, { type: 'number' }] },
         { anyOf: [{ oneOf: [{ type: 'null' }, { type: 'null' }] }, { type: 'number' }] },
         { anyOf: [{ type: 'string' }, { type: 'object' }] },
         {
@@ -946,6 +946,27 @@ describe('downgradeSchemaV31ToV30', () => {
         oneOf: [{ minLength: 1 }, { minimum: 1 }],
         anyOf: [{ type: 'string' }, { type: 'number' }],
       })
+    })
+
+    it('drops an integer beside a number in an anyOf, as Pydantic writes int | float', () => {
+      const integer = { type: 'integer' } as const
+      const number = { type: 'number' } as const
+      expect(downgradeSchemaV31ToV30({ type: ['integer', 'number'] })).toEqual(number)
+      expect(
+        downgradeSchemaV31ToV30({ anyOf: [number, integer, { type: 'null' }], title: 'A' }),
+      ).toEqual({ ...number, nullable: true, title: 'A' })
+      expect(downgradeSchemaV31ToV30({ anyOf: [integer, number, { type: 'string' }] })).toEqual({
+        oneOf: [number, { type: 'string' }],
+      })
+      expect(downgradeSchemaV31ToV30({ anyOf: [number, integer, number] })).toEqual(number)
+      // Each means something else, or says more.
+      for (const schema of [
+        { oneOf: [integer, number] },
+        { anyOf: [{ ...integer, format: 'int64' }, number] },
+        { anyOf: [integer, { ...number, minimum: 1 }] },
+      ]) {
+        expect(downgradeSchemaV31ToV30(schema)).toEqual(schema)
+      }
     })
 
     it('writes a property that is only null without an enum, which OpenAPI Generator cannot write', () => {

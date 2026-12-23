@@ -241,9 +241,9 @@ An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as
 Code generators read a small union better than a large one, and a `oneOf` better than an `anyOf`, so a union is simplified where it keeps accepting the same values:
 
 - Literals of one type become one `enum`, as for `z.union([z.literal("a"), z.literal("b")])`. Beside other branches, there is one `enum` per type. A literal with its own description stays a branch.
-- An `anyOf` whose branches each have their own scalar or `"array"` `type` becomes a `oneOf`, since no value matches two of them. `"integer"` beside `"number"` keeps the `anyOf`, and so does a schema that a `$ref` points to. A union nested in one of its branches joins it.
+- An `anyOf` whose branches each have their own scalar or `"array"` `type` becomes a `oneOf`, since no value matches two of them. `"integer"` beside `"number"` with other keywords keeps the `anyOf`, and so does a schema that a `$ref` points to. A union nested in one of its branches joins it.
 - A branch that matches nothing, such as the `{ not: {} }` that oRPC 1.x and Zod write for `undefined`, is dropped, unless no other is left.
-- Neighboring branches of an `anyOf` that become equal are kept once.
+- Neighboring branches of an `anyOf` that become equal are kept once. A plain `"integer"` beside a plain `"number"`, as Pydantic writes `int | float`, goes too, since every integer is a number.
 - An `anyOf` or a `type` list that is a branch of an `anyOf`, as for `a.or(b).or(c)`, gives way to its own branches, unless it adds other keywords or only null is beside it.
 - A nullable branch of an `anyOf`, as for `a.nullable().or(b)`, gives its null a branch of its own, as code generators ignore `nullable` there.
 - A union of one branch, as written or left over, gives way to that branch when only annotations sit beside it.
