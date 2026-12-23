@@ -68,11 +68,10 @@ const user = z.toJSONSchema(z.object({ id: z.string() })) as SchemaObject
 
 // Looping over `paths`, a path item or `responses` gives `any` without a cast, since they
 // take only certain keys, `x-` extensions among them. Naming the methods needs no cast
+const methods = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'] as const
 for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, PathItemObject>)) {
   if (!path.startsWith('/')) continue
-  for (const method of ['get', 'put', 'post', 'delete', 'patch'] as const) {
-    console.log(method, path, item[method]?.summary)
-  }
+  for (const method of methods) console.log(method, path, item[method]?.summary)
 }
 
 // Tools that take `Record<string, unknown>` reject `doc` itself but accept a copy
