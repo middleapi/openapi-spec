@@ -132,9 +132,8 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 
 **Null in an array item or map value** that is a nullable `$ref` is left out of the types of the TypeScript and Swift clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map.
 
-**The null branch alone**, such as `z.null()`:
+**The null branch alone**, such as `z.null()` as an array item or a component. A property has another form, which every client we tried (7.28) reads as a nullable boolean:
 
-- `typescript-fetch` (7.28) stops at a required property that is one, with `Null context for variable 'hasSanitizedName'`.
 - `java`, `spring` and `csharp` do not compile one, and `python-fastapi` does not run a component that is one.
 - `php` rejects an array or map of them, unless it is empty.
 - `python-flask`, `python-aiohttp` and `scala-http4s` (7.28) stop at one, as at any nullable string enum written inline.
