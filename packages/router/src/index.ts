@@ -652,27 +652,23 @@ function trimTrailingSlash(path: string): string {
  * interned, unlike request paths.
  */
 function split(path: string, encoded: boolean): string[] {
-  // Every path but the root's, which is empty, starts with a slash, so the
-  // first segment needs no search.
   const segments = ['']
-  if (path === '') {
-    return segments
-  }
 
+  // Every path but the root's, which is empty, starts with a slash.
   let start = 1
+  while (start <= path.length) {
+    let end = path.indexOf('/', start)
+    if (end === -1) {
+      end = path.length
+    }
 
-  // Each value is ready before `segments.push` is read: V8 inlines the push
-  // only when no call, such as to `decode`, runs between the two.
-  for (let end = path.indexOf('/', start); end !== -1; end = path.indexOf('/', start)) {
+    // Each value is ready before `segments.push` is read: V8 inlines the push
+    // only when no call, such as to `decode`, runs between the two.
     const segment = path.slice(start, end)
     const value = encoded ? decode(segment) : segment
     segments.push(value)
     start = end + 1
   }
-
-  const segment = path.slice(start)
-  const value = encoded ? decode(segment) : segment
-  segments.push(value)
 
   return segments
 }
