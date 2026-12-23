@@ -21,7 +21,7 @@
   </a>
 </div>
 
-`@openapi-spec/types` provides TypeScript types for the [OpenAPI Specification](https://spec.openapis.org/), covering versions 3.0, 3.1, and 3.2. Every object and field is modelled after the specification, and every field carries the specification's own description as JSDoc with a link to its section, so the spec is readable from your editor. The package ships types only, no runtime code.
+`@openapi-spec/types` provides TypeScript types for the [OpenAPI Specification](https://spec.openapis.org/), covering versions 3.0, 3.1, and 3.2. Every object and field carries the specification's own description as JSDoc, and every object links to its section, so the spec is readable from your editor. The package ships types only, no runtime code.
 
 Each version module targets the latest patch release of its minor line:
 
