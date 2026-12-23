@@ -184,13 +184,10 @@ describe('routes added after requests', () => {
     }
   })
 
-  it('keeps matching routes added after more than a thousand requests', () => {
+  it('tells static routes from params of the same length and last char', () => {
     const router = routerOf('/users/{id}', '/users/all', '/')
-    for (let id = 0; id < 1100; id++) {
-      router.match('GET', `/users/${id}`)
-    }
+    expectMatches(router, { '/users/1': ['/users/{id}', { id: '1' }] })
 
-    // the tree has served enough requests to build the filter of static paths, so `/users/me` must go into it
     router.add('GET', '/users/me', '/users/me')
     router.add('GET', '/teams/{id}', '/teams/{id}')
     router.add('GET', '/users/{id}/posts', '/users/{id}/posts')

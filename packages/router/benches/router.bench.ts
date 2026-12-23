@@ -44,10 +44,8 @@ function compare(name: string, routes: Routes, requests: Requests): void {
     const ours = createOurs(routes)
     const rou3 = createRou3(routes)
 
-    // Serve requests first, as a running server has: our router builds its
-    // static-path filter after `FILTER_AFTER` (1024) requests that reach a
-    // method's tree, which CodSpeed's few warmup calls fall short of. A method
-    // may have only one such request per pass, so this runs 2048 passes.
+    // Serve requests first, as a running server has, so that V8 has compiled
+    // what they use.
     for (let i = 0; i < 2048; i++) {
       for (const [method, pathname] of requests) {
         ours.match(method, pathname)
