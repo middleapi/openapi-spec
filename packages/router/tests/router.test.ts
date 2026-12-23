@@ -268,7 +268,7 @@ describe('Router', () => {
       expect(router.match('GET', '/a/x/b')).toBeUndefined()
       expect(() => createPrefixMatcher('/{+a}/x/{+b}')).toThrowError(TypeError)
 
-      for (const path of ['/{+a}/x{+b}', '/a{+path}/{+name}.json', '/{+a}/\n{+b}'] as const) {
+      for (const path of ['/{+a-b}/x{+c-d}', '/a{+path}/{+name}.json', '/{+a}/\n{+b}'] as const) {
         expect(() => router.add('GET', path, path)).toThrowError(
           `OpenAPI path "${path}" has more than one catch-all param`,
         )
@@ -303,6 +303,14 @@ describe('Router', () => {
       expectMatches(routerOf('/{id}/{+c}/{+d', '/e/{+f/{+g}'), {
         '/1/2/3/{+d': ['/{id}/{+c}/{+d', { id: '1', c: '2/3' }],
         '/e/{+f/1/2': ['/e/{+f/{+g}', { g: '1/2' }],
+      })
+    })
+
+    it('accepts braces around nothing or around a `/` next to a param', () => {
+      expectMatches(routerOf('/{}}{a}', '/{a}{/}{b}', '/{+a/}/{+b}/{+c/}'), {
+        '/{}}1': ['/{}}{a}', { a: '1' }],
+        '/1{/}2': ['/{a}{/}{b}', { a: '1', b: '2' }],
+        '/{+a/}/1/2/{+c/}': ['/{+a/}/{+b}/{+c/}', { b: '1/2' }],
       })
     })
   })
