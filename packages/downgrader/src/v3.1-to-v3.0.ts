@@ -309,12 +309,12 @@ const DOCUMENT_FIELDS = defineFields({
   webhooks: DROP,
 })
 
-// A `$ref` into a removed part, `$defs`, or `definitions`, or into any `items`,
-// `additionalItems`, or `additionalProperties`, which the conversion can
-// replace with another schema, is replaced by its target, unless it already
-// dangles. So is one that percent-encodes a character, which `find` decodes,
-// as it can hide those segments, such as `#/%24defs/Pet`. The segment after
-// `#/components/<type>/` is a name, so a component named `items` is not one.
+// A `$ref` into a removed part or keyword, or into any `items` or
+// `additionalProperties`, which the conversion can replace with another schema,
+// is replaced by its target, unless it already dangles. So is one that
+// percent-encodes a character, which `find` decodes, as it can hide those
+// segments, such as `#/%24defs/Pet`. The segment after `#/components/<type>/`
+// is a name, so a component named `items` is not one.
 function isInlined(ref: string, ctx: Context): boolean {
   let keywords = ref
   // Extensions pass through unconverted, so a target kept in one, as Stoplight
@@ -335,8 +335,6 @@ function isInlined(ref: string, ctx: Context): boolean {
   return (
     (unconverted ||
       ref.includes('%') ||
-      keywords.includes('/$defs/') ||
-      keywords.includes('/definitions/') ||
       // The removed parts, spelled out, as a callback for each `$ref` costs
       // about 3% of the instructions of a conversion.
       ref.startsWith('#/webhooks/') ||
@@ -346,7 +344,9 @@ function isInlined(ref: string, ctx: Context): boolean {
   )
 }
 
-const INTO_REPLACED = /\/(?:items|additionalItems|additionalProperties)(?:\/|$)/
+// The segment after `/properties/` is a name, such as `items` in a page of them.
+const INTO_REPLACED =
+  /^#?(?:\/properties\/[^/]*|\/(?!properties\/)[^/]*)*?\/(?:\$defs|additionalItems|additionalProperties|contains|contentSchema|definitions|dependentSchemas|else|if|items|patternProperties|prefixItems|propertyNames|then|unevaluatedItems|unevaluatedProperties)(?:\/|$)/
 
 /** Whether the first key of `path`, which starts with `/`, is one no keyword names, so a schema renames it to an extension. */
 function becomesExtension(path: string): boolean {

@@ -3375,7 +3375,7 @@ describe('downgradeSchemaV31ToV30', () => {
       },
       Nested: { type: 'string', enum: ['Text'] },
       Extension: { type: 'string', enum: ['note'] },
-      Removed: ref('FieldOptions/prefixItems/0'),
+      Removed: { type: 'string' },
       Negated: { not: { type: 'string' } },
     })
     expect(out.components?.parameters?.Query).toMatchObject({ schema: { type: 'string' } })
@@ -3383,6 +3383,47 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(out.components?.schemas?.IntoParameter).toStrictEqual({
       $ref: '#/components/parameters/Query/schema',
     })
+  })
+
+  it('replaces a $ref into a removed keyword with its target', () => {
+    // As json-schema-ref-parser bundles files, pointing at the first copy.
+    const target = { type: ['string', 'null'] }
+    const paths: [string, object][] = [
+      ['prefixItems/0', { prefixItems: [target] }],
+      ['if', { if: target }],
+      ['then', { then: target }],
+      ['else', { else: target }],
+      ['contains', { contains: target }],
+      ['contentSchema', { contentSchema: target }],
+      ['propertyNames', { propertyNames: target }],
+      ['dependentSchemas/a', { dependentSchemas: { a: target } }],
+      ['patternProperties/a', { patternProperties: { a: target } }],
+      ['unevaluatedItems', { unevaluatedItems: target }],
+      ['unevaluatedProperties', { unevaluatedProperties: target }],
+    ]
+    for (const [path, Holder] of paths) {
+      const out = convert({
+        components: {
+          schemas: { Holder, User: { $ref: `#/components/schemas/Holder/${path}` } } as any,
+        },
+      })
+      expect(out.components?.schemas?.User, path).toEqual({ type: 'string', nullable: true })
+    }
+    // A property of that name stays where it is, unlike the keyword below it.
+    const items = { type: 'array', items: { type: 'string' } } as const
+    const schemas = { Page: { properties: { items, properties: { items: true } } } } as any
+    const ref = (path: string) => ({ $ref: `#/components/schemas/Page/properties/${path}` })
+    const kept = convert({
+      components: {
+        schemas: { ...schemas, A: ref('items'), B: ref('items/items'), C: ref('properties/items') },
+      },
+    })
+    expect(kept.components?.schemas).toMatchObject({
+      A: ref('items'),
+      B: { type: 'string' },
+      C: {},
+    })
+    expect(kept.components?.schemas?.C).toEqual({})
   })
 
   it('replaces a percent-encoded $ref with its target', () => {
