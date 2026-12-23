@@ -83,7 +83,7 @@ for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, Pat
 
 - An imported `openapi.json` needs a cast, `json as OpenAPIObject`, because TypeScript reads its values as plain `string`. So does a document, or a part of it such as an operation or a schema, that comes from or goes to a library with its own types, such as NestJS, `openapi-types` or Zod: `z.toJSONSchema(user) as SchemaObject`. If the cast fails too, go through `unknown`: `doc as unknown as OpenAPIObject`.
 - Tools that take `Record<string, unknown>` reject `doc` itself but accept a copy, `{ ...doc }`.
-- What you write yourself needs few of these casts and copies if you use `satisfies` instead of a type annotation: the value keeps its exact type, which most libraries accept. Keep the annotation for a value you change or add fields to later, since an exact type doesn't allow that.
+- What you write yourself needs few of these casts and copies if you use `satisfies` instead of a type annotation: the value keeps its exact type, which most libraries accept. Keep the annotation for a value you change later or read with a key from a variable, since an exact type allows only what you wrote.
 
 ### Typing extension fields
 
