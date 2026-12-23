@@ -15,7 +15,7 @@ export const doc: OpenAPIObject = {
         name: 'encoding_object_defaults',
         in: 'path',
         content: {
-          encoding_object_defaults: {
+          'text/plain': {
             encoding: {
               no_styles: {
                 'x-comment':
@@ -119,10 +119,9 @@ export const doc: OpenAPIObject = {
       },
       header: {
         'x-comment':
-          'expecting defaults: deprecated=false, style=simple, explode=false, allowReserved=false',
+          'expecting defaults: required=false, deprecated=false, style=simple, explode=false',
         'name': 'header',
-        'in': 'path',
-        'required': true,
+        'in': 'header',
         'schema': {},
       },
       cookie_media_type: {
