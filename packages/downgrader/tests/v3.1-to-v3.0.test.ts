@@ -1126,7 +1126,7 @@ describe('downgradeSchemaV31ToV30', () => {
         { maxLength: 3, anyOf: [{ type: 'string', maxLength: 5 }, { type: 'null' }] },
         // A `type` or `enum` beside the pair rejects null, so `nullable` would widen it.
         { type: 'string', anyOf: [{ type: 'string' }, { type: 'null' }] },
-        { enum: ['a', 1], anyOf: [{ type: 'string', enum: ['a', 1] }, { type: 'null' }] },
+        { enum: ['a', 'b'], anyOf: [{ type: 'string', enum: ['a'] }, { type: 'null' }] },
         // An enum of null with a type that rejects it is not a null branch.
         { anyOf: [{ type: 'integer' }, { type: 'string', enum: [null] }] },
         { anyOf: [{ type: 'string' }, { type: 'integer', enum: [null] }] },
@@ -1948,10 +1948,6 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(
       downgradeSchemaV31ToV30({ description: 'D', anyOf: [described, { type: 'boolean' }] }),
     ).toEqual({ description: 'D', oneOf: [described, { type: 'boolean' }] })
-    const typeless: OpenAPIV3_1.SchemaObject = {
-      anyOf: [{ enum: ['a', 1] }, { enum: ['b', 2] }, { type: 'boolean' }],
-    }
-    expect(downgradeSchemaV31ToV30(typeless)).toEqual(typeless)
     expect(
       downgradeSchemaV31ToV30({ anyOf: [{ const: 'a' }, { const: 1 }, { const: 'a' }] }),
     ).toEqual({
@@ -1965,7 +1961,6 @@ describe('downgradeSchemaV31ToV30', () => {
     const kept: [OpenAPIV3_1.SchemaObject, string][] = [
       [{ oneOf: [{ const: 'a' }, { enum: ['a', 'b'] }] }, 'oneOf'],
       [{ enum: ['a', 'c'], anyOf: [{ const: 'a' }, { const: 'b' }] }, 'anyOf'],
-      [{ enum: ['a', 1], anyOf: [{ const: 'a' }, { const: 1 }, { const: 'b' }] }, 'anyOf'],
       [{ type: 'number', anyOf: [{ const: 1 }, { const: 2 }] }, 'anyOf'],
     ]
     for (const [schema, key] of kept) {
@@ -2126,9 +2121,18 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(downgradeSchemaV31ToV30({ not: { enum: [true] } })).toEqual({
       not: { type: 'boolean', enum: [true] },
     })
-    // Values of different types share no type to give, also beside null.
-    const lists: unknown[][] = [['a', 1], [1, 1.5], ['a', 1, null], [new Date(0)], []]
-    for (const values of lists) {
+    // An integer is a number too, and values of other types split the enum.
+    const nullBranch = { type: 'boolean', nullable: true, enum: [null] }
+    const branches = [
+      { type: 'integer', enum: [1] },
+      { type: 'string', enum: ['a'] },
+    ]
+    expect(downgradeSchemaV31ToV30({ enum: [1, 1.5] })).toEqual({ type: 'number', enum: [1, 1.5] })
+    expect(downgradeSchemaV31ToV30({ enum: [1, 'a'] })).toEqual({ oneOf: branches })
+    expect(downgradeSchemaV31ToV30({ enum: [1, 'a', null] })).toEqual({
+      oneOf: [...branches, nullBranch],
+    })
+    for (const values of [[new Date(0)], []]) {
       expect(downgradeSchemaV31ToV30({ enum: values })).not.toHaveProperty('type')
     }
   })

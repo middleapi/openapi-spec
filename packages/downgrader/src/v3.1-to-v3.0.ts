@@ -1586,10 +1586,13 @@ function scalarOneOf(out: Record<string, unknown>): void {
   }
 }
 
-// The type of every value in a list, when they all have the same one.
-function sharedType(values: unknown[]): string | undefined {
-  const type = valueType(values[0])
-  return values.every((value) => valueType(value) === type) ? type : undefined
+// The types of the values in a list. An integer beside other numbers is a `number`.
+function valueTypes(values: unknown[]): string[] {
+  const types = new Set(values.map((value) => (value === null ? 'null' : valueType(value))))
+  if (types.has('number')) {
+    types.delete('integer')
+  }
+  return [...types] as string[]
 }
 
 function isOfType(value: unknown, type: string): boolean {
@@ -1748,20 +1751,20 @@ function finishSchema(
   }
   // Code generators drop or leave untyped an `enum` with no `type`, as a
   // `const` becomes and ArkType writes a union of literals, so it gets the
-  // type its values share. A null among them needs `nullable`, which kin-openapi
+  // types of its values. A null among them needs `nullable`, which kin-openapi
   // requires to accept null, as Zod writes a literal union with null.
-  const enumType =
-    out.type === undefined && Array.isArray(out.enum)
-      ? sharedType(out.enum.filter((value) => value !== null))
-      : undefined
-  if (enumType !== undefined) {
+  if (out.type === undefined && Array.isArray(out.enum)) {
     const values = out.enum as unknown[]
-    delete out.enum
-    out.type = enumType
-    if (values.includes(null)) {
-      out.nullable = true
+    const types = valueTypes(values)
+    const single = singleType(types)
+    if (single !== undefined) {
+      delete out.enum
+      out.type = single
     }
-    out.enum = values
+    convertType(out, types)
+    if (single !== undefined) {
+      out.enum = values
+    }
   }
   // NSwag reads a union of enums with no `type` beside it, as Zod writes a
   // union of literals and OpenSearch a documented enum, as an empty class or
