@@ -1293,7 +1293,8 @@ function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boo
       : matching.filter(
           (branch, index) => key === 'oneOf' || !isSameBranch(matching[index - 1], branch),
         )
-  out[key] = kept
+  // A copy, since a null shared with a property is rewritten there.
+  out[key] = kept.map((branch) => (isNullBranch(branch, out) ? { ...(branch as object) } : branch))
   if (kept.length > 1) {
     return true
   }

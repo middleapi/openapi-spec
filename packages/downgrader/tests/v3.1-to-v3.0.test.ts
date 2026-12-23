@@ -5063,6 +5063,19 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({ 'type': 'string', 'x-label': null })
   })
 
+  it('keeps a null branch as it is when a property shares its object', () => {
+    const nothing = { type: 'null' } as const
+    const union = [{ type: 'object' }, { type: 'string' }] as const
+    expect(
+      downgradeSchemaV31ToV30({ properties: { a: nothing, b: { anyOf: [...union, nothing] } } }),
+    ).toEqual({
+      properties: {
+        a: { type: 'boolean', nullable: true, not: { enum: [true, false] } },
+        b: { anyOf: [...union, onlyNull] },
+      },
+    })
+  })
+
   it('converts a shared object once, and keeps a cycle as a cycle', () => {
     const shared = { type: ['string', 'null'] } as OpenAPIV3_1.SchemaObject
     const node: Record<string, any> = { type: 'object', properties: { a: shared, b: shared } }
