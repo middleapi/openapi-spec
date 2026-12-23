@@ -1002,6 +1002,7 @@ describe('downgradeSchemaV31ToV30', () => {
         type: 'boolean',
         nullable: true,
         not: { enum: [true, false] },
+        example: null,
       }
       const property = (value: OpenAPIV3_1.SchemaObject) =>
         downgradeSchemaV31ToV30({ properties: { a: value } })
@@ -3945,7 +3946,13 @@ describe('downgradeSchemaV31ToV30', () => {
       Union: { oneOf: [{ oneOf: [user, id] }, none] },
       Any: { oneOf: [{ anyOf: [user, id] }, none] },
       Not: {},
-      Null: { type: 'boolean', nullable: true, not: { enum: [true, false] }, description: 'd' },
+      Null: {
+        type: 'boolean',
+        nullable: true,
+        not: { enum: [true, false] },
+        example: null,
+        description: 'd',
+      },
     })
   })
 
@@ -3998,7 +4005,12 @@ describe('downgradeSchemaV31ToV30', () => {
   it('writes a $ref to a null-only component in a union as null, as drf-spectacular writes NullEnum', () => {
     const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
     const none = { type: 'boolean', nullable: true, enum: [null] }
-    const neverBoolean = { type: 'boolean', nullable: true, not: { enum: [true, false] } }
+    const neverBoolean = {
+      type: 'boolean',
+      nullable: true,
+      not: { enum: [true, false] },
+      example: null,
+    }
     const status = { type: 'string', enum: ['a', 'b'] }
     const schemas = {
       StatusEnum: status,
@@ -5098,7 +5110,7 @@ describe('downgradeSchemaV31ToV30', () => {
       downgradeSchemaV31ToV30({ properties: { a: nothing, b: { anyOf: [...union, nothing] } } }),
     ).toEqual({
       properties: {
-        a: { type: 'boolean', nullable: true, not: { enum: [true, false] } },
+        a: { type: 'boolean', nullable: true, not: { enum: [true, false] }, example: null },
         b: { anyOf: [...union, onlyNull] },
       },
     })
