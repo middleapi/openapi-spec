@@ -159,9 +159,22 @@ describe('Router', () => {
     })
 
     it('matches a route that starts like the one added before it', () => {
-      expectMatches(routerOf('/a/{x}', '/{p}/b', '/{p}/c', '/a/b/{y}', '/a/b/{y}/z'), {
+      const router = routerOf(
+        '/{p}/b',
+        '/{p}/c',
+        '/a/{x}/{y}/b',
+        '/a/{x}/{y}/c',
+        '/a/b/c',
+        '/a/b/{y}',
+        '/a/{x}',
+        '/a/{x}/d',
+      )
+
+      expectMatches(router, {
         '/z/c': ['/{p}/c', { p: 'z' }],
-        '/a/b/1/z': ['/a/b/{y}/z', { y: '1' }],
+        '/a/1/2/c': ['/a/{x}/{y}/c', { x: '1', y: '2' }],
+        '/a/b/1': ['/a/b/{y}', { y: '1' }],
+        '/a/1/d': ['/a/{x}/d', { x: '1' }],
       })
     })
   })

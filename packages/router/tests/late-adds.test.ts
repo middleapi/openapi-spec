@@ -119,9 +119,8 @@ describe('routes added after requests', () => {
     // builds `/x`, with the literal child `{id}`
     expectMatches(router, { '/x/{id}': ['/x/%7Bid%7D'] })
 
-    // waits at `/x`, as `{a}` is not the text of a literal child there
+    // both wait at `/x` until a request there, in the order they were added
     router.add('GET', '/x/{a}', '/x/{a}')
-    // goes in at once, as `{id}` is, but after the route waiting there
     router.add('GET', '/x/{id}', 'duplicate')
 
     expectMatches(router, {
@@ -135,8 +134,6 @@ describe('routes added after requests', () => {
     // builds `/x`, with the literal child `{id}`
     expectMatches(router, { '/x/{id}': ['/x/%7Bid%7D'] })
 
-    // both go into the tree in one pass, `{id}` first as the first segment,
-    // then as the second, which a literal child there lets go in at once
     router.add('GET', '/{id}', '/{id}')
     router.add('GET', '/x/{id}', '/x/{id}')
     expectMatches(router, { '/y': ['/{id}', { id: 'y' }], '/x/1': ['/x/{id}', { id: '1' }] })
