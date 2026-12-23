@@ -180,6 +180,7 @@ Schema Objects inside the document convert as in [Schema](#schema-downgradeschem
 - Links and discriminator `mapping` values that point into a removed part, and Links that name a webhook operation by `operationId`, are left as written.
 - Other Encoding Objects pass through, although 3.0 gives an untyped `multipart` part no `application/octet-stream` default.
 - A requirement that uses only mutual TLS becomes `{}`, so 3.0 tools read its operation as needing no security, and a requirement that pairs it with another scheme asks for that scheme alone.
+- A `requestBody` on `GET`, `HEAD`, or `DELETE` stays, although 3.0 tells tools to ignore it there, where 3.1 only advises against one. NSwag, Hey API, OpenAPI Generator, oapi-codegen, and ogen still read it.
 - A 3.1 document that already uses 3.2 fields, as FastAPI writes `itemSchema` for streaming responses, keeps them as written, and the schemas inside them are not converted. Run `downgradeSpecV32ToV31` on it first.
 
 ### Schema (`downgradeSchemaV31ToV30`)
