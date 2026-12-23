@@ -547,9 +547,10 @@ function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
     refTargets.add(target)
     // A `$ref` kept as written loses what its target loses. Converting the
     // target here reuses the copy the components get, and stops at a cycle,
-    // where the target is still being converted, so it counts as loose.
+    // where the target is still being converted, so it counts as loose. So does
+    // one behind a long chain of `$ref`s, which would exceed the call stack.
     const out = { $ref: ref }
-    const converted = inline(ref, ctx, convertSchema, true)
+    const converted = ctx.inlining.size < 100 ? inline(ref, ctx, convertSchema, true) : DROP
     return isLoose(converted) || (converted === DROP && target !== undefined) ? loosened(out) : out
   }
   const out = inline(ref, ctx, convertSchema)

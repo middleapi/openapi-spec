@@ -4627,6 +4627,23 @@ describe('downgradeSchemaV31ToV30', () => {
       ).toEqual({})
     })
 
+    it('includes a schema behind a chain of $refs too long for the call stack', () => {
+      const ref = (index: number) => ({ $ref: `#/components/schemas/S${index}` })
+      const chain = Array.from({ length: 5000 }, (_, index) => [
+        `S${index}`,
+        { type: 'object', properties: { next: ref(index + 1) } },
+      ])
+      const last = { S5000: { type: 'object', propertyNames: { pattern: '^a' } } } as const
+      const { schemas } = convert({
+        components: { schemas: { Not: { not: ref(0) }, ...Object.fromEntries(chain), ...last } },
+      }).components!
+      expect(schemas).toEqual({
+        Not: {},
+        ...Object.fromEntries(chain),
+        S5000: { type: 'object' },
+      })
+    })
+
     it('includes a schema that loses it only around a cycle of $refs or objects, whichever comes first', () => {
       const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
       const lost = { type: 'object', propertyNames: { pattern: '^a' } } as const
