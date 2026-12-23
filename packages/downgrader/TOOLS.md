@@ -50,6 +50,7 @@ Four shapes come up often:
 - Its transformers plugin skips a union with the null branch, so dates in a nullable `$ref` stay strings.
 - Drops a bare `{ type: "object" }` branch from an `anyOf` in a schema that holds a `readOnly` or `writeOnly` property.
 - Its Zod and Valibot plugins require a discriminator's tag even when it has a `default`.
+- Types each event of a `text/event-stream` as the array of events that a 3.2 `itemSchema` becomes.
 
 ### `@hey-api/openapi-python` 0.0.24
 
@@ -147,6 +148,7 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 - `java` with `native` or `jersey3` rejects null in a tuple with a nullable member.
 - `php` throws on an array whose items are a `$ref` with siblings, and `rust-server` (7.28) writes no code for one.
 - `csharp` breaks on a string `const` with a `format`.
+- `typescript-fetch` (7.28) does not compile an array item or map value that is a nullable discriminated union. It reads one in a property.
 
 ### openapi-codegen (TypeScript)
 

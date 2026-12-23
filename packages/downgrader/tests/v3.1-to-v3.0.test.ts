@@ -2966,6 +2966,41 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
+    it('drops a type that the target of the $ref beside it has too, as Better Auth writes it', () => {
+      const user = '#/components/schemas/User'
+      const role = '#/components/schemas/Role'
+      const out = downgradeSpecV31ToV30({
+        openapi: '3.1.2',
+        info: { title: 'API', version: '1.0.0' },
+        components: {
+          schemas: {
+            User: { type: 'object' },
+            Role: { type: 'string', enum: ['admin', 'user'] },
+            Session: {
+              type: 'object',
+              properties: {
+                user: { type: 'object', $ref: user },
+                owner: { type: 'object', $ref: user, description: 'The owner' },
+                role: { type: 'string', $ref: role, default: 'user' },
+                other: { type: 'string', $ref: user },
+                more: { type: 'object', $ref: user, minProperties: 1 },
+              },
+            },
+          },
+        },
+      })
+      expect(out.components?.schemas?.Session).toEqual({
+        type: 'object',
+        properties: {
+          user: { $ref: user },
+          owner: { description: 'The owner', allOf: [{ $ref: user }] },
+          role: { default: 'user', allOf: [{ $ref: role }] },
+          other: { type: 'string', allOf: [{ $ref: user }] },
+          more: { type: 'object', minProperties: 1, allOf: [{ $ref: user }] },
+        },
+      })
+    })
+
     it('keeps a $ref beside only annotations bare to a schema with a discriminator', () => {
       // As OpenAI describes a property holding a tagged union, Anthropic gives
       // it `examples`, and Adyen describes one holding a base with a `mapping`.

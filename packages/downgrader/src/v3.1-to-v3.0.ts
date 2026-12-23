@@ -431,7 +431,7 @@ function convertBranches(item: unknown, ctx: Context, schema: Record<string, unk
 function convertBranch(value: unknown, ctx: Context): unknown {
   const ref = getRef(value)
   return ref !== undefined &&
-    isAnnotatedRef(value as Record<string, unknown>) &&
+    isAnnotatedRef(value as Record<string, unknown>, ctx) &&
     isNullSchema(resolvePointer(ref, ctx))
     ? onlyNull()
     : convertSchema(value, ctx)
@@ -439,7 +439,7 @@ function convertBranch(value: unknown, ctx: Context): unknown {
 
 function convertTaggedBranch(value: unknown, ctx: Context): unknown {
   const ref = getRef(value)
-  return ref !== undefined && isAnnotatedRef(value as Record<string, unknown>)
+  return ref !== undefined && isAnnotatedRef(value as Record<string, unknown>, ctx)
     ? convertSchemaRef(ref, ctx, value)
     : convertSchema(value, ctx)
 }
@@ -448,8 +448,10 @@ function convertTaggedBranch(value: unknown, ctx: Context): unknown {
 // `definitions` zod-to-json-schema writes, count as missing beside a `$ref`, as
 // does a 3.0-style `nullable`, which means nothing in 3.1, and which 3.0 keeps
 // only beside a single `type`, as aide writes it, and a `discriminator`, which
-// does nothing there, as Exa writes it. The `$ref` then stays bare, not an
-// `allOf` with nothing beside it.
+// does nothing there, as Exa writes it. A `type` the target holds too, as Better
+// Auth and OpenAI write one, restricts nothing more, unless a 3.0-style
+// `nullable` lets the target take null in 3.0. The `$ref` then stays bare, not
+// an `allOf` with nothing beside it.
 const IDENTIFIER_KEYWORDS = new Set([
   '$anchor',
   '$comment',
@@ -461,11 +463,19 @@ const IDENTIFIER_KEYWORDS = new Set([
   'definitions',
 ])
 
-function isRemovedBesideRef(value: Record<string, unknown>, key: string): boolean {
+function isRemovedBesideRef(value: Record<string, unknown>, key: string, ctx: Context): boolean {
   return (
     IDENTIFIER_KEYWORDS.has(key) ||
     key === 'discriminator' ||
-    (key === 'nullable' && value.type === undefined)
+    (key === 'nullable' && value.type === undefined) ||
+    (key === 'type' && repeatsRefType(value, ctx))
+  )
+}
+
+function repeatsRefType(value: Record<string, unknown>, ctx: Context): boolean {
+  const target = resolvePointer(value.$ref as string, ctx)
+  return (
+    isRecord(target) && target.nullable !== true && jsonKey(value.type) === jsonKey(target.type)
   )
 }
 
@@ -482,10 +492,10 @@ function hasOnly(value: Record<string, unknown>, test: (key: string) => boolean)
 
 // The 3.1 annotations `examples` and `$comment` count too, as the Anthropic
 // API writes `examples` beside a `$ref` to a tagged union.
-function isAnnotatedRef(value: Record<string, unknown>): boolean {
+function isAnnotatedRef(value: Record<string, unknown>, ctx: Context): boolean {
   return hasOnly(
     value,
-    (key) => key === '$ref' || isInputAnnotation(key) || isRemovedBesideRef(value, key),
+    (key) => key === '$ref' || isInputAnnotation(key) || isRemovedBesideRef(value, key, ctx),
   )
 }
 
@@ -494,29 +504,14 @@ function isAnnotatedRef(value: Record<string, unknown>): boolean {
 // leaves out the tag, and Hey API pins it to the name of the schema around it
 // when the target has no `oneOf`. So a `$ref` to one beside only annotations,
 // as OpenAI and Adyen describe a property holding a tagged union, stays the
-// bare `$ref`, as a branch does. A `type` the target holds too, as OpenAI and
-// the NPP API write beside one, restricts nothing more, so it counts as well,
-// unless a 3.0-style `nullable` there lets the target take null in 3.0.
-// Hey API pins the tag of a subtype too, one whose `allOf` holds a `$ref` to
-// such a schema, as the NPP API describes a GeoJSON point.
+// bare `$ref`, as a branch does. Hey API pins the tag of a subtype too, one
+// whose `allOf` holds a `$ref` to such a schema, as the NPP API describes a
+// GeoJSON point.
 function isTaggedRef(value: Record<string, unknown>, ref: string, ctx: Context): boolean {
-  if (
-    !hasOnly(
-      value,
-      (key) =>
-        key === '$ref' ||
-        key === 'type' ||
-        isInputAnnotation(key) ||
-        isRemovedBesideRef(value, key),
-    )
-  ) {
-    return false
-  }
   const target = resolvePointer(ref, ctx)
   return (
+    isAnnotatedRef(value, ctx) &&
     isRecord(target) &&
-    (value.type === undefined ||
-      (jsonKey(value.type) === jsonKey(target.type) && target.nullable !== true)) &&
     isTagged(target, ctx, new Set()) &&
     !isInlined(ref, ctx)
   )
@@ -716,7 +711,7 @@ function enumNames(schema: Record<string, unknown>, ctx: Context): string[] | un
   // further. A target that is a `$ref` again holds no names here.
   const ref = getRef(schema.propertyNames)
   const values = listedValues(
-    ref !== undefined && isAnnotatedRef(schema.propertyNames as Record<string, unknown>)
+    ref !== undefined && isAnnotatedRef(schema.propertyNames as Record<string, unknown>, ctx)
       ? resolvePointer(ref, ctx)
       : schema.propertyNames,
   )
@@ -820,7 +815,7 @@ function tagsOf(schema: Record<string, unknown>, ctx: Context): Tags {
   for (const name of Object.keys(properties)) {
     const value = properties[name]
     const property =
-      getRef(value) !== undefined && isAnnotatedRef(value as Record<string, unknown>)
+      getRef(value) !== undefined && isAnnotatedRef(value as Record<string, unknown>, ctx)
         ? follow(value, ctx)
         : value
     const held =
@@ -1776,7 +1771,7 @@ function finishSchema(
     out.enum = [...out.enum, null]
     loose = true
   }
-  if (repeatsType(schema, ctx)) {
+  if (repeatsType(schema, ctx) || (getRef(schema) !== undefined && isAnnotatedRef(schema, ctx))) {
     delete out.type
   } else {
     convertType(out, type)
@@ -1870,13 +1865,13 @@ function revisitSchema(out: object): void {
 }
 
 // Spelled out, not through `hasOnly`, since it runs for every `$ref`.
-function isBareRef(value: Record<string, unknown>): boolean {
+function isBareRef(value: Record<string, unknown>, ctx: Context): boolean {
   for (const key in value) {
     if (
       key !== '$ref' &&
       Object.hasOwn(value, key) &&
       value[key] !== undefined &&
-      !isRemovedBesideRef(value, key)
+      !isRemovedBesideRef(value, key, ctx)
     ) {
       return false
     }
@@ -1974,7 +1969,7 @@ function convertSchema(value: unknown, ctx: Context): unknown {
   const ref = getRef(value)
   if (
     ref !== undefined &&
-    (isBareRef(value as Record<string, unknown>) ||
+    (isBareRef(value as Record<string, unknown>, ctx) ||
       isTaggedRef(value as Record<string, unknown>, ref, ctx))
   ) {
     return convertSchemaRef(ref, ctx, value)
