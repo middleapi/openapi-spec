@@ -14,8 +14,8 @@ import {
   toRou3Path,
 } from './__shared__/routes'
 
-// rou3 runs as is, without the percent-decoding oRPC does around it today,
-// so each comparison is against less work than this router does.
+// rou3 runs as is, without percent-decoding, so each comparison is against less
+// work than this router does.
 
 // CodSpeed measures one call of each bench after a few warmup calls. Repeating
 // the few requests of a match bench in each call lets V8 finish compiling them
