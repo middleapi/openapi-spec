@@ -60,7 +60,7 @@ describe('params with text around them in a segment', () => {
 
     for (const path of [
       '/q/{a}.{b}',
-      '/p/{name}-{version}.zip',
+      '/p/{file-name}-{file-version}.zip',
       '/a/{x}{y}',
       '/a/{x}{{y}',
       '/{a}-{b}-{c}',
