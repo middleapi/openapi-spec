@@ -45,6 +45,7 @@ describe('createPrefixMatcher', () => {
       '/api/': true,
       '/api/info': true,
       '/apiinfo': false,
+      '/app/api/x': false,
       '/other/info': false,
     })
     expectPrefix('/', { '/': true, '/a/b': true })
