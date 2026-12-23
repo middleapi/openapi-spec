@@ -482,6 +482,46 @@ describe('downgradeSpecV31ToV30', () => {
     expect(body({ minimum: 1 })).toEqual(content({ minimum: 1 }))
   })
 
+  it('types a body whose media type alone says it is a file as a binary string', () => {
+    // As the 3.1 specification writes a file.
+    const png = {}
+    const body = convert({
+      components: {
+        responses: {
+          R: {
+            description: 'r',
+            content: {
+              'image/png': png,
+              'application/octet-stream': { schema: {}, example: 'e' },
+              'application/pdf': { schema: { description: 'd' } },
+              'video/*': { schema: true },
+              // Not files, or described already.
+              'application/json': png,
+              'text/plain': {},
+              'application/zip': { schema: { type: 'object' } },
+              'audio/mpeg': { schema: { $ref: '#/components/schemas/Any' } },
+            },
+          },
+        },
+        schemas: { Any: {} },
+      },
+    }).components?.responses?.R
+    const file = { type: 'string', format: 'binary' }
+    expect(body).toEqual({
+      description: 'r',
+      content: {
+        'image/png': { schema: file },
+        'application/octet-stream': { schema: file, example: 'e' },
+        'application/pdf': { schema: { ...file, description: 'd' } },
+        'video/*': { schema: file },
+        'application/json': {},
+        'text/plain': {},
+        'application/zip': { schema: { type: 'object' } },
+        'audio/mpeg': { schema: { $ref: '#/components/schemas/Any' } },
+      },
+    })
+  })
+
   it('writes */* as the contentType of an Encoding Object that sets style, explode, or allowReserved', () => {
     // 3.1 ignores contentType there, also its default, and 3.0 ignores the
     // others in multipart instead.

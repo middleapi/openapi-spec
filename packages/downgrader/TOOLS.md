@@ -44,10 +44,6 @@ Four shapes come up often:
 
 - Leaves null out of a nullable file in a multipart body.
 
-### elm-open-api 0.8
-
-- † Stops at the null branch with `Found an enum with no non-null values`. With `--keep-going`, it drops the route that holds it.
-
 ### guardrail 1.0.0-M1
 
 - Reads each inline string `enum` in a `oneOf` as an empty class that takes any value and writes it back as `{}`. It types inline 3.1 schemas as untyped JSON, so 3.1 does not help.
@@ -189,7 +185,7 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 
 ### space_gen 1.6
 
-- † Stops at the null branch with `Bad state: No element`. In 3.1, it stops on a boolean schema, such as a tuple's `items: false`.
+- Fails to read null in a required nullable `$ref` or union, and any value of a nullable `$ref` to a plain string. In 3.1, it stops on a boolean schema, such as a tuple's `items: false`.
 
 ### Speakeasy
 
@@ -202,7 +198,7 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 
 ### swagger_to_dart 6.0
 
-- † Fails on the null branch, alone or beside an object, and types a nullable `$ref` to a string enum as `String`.
+- Fails on the null branch, alone or beside an object, and types any other nullable `$ref` or union as `dynamic`.
 
 ### swagger-typescript-api
 
@@ -215,7 +211,7 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 
 ### tonik 0.11
 
-- † Fails to read null in a nullable `$ref` or union, and loses the string of a nullable union with one.
+- Fails to read null in a required nullable `$ref` or union.
 
 ### typed-openapi
 
@@ -288,4 +284,4 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 ### Tcases for OpenAPI 4.1 (3.0 only)
 
-- † Reads the null branch as any string or null, and expects the API to take it.
+- Reads the null branch as true, false, or null, and expects the API to take each.
