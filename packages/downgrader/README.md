@@ -245,6 +245,7 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
 - A `$ref` with only annotations beside it, such as `description`, `default`, or `readOnly`, loses them and stays bare when it is a branch of a union with a `discriminator`, or points to a schema with one. 3.0 maps a discriminator only to bare `$ref`s, and reads an `allOf` around such a schema as one more of its variants.
 - A `discriminator` is removed when its union's `$ref`s are replaced, such as ones into `$defs`, since it picks only among named components. It is also removed beside a `$ref` or a `type` list with no union, where it does nothing.
 - A `$ref` into `items`, `additionalItems`, `additionalProperties`, or an extension right under a component schema is replaced by its converted target, since the conversion can move what it points at.
+- A `$ref` to the `$id` of a schema around it, of one in the `$defs` around it, or of a component, as TypeBox writes a recursive schema, becomes a JSON Pointer to that schema.
 - Where a target being copied in refers back to itself, the inner `$ref` becomes `{}`.
 
 [js-type]: https://json-schema.org/draft/2020-12/json-schema-validation#name-type
@@ -288,7 +289,7 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
 #### Limitations
 
 - `pattern` is kept as written, although 3.0 reads it in the ECMA-262 5.1 dialect, which has no Unicode mode and reads by UTF-16 code unit. So a pattern such as `\p{L}` is invalid there, and one such as `^.{1,64}$` counts an emoji as two characters, so it can reject values 3.1 accepts.
-- `$ref`s to an `$anchor`, or written relative to an `$id`, are left as written and dangle. Every `$ref` is read as a JSON Pointer from the document root, and one into `$defs` is recognized by its `/$defs/` segment. One that percent-encodes a character, such as `#/%24defs/Pet`, is replaced by its target wherever it points.
+- Other `$ref`s that need an `$id`, and ones to an `$anchor`, are left as written and dangle. Every `$ref` that starts with `#` is read as a JSON Pointer from the document root, and one into `$defs` is recognized by its `/$defs/` segment. One that percent-encodes a character, such as `#/%24defs/Pet`, is replaced by its target wherever it points.
 - An `anyOf` or `oneOf` of `{ type: "null" }` and a branch that a `$ref` points into stays as written, so the `$ref` still resolves, and code generators read it as a union.
 - `$ref`s into a keyword 3.0 removes, such as `prefixItems/0` or `propertyNames`, into a `oneOf` that becomes `anyOf`, into a `not` removed over a schema that lost a restriction, into an `anyOf` removed for a branch that holds only `contentMediaType`, or into the `items` or `properties` of a schema whose `type` list names more than one type besides `"null"`, which move into the branches of the `anyOf` or `oneOf` that takes the place of the list, are left as written and dangle. A `$ref` into the `allOf` of a schema that also holds a `$ref` resolves one member off, since that `$ref` becomes the first member of the `allOf`.
 - Recursion through `$defs` is cut to `{}` after one level. Where several `$ref`s enter the same cycle, the first copy made is reused, so a later one can be cut sooner. Such a cut `$ref` tells no `oneOf` branch apart, and counts as taking null, wherever its copy is reused.
