@@ -1785,6 +1785,21 @@ function finishSchema(
   if (unionType !== undefined) {
     out.type = unionType
   }
+  // zod-to-openapi writes a nullable extended reference for Hono as a `$ref` and
+  // a nullable schema. Code generators read `nullable` only beside the `allOf`,
+  // where it says no more than that schema does.
+  if (out.type === undefined && Array.isArray(out.allOf) && out.allOf.length === 2) {
+    const [ref, extension] = out.allOf
+    if (
+      getRef(ref) !== undefined &&
+      isRecord(extension) &&
+      extension.nullable === true &&
+      typeof extension.type === 'string'
+    ) {
+      out.type = extension.type
+      out.nullable = true
+    }
+  }
   if (out.type === 'array' && out.items === undefined) {
     out.items = {}
   }
