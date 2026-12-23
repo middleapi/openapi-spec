@@ -110,6 +110,8 @@ describe('duplicates', () => {
     router.add('GET', '/café', 'second')
     router.add('GET', '/static', 'first')
     router.add('GET', '/st%61tic', 'second')
+    router.add('GET', '/b/{}', 'first')
+    router.add('GET', '/b/%7B%7D', 'second')
     router.add('GET', '/g/{+p}/{a}', 'first')
     router.add('GET', '/g/{+q}/{b}', 'second')
 
@@ -120,6 +122,7 @@ describe('duplicates', () => {
       '/caf%C3%A9': ['first'],
       '/static': ['first'],
       '/st%61tic': ['first'],
+      '/b/{}': ['first'],
       '/g/1/2': ['first', { p: '1', a: '2' }],
     })
   })
