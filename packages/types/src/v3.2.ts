@@ -129,9 +129,10 @@ export interface ServerObject extends SpecificationExtensions {
    * REQUIRED. A URL to the target host. This URL supports Server Variables
    * and MAY be relative, to indicate that the host location is relative to
    * the location where the document containing the Server Object is being
-   * served. Query and fragment MUST NOT be part of this URL. Variable
-   * substitutions will be made when a variable is named in `{braces}`. Each
-   * server variable MUST NOT appear more than once in the URL template.
+   * served, whatever its `$self` says. Query and fragment MUST NOT be part of
+   * this URL. Variable substitutions will be made when a variable is named in
+   * `{braces}`. Each server variable MUST NOT appear more than once in the URL
+   * template.
    */
   url: string
   /**
@@ -233,6 +234,9 @@ export interface PathsObject extends SpecificationExtensions {
    * identical. In case of ambiguous matching, it is up to the tooling to
    * decide which one to use. Each template expression MUST NOT appear more
    * than once in a single path template.
+   *
+   * Values of path parameters MUST NOT contain an unescaped `/`, `?` or `#`,
+   * so `/files/{path}` does not match `/files/a/b`.
    */
   [path: `/${string}`]: PathItemObject
 }
@@ -440,6 +444,9 @@ export type ParameterLocation = 'cookie' | 'header' | 'path' | 'query' | 'querys
  *   but with name-value pairs separated by `; ` and without percent-encoding
  *   or other escaping applied (`cookie`); new in OpenAPI 3.2.
  *
+ * `"spaceDelimited"` and `"pipeDelimited"` are undefined with `explode: true`
+ * and for values other than arrays and objects.
+ *
  * With `"spaceDelimited"`, `"pipeDelimited"` and `"deepObject"`, names and
  * values that contain the delimiter need an extra escape convention of your
  * own. It is RECOMMENDED to document that convention or to avoid these
@@ -635,7 +642,8 @@ export interface MediaTypeObject extends SpecificationExtensions {
   description?: string | undefined
   /**
    * A schema describing the complete content of the request, response,
-   * parameter, or header.
+   * parameter, or header. Binary content (e.g. `image/png`,
+   * `application/octet-stream`) MAY omit it.
    */
   schema?: SchemaObject | undefined
   /**
@@ -919,6 +927,10 @@ export interface ExampleObject extends SpecificationExtensions {
    * serialization of the given data. This field SHOULD NOT be used if the
    * serialization format is JSON, as the data form is easier to work with. If
    * this field is present, `value` and `externalValue` MUST be absent.
+   *
+   * For a parameter with `style: "form"`, the leading `?` or `&` MUST NOT be
+   * included, e.g. `color=blue`, or `R=100&G=200` for an exploded object. For
+   * a header, the header name MUST NOT be included.
    */
   serializedValue?: string | undefined
   /**
@@ -959,9 +971,8 @@ export interface LinkObject extends SpecificationExtensions {
    * A URI reference to an OAS operation. This field is mutually exclusive of
    * the `operationId` field, and MUST point to an Operation Object. Relative
    * `operationRef` values MAY be used to locate an existing Operation Object
-   * in the OpenAPI Description. In a JSON Pointer, write the `/` of a path as
-   * `~1` and `{` and `}` as `%7B` and `%7D`, e.g.
-   * `#/paths/~1users~1%7Bid%7D/get`.
+   * in the OpenAPI Description. After `#`, write the `/` of a path as `~1`
+   * and `{` and `}` as `%7B` and `%7D`, e.g. `#/paths/~1users~1%7Bid%7D/get`.
    */
   operationRef?: string | undefined
   /**
@@ -1461,6 +1472,9 @@ export interface SchemaObjectFields<T = unknown> {
    * `format` is a non-validating annotation by default; tools that do not
    * recognize a format MAY default back to `type` alone. Support for any
    * format registered in the OpenAPI Format Registry is strictly OPTIONAL.
+   *
+   * The 3.0 formats `"binary"` and `"byte"` have no effect on how data is
+   * encoded: use `contentMediaType` and `contentEncoding`.
    */
   format?: SchemaObjectFormat | undefined
 
@@ -1477,7 +1491,9 @@ export interface SchemaObjectFields<T = unknown> {
    * data). Redundant if the media type is already set as the Media Type
    * Object's key or in an Encoding Object's `contentType`, and SHALL be
    * ignored if it contradicts them. Treated as an annotation rather than
-   * validated directly.
+   * validated directly. Using it with an Encoding Object is NOT
+   * RECOMMENDED, because the default `contentType` does not take it into
+   * account.
    */
   contentMediaType?: string | undefined
   /**
@@ -1552,8 +1568,10 @@ export type SchemaObject<T = unknown> = boolean | SchemaObjectFields<T>
  *
  * The Discriminator Object is legal only when using one of the composite
  * keywords `oneOf`, `anyOf`, `allOf`. When it is adjacent to `oneOf` or
- * `anyOf`, all possible schemas MUST be listed explicitly. Note that
- * `discriminator` MUST NOT change the validation outcome of the schema.
+ * `anyOf`, all possible schemas MUST be listed explicitly. Inline schemas
+ * have no name, so a schema name never matches them. Note that
+ * `discriminator` MUST NOT change the validation outcome of the schema: a
+ * parent schema does not check the child schemas that include it in `allOf`.
  *
  * @see {@link https://spec.openapis.org/oas/v3.2.1.html#discriminator-object}
  */
@@ -1592,7 +1610,8 @@ export interface DiscriminatorObject extends SpecificationExtensions {
  * - `"element"` (1) — the schema represents an element and describes its
  *   contents.
  * - `"attribute"` (2) — the schema represents an attribute and its value.
- * - `"text"` (3) — the schema represents a text node (parsed character data).
+ * - `"text"` (3) — the schema represents a text node (parsed character data);
+ *   needed when an element has both attributes and content.
  * - `"cdata"` (4) — the schema represents a CDATA section.
  * - `"none"` — no corresponding node; nodes from subschemas are included
  *   directly under the parent schema's node.
@@ -1615,7 +1634,8 @@ export interface XMLObject extends SpecificationExtensions {
    * `"none"` if `$ref`, `$dynamicRef`, or `type: "array"` is present in the
    * Schema Object containing the XML Object, and `"element"` otherwise; set
    * an explicit `nodeType: "element"` on an array schema to produce a
-   * wrapping element.
+   * wrapping element, with a `name` on it or on its items, which otherwise
+   * both get the name of the property.
    */
   nodeType?: XMLNodeType | undefined
   /**

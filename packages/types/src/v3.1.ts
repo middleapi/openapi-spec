@@ -320,6 +320,9 @@ export interface PathsObject extends SpecificationExtensions {
    * templated counterparts. Templated paths with the same hierarchy but
    * different templated names MUST NOT exist as they are identical. In case of
    * ambiguous matching, it is up to the tooling to decide which one to use.
+   *
+   * Values of path parameters MUST NOT contain an unescaped `/`, `?` or `#`,
+   * so `/files/{path}` does not match `/files/a/b`.
    */
   [path: `/${string}`]: PathItemObject
 }
@@ -918,9 +921,8 @@ export interface LinkObject extends SpecificationExtensions {
    * A URI reference to an OAS operation. This field is mutually exclusive of
    * the `operationId` field, and MUST point to an Operation Object. Relative
    * `operationRef` values MAY be used to locate an existing Operation Object
-   * in the OpenAPI Description. In a JSON Pointer, write the `/` of a path as
-   * `~1` and `{` and `}` as `%7B` and `%7D`, e.g.
-   * `#/paths/~1users~1%7Bid%7D/get`.
+   * in the OpenAPI Description. After `#`, write the `/` of a path as `~1`
+   * and `{` and `}` as `%7B` and `%7D`, e.g. `#/paths/~1users~1%7Bid%7D/get`.
    */
   operationRef?: string | undefined
   /**
@@ -1484,6 +1486,9 @@ export interface SchemaObjectFields<T = unknown> {
    * `format` is a non-validating annotation by default; tools that do not
    * recognize a format MAY default back to `type` alone. Support for any
    * format registered in the OpenAPI Format Registry is strictly OPTIONAL.
+   *
+   * The 3.0 formats `"binary"` and `"byte"` have no effect on how data is
+   * encoded: use `contentMediaType` and `contentEncoding`.
    */
   format?: SchemaObjectFormat | undefined
 
@@ -1500,6 +1505,8 @@ export interface SchemaObjectFields<T = unknown> {
    * media type is already set as the Media Type Object's key or in an
    * Encoding Object's `contentType`, and SHALL be ignored if it contradicts
    * them. Treated as an annotation rather than validated directly.
+   * Using it with an Encoding Object is NOT RECOMMENDED, because the
+   * default `contentType` does not take it into account.
    */
   contentMediaType?: string | undefined
   /**
@@ -1571,8 +1578,10 @@ export type SchemaObject<T = unknown> = boolean | SchemaObjectFields<T>
  *
  * The Discriminator Object is legal only when using one of the composite
  * keywords `oneOf`, `anyOf`, `allOf`. When it is adjacent to `oneOf` or
- * `anyOf`, all possible schemas MUST be listed explicitly. Note that
- * `discriminator` MUST NOT change the validation outcome of the schema.
+ * `anyOf`, all possible schemas MUST be listed explicitly. Inline schemas
+ * have no name, so a schema name never matches them. Note that
+ * `discriminator` MUST NOT change the validation outcome of the schema: a
+ * parent schema does not check the child schemas that include it in `allOf`.
  *
  * @see {@link https://spec.openapis.org/oas/v3.1.2.html#discriminator-object}
  */

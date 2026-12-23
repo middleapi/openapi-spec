@@ -10,7 +10,9 @@ export interface SpecificationExtensions {
   /**
    * Allows extensions to the OpenAPI Schema. The field name MUST begin with
    * `x-`, for example, `x-internal-id`. The value can be any valid JSON value
-   * (`null`, a primitive, an array, or an object).
+   * (`null`, a primitive, an array, or an object). From OpenAPI 3.1 on, names
+   * beginning with `x-oai-` and `x-oas-` are reserved for the OpenAPI
+   * Initiative.
    */
   [extension: `x-${string}`]: unknown
 }
@@ -475,6 +477,9 @@ export type ParameterLocation = 'cookie' | 'header' | 'path' | 'query'
  *   using form parameters; the representation of nested array or object
  *   properties is not defined (`query`).
  *
+ * `"spaceDelimited"` and `"pipeDelimited"` are undefined with `explode: true`
+ * and for values other than arrays and objects.
+ *
  * With `"spaceDelimited"`, `"pipeDelimited"` and `"deepObject"`, names and
  * values that contain the delimiter need an extra escape convention of your
  * own. It is RECOMMENDED to document that convention or to avoid these
@@ -696,6 +701,10 @@ export interface MediaTypeObject extends SpecificationExtensions {
  * of `Content-Disposition: form-data`, and with `application/x-www-form-urlencoded`
  * via query string parameter names; ordering is implementation-defined.
  *
+ * For `application/x-www-form-urlencoded`, it is RECOMMENDED to ignore
+ * `contentType` when any of `style`, `explode` or `allowReserved` is set, and
+ * to encode by `contentType` alone when none of them is.
+ *
  * @see {@link https://spec.openapis.org/oas/v3.0.4.html#encoding-object}
  */
 export interface EncodingObject extends SpecificationExtensions {
@@ -900,9 +909,8 @@ export interface LinkObject extends SpecificationExtensions {
    * A URI reference to an OAS operation. This field is mutually exclusive of
    * the `operationId` field, and MUST point to an Operation Object. Relative
    * `operationRef` values MAY be used to locate an existing Operation Object
-   * in the OpenAPI Description. In a JSON Pointer, write the `/` of a path as
-   * `~1` and `{` and `}` as `%7B` and `%7D`, e.g.
-   * `#/paths/~1users~1%7Bid%7D/get`.
+   * in the OpenAPI Description. After `#`, write the `/` of a path as `~1`
+   * and `{` and `}` as `%7B` and `%7D`, e.g. `#/paths/~1users~1%7Bid%7D/get`.
    */
   operationRef?: string | undefined
   /**
@@ -1349,8 +1357,10 @@ export interface SchemaObject<T = unknown> extends SpecificationExtensions {
  *
  * The Discriminator Object is legal only when using one of the composite
  * keywords `oneOf`, `anyOf`, `allOf`. When it is adjacent to `oneOf` or
- * `anyOf`, all possible schemas MUST be listed explicitly. Note that
- * `discriminator` MUST NOT change the validation outcome of the schema.
+ * `anyOf`, all possible schemas MUST be listed explicitly. Inline schemas
+ * have no name, so a schema name never matches them. Note that
+ * `discriminator` MUST NOT change the validation outcome of the schema: a
+ * parent schema does not check the child schemas that include it in `allOf`.
  *
  * @see {@link https://spec.openapis.org/oas/v3.0.4.html#discriminator-object}
  */
