@@ -34,6 +34,7 @@ describe('createPrefixMatcher', () => {
       '/api/v1/users': true,
       '/%61pi/v1/users': true,
       '/api': false,
+      '/API/v1': false,
       '/api/v1x': false,
       '/api/v2/users': false,
       '/api/v2/a%20b': false,
@@ -84,10 +85,16 @@ describe('createPrefixMatcher', () => {
       '/café': true,
       '/café/x': true,
       '/caf%c3%a9/x': true,
+      '/caf%C3%A9/a%2Fb': true,
       '/cafe': false,
       '/caf%E9': false,
     })
-    expectPrefix('/%7Bid%7D', { '/{id}': true, '/%7bid%7d/x': true, '/1': false })
+    expectPrefix('/%7Bid%7D', {
+      '/{id}': true,
+      '/%7bid%7d/x': true,
+      '/%257Bid%257D': false,
+      '/1': false,
+    })
     expectPrefix('/v1^beta', {
       '/v1^beta/info': true,
       '/v1%5Ebeta/info': true,

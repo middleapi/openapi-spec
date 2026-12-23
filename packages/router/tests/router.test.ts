@@ -47,11 +47,20 @@ describe('Router', () => {
       }
     })
 
+    it('matches paths of the same length that end alike', () => {
+      expectMatches(routerOf('/cats', '/dogs', '/cows', '/eggs'), {
+        '/cats': ['/cats'],
+        '/dogs': ['/dogs'],
+        '/bats': undefined,
+      })
+    })
+
     it('matches a route whose data is `undefined`', () => {
       const router = new Router<string | undefined>()
       router.add('GET', '/a', undefined)
       router.add('GET', '/a', 'second')
       router.add('GET', '/b/{id}', undefined)
+      router.add('GET', '/b/{id}', 'second')
 
       expect(router.match('GET', '/a')).toStrictEqual({ data: undefined, params: undefined })
       expect(router.match('GET', '/%61')).toStrictEqual({ data: undefined, params: undefined })
@@ -177,6 +186,7 @@ describe('Router', () => {
         '/a/b/{y}',
         '/a/{x}',
         '/a/{x}/d',
+        '/A/{x}',
       )
 
       expectMatches(router, {
@@ -184,6 +194,7 @@ describe('Router', () => {
         '/a/1/2/c': ['/a/{x}/{y}/c', { x: '1', y: '2' }],
         '/a/b/1': ['/a/b/{y}', { y: '1' }],
         '/a/1/d': ['/a/{x}/d', { x: '1' }],
+        '/A/1': ['/A/{x}', { x: '1' }],
       })
     })
   })
@@ -209,6 +220,7 @@ describe('Router', () => {
       const router = routerOf(
         '/files/{+path}/raw',
         '/files/{+path}/log',
+        '/files/{+path}/Log',
         '/{name}/{+rest}',
         '/blobs/{+path}/{version}',
       )
@@ -216,6 +228,7 @@ describe('Router', () => {
       expectMatches(router, {
         '/files/a/b/raw': ['/files/{+path}/raw', { path: 'a/b' }],
         '/files/a/b/log': ['/files/{+path}/log', { path: 'a/b' }],
+        '/files/a/b/Log': ['/files/{+path}/Log', { path: 'a/b' }],
         '/files/raw': ['/{name}/{+rest}', { name: 'files', rest: 'raw' }],
         '/files/a/draw': ['/{name}/{+rest}', { name: 'files', rest: 'a/draw' }],
         '/files/a/RAW': ['/{name}/{+rest}', { name: 'files', rest: 'a/RAW' }],
@@ -264,6 +277,7 @@ describe('Router', () => {
       for (const path of [
         '/{a.b}',
         '/{+}',
+        '/{++a}',
         '/{a b}',
         '/x/{+a.b}',
         '/x/{id}.{a.b}',
