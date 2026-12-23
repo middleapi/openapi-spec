@@ -588,6 +588,23 @@ describe('downgradeSpecV31ToV30', () => {
       },
     })
 
+    // The other rules still apply to the form itself.
+    const nullable = { anyOf: [{ type: 'object' as const, properties }, { type: 'null' as const }] }
+    const union = { 'multipart/form-data': { schema: nullable, encoding } }
+    expect(convert({ components: { requestBodies: { A: { content: union } } } })).toMatchObject({
+      components: {
+        requestBodies: {
+          A: {
+            content: {
+              'multipart/form-data': {
+                schema: { type: 'object', nullable: true, properties: converted },
+              },
+            },
+          },
+        },
+      },
+    })
+
     // Neither has a part to type.
     for (const schema of [{ $ref: '#/components/schemas/Missing' }, { type: 'object' as const }]) {
       const content = {

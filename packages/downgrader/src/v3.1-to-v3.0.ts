@@ -176,7 +176,7 @@ const withDefault: Record<string, unknown>[] = []
 const collapsedPairs: [schema: Record<string, unknown>, anyOf: unknown[]][] = []
 
 // Converted forms, with the names of the parts whose `encoding` names a media type.
-const forms: [form: { schema: Record<string, unknown> }, parts: string[]][] = []
+const forms: [form: Record<string, unknown>, parts: string[]][] = []
 
 // The 3.0 keywords that apply only to one type, which `convertType` moves into
 // its branch of a `type` list. `format` stays, as Kiota reads .NET's numbers by it.
@@ -2057,11 +2057,8 @@ function convertContent(value: unknown, ctx: Context): unknown {
         }
       } else if (/^multipart\//i.test(name) && isRecord(mediaType)) {
         const parts = fileParts((value as Record<string, unknown>)[name])
-        if (parts.length > 0 && isRecord(mediaType.schema)) {
-          // Copies, since code can use the same objects for a JSON body.
-          const form = { ...mediaType, schema: { ...mediaType.schema } }
-          out[name] = form
-          forms.push([form, parts])
+        if (parts.length > 0 && mediaType.schema !== undefined) {
+          forms.push([(out[name] = { ...mediaType }), parts])
         }
       }
     }
@@ -2093,30 +2090,31 @@ function markFiles(out: unknown): void {
   if (forms.length === 0) {
     return
   }
-  const schemas = resolvePointer('#/components/schemas', createContext(out))
+  // Copies, since code can use the same schema for a JSON body.
+  for (const [form, parts] of forms) {
+    form.schema = withFiles(form.schema, parts)
+  }
   const named = forms.flatMap(([{ schema }, parts]) => {
     const [, name] = /^#\/components\/schemas\/([\w.-]+)$/.exec(getRef(schema) ?? '') ?? []
     return name === undefined ? [] : [{ schema, parts, name }]
   })
   const others = new Set<string>()
   collectNames(out, new Set(named.map(({ schema }) => schema)), others)
-  for (const [form, parts] of forms) {
-    form.schema = withFiles(form.schema, parts)
-  }
+  const schemas = resolvePointer('#/components/schemas', createContext(out))
   for (const { name, parts } of named) {
     // Elsewhere, such as in a JSON body, the empty schema takes every value.
     if (!others.has(name) && isRecord(schemas) && Object.hasOwn(schemas, name)) {
       const files = parts.filter((part) =>
         named.every((form) => form.name !== name || form.parts.includes(part)),
       )
-      schemas[name] = withFiles(schemas[name] as Record<string, unknown>, files)
+      schemas[name] = withFiles(schemas[name], files)
     }
   }
 }
 
-function withFiles(schema: Record<string, unknown>, files: string[]): Record<string, unknown> {
-  if (!isRecord(schema.properties)) {
-    return schema
+function withFiles(schema: unknown, files: string[]): unknown {
+  if (!isRecord(schema) || !isRecord(schema.properties)) {
+    return isRecord(schema) ? { ...schema } : schema
   }
   const properties = { ...schema.properties }
   for (const name of files.filter((file) => Object.hasOwn(properties, file))) {
@@ -2379,7 +2377,6 @@ function convertRoot(root: unknown, convert: Convert): unknown {
         schema.example ??= null
       }
     }
-    markFiles(out)
     // 3.0 requires a `default` to match the `type` beside it. ogen stops at any
     // other, and OpenAPI Generator at some, such as the `"Files"` Elysia writes
     // for an array of files.
@@ -2401,6 +2398,7 @@ function convertRoot(root: unknown, convert: Convert): unknown {
         schema.anyOf = anyOf
       }
     }
+    markFiles(out)
     return out
   } finally {
     // Cleared even when conversion throws, so nothing keeps the input alive.
