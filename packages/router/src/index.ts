@@ -465,20 +465,20 @@ function addCatchAll<T>(
   template: Template,
 ): void {
   const tail: Pattern[] = []
-  let order = `b${template.key}`
+  let key = `b${template.key}`
   for (let i = index + 1; i < parts.length; i++) {
     const after = toSegment(parts[i]!, i - parts.length)
     if (typeof after === 'string') {
       tail.push(after)
-      order = JSON.stringify(after) + order
+      key = JSON.stringify(after) + key
     } else {
       tail.push(after.template)
       params.push(after)
-      order = (after.template?.key ?? 'a') + order
+      key = (after.template?.key ?? 'a') + key
     }
   }
 
-  insert((node.catchAlls ??= []), { data, params: params.slice(), tail, key: order, template })
+  insert((node.catchAlls ??= []), { data, params: params.slice(), tail, key, template })
 }
 
 /**
@@ -529,13 +529,12 @@ function toSegment(text: string, index: number): string | RouteParam {
 
   const after = decode(parts[3]!)
   const catchAll = parts[1] === '+'
-  let template: Template | undefined
-  if (before || after || catchAll) {
-    // The number sorts the template with more literal text first, as it always
-    // has 10 digits, and JSON keeps one key from being the start of another.
-    const key = 9e9 - before.length - after.length + JSON.stringify([before, after])
-    template = { before, after, key }
-  }
+  // The number sorts the template with more literal text first, as it always
+  // has 10 digits, and JSON keeps one key from being the start of another.
+  const template =
+    before || after || catchAll
+      ? { before, after, key: 9e9 - before.length - after.length + JSON.stringify([before, after]) }
+      : undefined
   return { name: parts[2]!, index, catchAll, template }
 }
 
