@@ -1568,7 +1568,6 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(owner({ type: ['object', 'null'], properties: { a: { type: 'string' } } })).toEqual(
         ref,
       )
-      expect(owner({ type: 'null' })).toEqual(ref)
       // Null can still fail the `enum` or `const`, and the `$ref` can take no description in 3.0.
       expect(owner({ type: ['string', 'null'], enum: ['a'] })).toEqual({ anyOf: [onlyNull, ref] })
       expect(owner({ type: ['string', 'null'], const: 'a' })).toEqual({ anyOf: [onlyNull, ref] })
@@ -1713,7 +1712,7 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         schemas({
           A: pair('B/properties/a'),
-          B: { type: ['object', 'string'], properties: { a: { type: 'null' } } },
+          B: { type: ['object', 'string'], properties: { a: { type: ['string', 'null'] } } },
         })?.A,
       ).toEqual(ref('B/properties/a'))
     })
@@ -3754,7 +3753,37 @@ describe('downgradeSchemaV31ToV30', () => {
       Union: { oneOf: [{ oneOf: [user, id] }, none] },
       Any: { oneOf: [{ anyOf: [user, id] }, none] },
       Not: {},
-      Null: { ...none, description: 'd' },
+      Null: { type: 'boolean', nullable: true, not: { enum: [true, false] }, description: 'd' },
+    })
+  })
+
+  it('writes a $ref to a null-only component in a union as null, as drf-spectacular writes NullEnum', () => {
+    const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+    const none = { type: 'boolean', nullable: true, enum: [null] }
+    const neverBoolean = { type: 'boolean', nullable: true, not: { enum: [true, false] } }
+    const status = { type: 'string', enum: ['a', 'b'] }
+    const schemas = {
+      StatusEnum: status,
+      NullEnum: { enum: [null] },
+      Null: { type: 'null', description: 'd' },
+      One: { oneOf: [ref('StatusEnum'), ref('NullEnum')] },
+      Any: { anyOf: [ref('StatusEnum'), ref('Null')] },
+      Alone: ref('NullEnum'),
+      // Nothing matches the first branch of these, so they are null alone.
+      Never: { type: 'null', enum: ['x'] },
+      Target: { oneOf: [ref('Never'), { type: 'null' }] },
+      Sibling: { oneOf: [{ ...ref('NullEnum'), not: {} }, { type: 'null' }] },
+    }
+    expect(convert({ components: { schemas: schemas as any } }).components?.schemas).toEqual({
+      StatusEnum: status,
+      NullEnum: neverBoolean,
+      Null: { ...neverBoolean, description: 'd' },
+      One: { oneOf: [ref('StatusEnum'), none] },
+      Any: { oneOf: [ref('StatusEnum'), none] },
+      Alone: ref('NullEnum'),
+      Never: { type: 'string', enum: ['x'], allOf: [{ not: {} }] },
+      Target: { oneOf: [ref('Never'), none] },
+      Sibling: neverBoolean,
     })
   })
 

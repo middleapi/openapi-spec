@@ -215,7 +215,7 @@ These keywords are removed: [`$schema`][js-schema], [`$vocabulary`][js-vocabular
 
 #### Null
 
-3.0 has no `"null"` type, and allows `nullable` only beside a single `type`. So null alone, as `type: "null"` or `const: null`, becomes `{ type: "boolean", nullable: true, enum: [null] }`. A property that is only null has `not: { enum: [true, false] }` in place of the `enum`, which matches the same, since OpenAPI Generator cannot write such an enum.
+3.0 has no `"null"` type, and allows `nullable` only beside a single `type`. So null alone, as `type: "null"` or `const: null`, becomes `{ type: "boolean", nullable: true, enum: [null] }`. A property or component that is only null has `not: { enum: [true, false] }` in place of the `enum`, which matches the same, since OpenAPI Generator cannot write such an enum. In a union, a `$ref` to such a component, such as drf-spectacular's `NullEnum`, becomes null itself, so code generators see that the union is nullable.
 
 An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as most libraries write a nullable value, depends on that branch:
 
