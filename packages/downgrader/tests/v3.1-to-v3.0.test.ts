@@ -1017,6 +1017,12 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({ anyOf: [{ type: 'null' }, { type: 'object' }, nullable[0]!] }),
       ).toEqual({ anyOf: [{ type: 'object' }, { type: 'string' }, onlyNull] })
+      const described = { type: 'null' as const, description: 'd' }
+      expect(
+        downgradeSchemaV31ToV30({ anyOf: [nullable[0]!, { type: 'object' }, described] }),
+      ).toEqual({
+        anyOf: [{ type: 'string' }, { type: 'object' }, { ...onlyNull, description: 'd' }],
+      })
       // Null passes the `type` of the first, but not its `not`.
       expect(
         downgradeSchemaV31ToV30({
@@ -1030,6 +1036,8 @@ describe('downgradeSchemaV31ToV30', () => {
       const kept: OpenAPIV3_1.SchemaObject[] = [
         { anyOf: [{ type: 'integer', minimum: 1 }, { type: 'number' }] },
         { anyOf: [{ oneOf: [{ type: 'null' }, { type: 'null' }] }, { type: 'number' }] },
+        // NSwag reads an `enum` only beside an `anyOf`.
+        { type: 'string', enum: ['a'], anyOf: [{ type: 'string' }, { type: 'number' }] },
         { anyOf: [{ type: 'string' }, { type: 'object' }] },
         {
           anyOf: [
@@ -3946,6 +3954,26 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('reads no target of a $ref to a file or an anchor from the document itself', () => {
+    const onlyNull = { type: 'boolean', nullable: true, enum: [null] }
+    const pair = ($ref: string) => ({ anyOf: [{ $ref }, { type: 'null' as const }] })
+    const properties = { file: pair('./properties/pet'), anchor: pair('#pet'), root: pair('#') }
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'object',
+        properties: { ...properties, pet: { type: 'object' } },
+      }),
+    ).toEqual({
+      type: 'object',
+      properties: {
+        file: { anyOf: [{ $ref: './properties/pet' }, onlyNull] },
+        anchor: { anyOf: [{ $ref: '#pet' }, onlyNull] },
+        root: { oneOf: [{ $ref: '#' }, onlyNull] },
+        pet: { type: 'object' },
+      },
+    })
+  })
+
   it('keeps a 3.0-style nullable beside a $ref, an allOf, or a union, as tsoa and OpenAI write it', () => {
     const user = { $ref: '#/components/schemas/User' }
     const text = { type: 'string' }
@@ -3959,6 +3987,8 @@ describe('downgradeSchemaV31ToV30', () => {
             User: { type: 'object' },
             Ref: { ...user, nullable: true, description: 'd' },
             Wrapped: { allOf: [user], nullable: true },
+            // Only null matches it.
+            WrappedNever: { allOf: [{ not: {} }], nullable: true },
             All: { allOf: [user, extra], nullable: true },
             Beside: { allOf: [user], minProperties: 1, nullable: true },
             Union: { type: 'object', properties: { a: { anyOf: [text, count], nullable: true } } },
@@ -3982,6 +4012,12 @@ describe('downgradeSchemaV31ToV30', () => {
       User: { type: 'object' },
       Ref: { description: 'd', oneOf: [user, onlyNull] },
       Wrapped: { oneOf: [user, onlyNull] },
+      WrappedNever: {
+        type: 'boolean',
+        nullable: true,
+        not: { enum: [true, false] },
+        example: null,
+      },
       All: { oneOf: [{ allOf: [user, extra] }, onlyNull] },
       Beside: { oneOf: [{ allOf: [user], minProperties: 1 }, onlyNull] },
       Union: { type: 'object', properties: { a: { oneOf: [text, count, onlyNull] } } },
