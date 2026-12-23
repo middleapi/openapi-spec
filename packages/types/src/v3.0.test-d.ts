@@ -506,5 +506,3 @@ export const callbackKeyIsExpression = {
 
 // Fields that suggest well-known values accept any string.
 export const customFormat = { format: 'slug', type: 'string' } satisfies SchemaObject
-
-export const customScheme = { scheme: 'digest', type: 'http' } satisfies SecuritySchemeObject
