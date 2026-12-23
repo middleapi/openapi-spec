@@ -392,10 +392,13 @@ function matchesHead(
       end = pathname.length
     }
 
-    // A param or an empty literal matches a part the same decoded or not, so
-    // only other literals and templates decode it.
-    const part = pathname.slice(start, end)
-    if (!matchesPart(expected, expected ? decode(part) : part)) {
+    // A param takes any part that is not empty, so only the others slice and
+    // decode it.
+    if (
+      expected === undefined
+        ? end === start
+        : !matchesPart(expected, decode(pathname.slice(start, end)))
+    ) {
       return false
     }
 
