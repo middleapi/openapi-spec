@@ -1211,25 +1211,28 @@ function isSameBranch(a: unknown, b: unknown): boolean {
   return true
 }
 
-// oRPC 1.x writes a file with several media types as an `anyOf` of strings
+// oRPC 1.x and Zod write an optional value as a union with `{ not: {} }`, which
+// matches nothing, so it goes, and code generators read the value alone. oRPC
+// 1.x also writes a file with several media types as an `anyOf` of strings
 // with one media type each, which all become the same binary string. A
-// branch equal to the one before it matches the same values, so it goes.
+// branch equal to the one before it matches the same values, so it goes too,
+// except in a `oneOf`, which rejects a value that two branches match.
 // Comparing only neighbors, as oRPC writes them, keeps the cost linear. A
-// lone branch left takes the place of the `anyOf` when the schema around it
-// holds only annotations that the branch lacks or repeats, or nothing at all
-// beside a `$ref`, whose siblings 3.0 ignores. NSwag and oapi-codegen then
-// read a file upload, and `mergeNullable` a nullable one as a pair. A `oneOf`
-// rejects a value that two branches match, so it keeps them. Returns whether
-// several branches are left.
-function dropEqualBranches(out: Record<string, unknown>): boolean {
-  const branches = out.anyOf as unknown[]
-  const kept = branches.filter(
-    (branch, index) => index === 0 || !isSameBranch(branches[index - 1], branch),
+// lone branch left takes the place of the union when the schema around it
+// holds only annotations that the branch lacks or repeats. A `$ref`, whose
+// siblings 3.0 ignores, moves to an `allOf` beside them. NSwag and oapi-codegen
+// then read a file upload, and `mergeNullable` a nullable one as a pair.
+// Returns whether several branches are left.
+function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boolean {
+  const branches = out[key] as unknown[]
+  const matching = branches.filter((branch) => !matchesNothing(branch))
+  const kept = matching.filter(
+    (branch, index) => index === 0 || key === 'oneOf' || !isSameBranch(matching[index - 1], branch),
   )
-  if (kept.length === branches.length) {
+  if (kept.length === branches.length || kept.length === 0) {
     return true
   }
-  out.anyOf = kept
+  out[key] = kept
   if (kept.length > 1) {
     return true
   }
@@ -1237,17 +1240,23 @@ function dropEqualBranches(out: Record<string, unknown>): boolean {
   const names = Object.keys(out)
   if (
     isRecord(branch) &&
-    (getRef(branch) === undefined || names.length === 1) &&
     names.every(
       (name) =>
-        name === 'anyOf' ||
+        name === key ||
         (isAnnotation(name) && (!Object.hasOwn(branch, name) || repeats(out, branch, name))),
     )
   ) {
-    delete out.anyOf
-    Object.assign(out, branch)
+    delete out[key]
+    Object.assign(
+      out,
+      getRef(branch) === undefined || names.length === 1 ? branch : { allOf: kept },
+    )
   }
   return false
+}
+
+function matchesNothing(branch: unknown): boolean {
+  return isRecord(branch) && isEmptyRecord(branch.not)
 }
 
 // Zod writes a nullable object, array, or integer as an `anyOf` of it and
@@ -2047,7 +2056,7 @@ function convertRoot(root: unknown, convert: Convert): unknown {
       }
     }
     for (const [schema, input, key] of nullableUnions) {
-      if (!unionTargets.has(input) && (key === 'oneOf' || dropEqualBranches(schema))) {
+      if (!unionTargets.has(input) && dropBranches(schema, key)) {
         const isTarget = refTargets.has(input)
         mergeEnums(schema, key)
         const branches = schema[key]
