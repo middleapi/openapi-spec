@@ -511,8 +511,13 @@ describe('downgradeSpecV31ToV30', () => {
     expect(body({ contentMediaType: 'image/png', description: 'd' })).toEqual(
       content({ ...file, description: 'd' }),
     )
+    for (const contentMediaType of ['application/x-ndjson', 'application/json-seq']) {
+      expect(body({ contentMediaType })).toEqual(content(file))
+    }
     // JSON of any type, and one that may hold more than bytes, keep taking every value.
-    expect(body({ contentMediaType: 'application/json' })).toEqual(content({ format: 'binary' }))
+    for (const contentMediaType of ['Application/JSON', 'application/json-patch+json']) {
+      expect(body({ contentMediaType })).toEqual(content({ format: 'binary' }))
+    }
     expect(body({ contentMediaType: 'image/png', minimum: 1 })).toEqual(
       content({ format: 'binary', minimum: 1 }),
     )
@@ -532,9 +537,11 @@ describe('downgradeSpecV31ToV30', () => {
       text: { type: 'string' as const },
       number: { default: 1 },
       plain: {},
+      lines: {},
     }
     const encoding = {
       any: { contentType: '*/*' },
+      lines: { contentType: 'application/jsonl' },
       described: { contentType: 'image/png, image/jpeg' },
       list: { contentType: 'image/png' },
       json: { contentType: 'application/json' },
@@ -548,6 +555,7 @@ describe('downgradeSpecV31ToV30', () => {
     const converted = {
       ...properties,
       any: file,
+      lines: file,
       described: { ...file, description: 'd' },
       list: { type: 'array', items: file },
     }
