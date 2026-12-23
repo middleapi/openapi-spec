@@ -185,7 +185,10 @@ const collapsedPairs: [schema: Record<string, unknown>, anyOf: unknown[]][] = []
 const forms: [form: Record<string, unknown>, parts: string[]][] = []
 
 // The 3.0 keywords that apply only to one type, which `convertType` moves into
-// its branch of a `type` list. `format` stays, as Kiota reads .NET's numbers by it.
+// its branch of a `type` list. `format` stays, as Kiota reads .NET's numbers by
+// it, but its number branch gets one of these too: clients in Java, Go, and C#
+// read an integer without one as 32-bit.
+const NUMBER_FORMATS = new Set<unknown>(['double', 'float', 'int32', 'int64', 'uint32', 'uint64'])
 const NUMBER_KEYWORDS = ['exclusiveMaximum', 'exclusiveMinimum', 'maximum', 'minimum', 'multipleOf']
 const TYPE_KEYWORDS = new Map([
   ['array', ['items', 'maxItems', 'minItems', 'uniqueItems']],
@@ -1087,6 +1090,9 @@ function convertType(out: Record<string, unknown>, type: unknown): void {
           if (out[key] !== undefined) {
             branch[key] = out[key]
           }
+        }
+        if ((item === 'integer' || item === 'number') && NUMBER_FORMATS.has(out.format)) {
+          branch.format = out.format
         }
         if (item === 'array') {
           branch.items ??= {}

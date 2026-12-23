@@ -252,7 +252,7 @@ Code generators read a small union better than a large one, and a `oneOf` better
 - A union of one branch, as written or left over, gives way to that branch when only annotations sit beside it.
 - A branch that matches every value because it held only `contentMediaType` removes the `anyOf`, and so do branches that all hold only `format`, as Zod 3 writes an IP address.
 - A `type` list or a union of all six types with nothing else in them, as Payload writes a JSON field and Connect a `google.protobuf.Value`, is removed, since it accepts any value.
-- The branches of a `type` list take the keywords that belong to their type, such as `items` for `"array"` and `pattern` for `"string"`. Zod generators and datamodel-code-generator drop or misread them beside the union. `format` stays beside it.
+- The branches of a `type` list take the keywords that belong to their type, such as `items` for `"array"` and `pattern` for `"string"`. Zod generators and datamodel-code-generator drop or misread them beside the union. `format` stays beside it, and one such as `int64` is also written in the number branch, since clients in Java, Go, and C# read an integer without one as 32-bit.
 
 A `oneOf` with a branch that became looser turns into an `anyOf`, since a value could now match two branches. The `oneOf` stays when the branches have different types, or when each is an object that requires a property with its own `const` or `enum` values, as in a tagged union.
 
