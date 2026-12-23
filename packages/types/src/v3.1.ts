@@ -851,7 +851,7 @@ export interface ResponseObject extends SpecificationExtensions {
  * from another API call, use the OpenAPI Object's `webhooks` field.
  *
  * This object MAY be extended with Specification Extensions. Each key that
- * holds a Path Item Object contains a `$` (a runtime expression) or a `/` (a
+ * holds a Path Item Object contains a `$` or `{` (an expression) or a `/` (a
  * URL), which keeps it apart from the `x-` extension keys.
  *
  * @see {@link https://spec.openapis.org/oas/v3.1.2.html#callback-object}
@@ -864,7 +864,9 @@ export interface CallbackObject extends SpecificationExtensions {
    * callback request (e.g. `$request.body#/url`); expressions can be embedded
    * into string values by surrounding them with `{}` curly braces.
    */
-  [expression: `${string}$${string}` | `${string}/${string}`]: PathItemObject
+  [
+    expression: `${string}$${string}` | `${string}{${string}` | `${string}/${string}`
+  ]: PathItemObject
 }
 
 /**
