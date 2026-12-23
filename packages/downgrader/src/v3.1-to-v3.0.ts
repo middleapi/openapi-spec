@@ -244,8 +244,9 @@ const SCHEMA_FIELDS = defineFields({
   not: convertSchema,
   oneOf: convertBranches,
   properties: map(convertNamedSchema),
-  // 3.0 requires at least one entry.
-  required: (item) => (Array.isArray(item) && item.length === 0 ? DROP : clone(item)),
+  // 3.0 requires at least one entry. Some write `required: true` on a property,
+  // which means nothing in 3.1, and stops ogen and OpenAPI Generator.
+  required: (item) => (Array.isArray(item) && item.length > 0 ? clone(item) : DROP),
   // Kept in place when it names one type besides `null`. `convertType`
   // rewrites any other.
   type: (item) => singleType(item) ?? DROP,

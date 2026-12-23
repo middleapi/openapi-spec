@@ -165,6 +165,12 @@ describe('downgradeSpecV32ToV31', () => {
     ])
   })
 
+  it('converts a path that lacks its slash', () => {
+    const responses = { 200: { description: 'OK' } }
+    const paths = { pets: { get: { responses }, query: { responses } } } as any
+    expect(convert({ paths }).paths).toEqual({ pets: { get: { responses } } })
+  })
+
   it('drops the query method and additionalOperations', () => {
     const responses = { 200: { description: 'ok' } }
     const out = convert({

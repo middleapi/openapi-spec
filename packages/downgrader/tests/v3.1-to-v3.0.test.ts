@@ -4808,6 +4808,10 @@ describe('downgradeSchemaV31ToV30', () => {
 
   it('drops an empty required, which 3.0 forbids', () => {
     expect(downgradeSchemaV31ToV30({ type: 'object', required: [] })).toEqual({ type: 'object' })
+    // As some write on a property by hand.
+    expect(downgradeSchemaV31ToV30({ type: 'string', required: true } as any)).toEqual({
+      type: 'string',
+    })
   })
 
   it('turns boolean subschemas into objects, except additionalProperties', () => {
