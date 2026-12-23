@@ -1216,6 +1216,14 @@ describe('downgradeSchemaV31ToV30', () => {
         downgradeSchemaV31ToV30({ type: 'string', nullable: true, enum: ['a', 'b'] } as any),
       ).toEqual(nullable)
       expect(
+        downgradeSchemaV31ToV30({ type: ['string', 'object', 'null'], enum: ['a', 'b'] }),
+      ).toEqual({
+        anyOf: [{ type: 'string' }, { type: 'object' }, onlyNull],
+        type: 'string',
+        nullable: true,
+        enum: ['a', 'b', null],
+      })
+      expect(
         downgradeSchemaV31ToV30({ not: { type: ['string', 'null'], enum: ['a', 'b'] } }),
       ).toEqual({})
       // Zod writes `.nullable()` twice as a pair in a pair, where null is in the enum already.

@@ -1647,16 +1647,24 @@ function finishSchema(
   }
   // Written 3.0-style in a 3.1 document, `nullable` can only mean what it means
   // in 3.0.
-  if (schema.nullable === true && schema.type !== undefined && !hasType(schema.type, 'null')) {
-    convertType(out, [schema.type, 'null'].flat())
+  let { type } = schema
+  if (schema.nullable === true && type !== undefined && !hasType(type, 'null')) {
+    type = [type, 'null'].flat()
     loose = true
-  } else if (repeatsType(schema, ctx)) {
+  }
+  if (repeatsType(schema, ctx)) {
     delete out.type
   } else {
-    convertType(out, schema.type)
+    convertType(out, type)
   }
   // A nullable enum that lacks null, as many write by hand, rejects null.
-  if (out.nullable === true && Array.isArray(out.enum) && !out.enum.includes(null)) {
+  if (
+    Array.isArray(type) &&
+    type.length > 1 &&
+    type.includes('null') &&
+    Array.isArray(out.enum) &&
+    !out.enum.includes(null)
+  ) {
     out.enum = [...out.enum, null]
     loose = true
   }
