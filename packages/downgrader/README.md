@@ -220,12 +220,12 @@ These keywords are removed: [`$schema`][js-schema], [`$vocabulary`][js-vocabular
 
 An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as most libraries write a nullable value, depends on that branch:
 
-| Other branch                                            | In 3.0                                                                       |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Has a single `type`                                     | That branch with `nullable: true`, and null in its `enum` when it has one.   |
-| Accepts every value, such as `{}`                       | The union is removed, and the branch's annotations stay.                     |
-| A `$ref` to a schema that already admits null           | In an `anyOf` with nothing beside it, the `$ref` alone.                      |
-| Anything else, such as a `$ref`, an `allOf`, or a union | Both branches stay, as a `oneOf` when the other one is known to reject null. |
+| Other branch                                                       | In 3.0                                                                       |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Has a single `type`                                                | That branch with `nullable: true`, and null in its `enum` when it has one.   |
+| Accepts every value, such as `{}`                                  | The union is removed, and the branch's annotations stay.                     |
+| A `$ref` to a schema that already admits null                      | In an `anyOf` with nothing beside it, the `$ref` alone.                      |
+| Anything else, such as a `$ref`, an `allOf` of several, or a union | Both branches stay, as a `oneOf` when the other one is known to reject null. |
 
 - A nullable `type` that only repeats those of the pair beside it, as SmallRye writes, is removed.
 - Both branches also stay when the schema around the pair has a `type` or an `enum` that the other branch has too, or another keyword with a different value.

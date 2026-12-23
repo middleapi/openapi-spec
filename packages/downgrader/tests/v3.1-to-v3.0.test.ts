@@ -1431,10 +1431,16 @@ describe('downgradeSchemaV31ToV30', () => {
       // As utoipa writes it. Another description around the pair keeps both.
       const utoipa = { oneOf: [{ type: 'null' as const }, { ...ref, description: 'd' }] }
       expect(downgradeSchemaV31ToV30(utoipa)).toEqual({ description: 'd', oneOf: [onlyNull, ref] })
-      expect(downgradeSchemaV31ToV30({ ...utoipa, description: 'e' })).toEqual({
+      const titled = {
+        oneOf: [{ type: 'null' as const }, { ...ref, title: 't', description: 'd' }],
+      }
+      expect(downgradeSchemaV31ToV30({ ...titled, description: 'e' })).toEqual({
         description: 'e',
-        oneOf: [onlyNull, { description: 'd', allOf: [ref] }],
+        oneOf: [onlyNull, { title: 't', description: 'd', allOf: [ref] }],
       })
+      expect(
+        downgradeSchemaV31ToV30({ anyOf: [{ allOf: [{ type: 'object' }] }, { type: 'null' }] }),
+      ).toEqual({ type: 'object', nullable: true })
       expect(
         downgradeSchemaV31ToV30({
           oneOf: [{ type: 'null' }, { ...ref, minProperties: 1 }],

@@ -1360,18 +1360,20 @@ function matchesNothing(branch: unknown): boolean {
   return isRecord(branch) && isEmptyRecord(branch.not)
 }
 
-// The `$ref` of a branch that only describes it, as Zod and utoipa write a
-// nullable reference, whose annotations move to the union around it. Code
-// generators read a description only there, and Kiota the type of the `$ref`.
-function unwrapRef(branch: unknown, out: Record<string, unknown>): unknown {
+// The member of a branch that is an `allOf` of one, as a described `$ref`
+// becomes, which Zod and utoipa write for a nullable reference. Its annotations
+// move to the union around it. Code generators read a description only there,
+// and Kiota the type of the `$ref`.
+function unwrapAllOf(branch: unknown, out: Record<string, unknown>): unknown {
   if (!isRecord(branch) || !Array.isArray(branch.allOf) || branch.allOf.length !== 1) {
     return branch
   }
   const { allOf, ...annotations } = branch
-  const isMovable = Object.keys(annotations).every(
+  const isMovable = hasOnly(
+    annotations,
     (name) => isAnnotation(name) && (!Object.hasOwn(out, name) || repeats(out, branch, name)),
   )
-  if (getRef(allOf[0]) === undefined || !isMovable) {
+  if (!isMovable) {
     return branch
   }
   Object.assign(out, annotations)
@@ -1400,7 +1402,7 @@ function mergeNullable(
   if (others.length !== 1) {
     return
   }
-  const other = unwrapRef(others[0], out)
+  const other = unwrapAllOf(others[0], out)
   if (!isRecord(other)) {
     return
   }
