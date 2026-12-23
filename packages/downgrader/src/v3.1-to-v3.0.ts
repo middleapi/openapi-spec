@@ -1708,13 +1708,17 @@ function isBareRef(value: Record<string, unknown>): boolean {
   return true
 }
 
-// `type: "null"` beside a `$ref` or a union, as swagger-core writes a nullable
-// one, matches at most null, so it is read as the `anyOf` its author meant.
+// `type: "null"` beside a `$ref`, an `allOf`, or a union, as swagger-core and
+// Swashbuckle write a nullable one, matches at most null, so it is read as the
+// `anyOf` its author meant.
 function nullPair(value: unknown): Record<string, unknown> | undefined {
   if (
     !isRecord(value) ||
     value.type !== 'null' ||
-    (value.$ref === undefined && value.anyOf === undefined && value.oneOf === undefined)
+    (value.$ref === undefined &&
+      value.allOf === undefined &&
+      value.anyOf === undefined &&
+      value.oneOf === undefined)
   ) {
     return undefined
   }
