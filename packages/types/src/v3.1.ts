@@ -1197,8 +1197,8 @@ export interface SchemaObjectFields<T = unknown> {
    * the base URI for relative references within the schema. This includes
    * `#/components/...`, which then points into this schema instead of the
    * OpenAPI document. References from outside to anything inside the schema
-   * SHOULD start from its `$id`. `$id` itself MUST NOT contain a fragment such
-   * as `#pet`; use `$anchor` for that.
+   * SHOULD start from its `$id`. `$id` itself MUST NOT contain a non-empty
+   * fragment such as `#pet`; use `$anchor` for that.
    */
   $id?: string | undefined
   /**
@@ -1209,8 +1209,7 @@ export interface SchemaObjectFields<T = unknown> {
   $ref?: string | undefined
   /**
    * A plain-name fragment identifier for the enclosing schema, usable as a
-   * `$ref` target. It MUST start with a letter or `_`, and can go on with
-   * letters, digits, `-`, `_` and `.`.
+   * `$ref` target. It MUST match `^[A-Za-z_][-A-Za-z0-9._]*$`.
    */
   $anchor?: string | undefined
   /**
@@ -1222,7 +1221,7 @@ export interface SchemaObjectFields<T = unknown> {
   $dynamicRef?: string | undefined
   /**
    * A plain-name fragment identifier that is a candidate target for
-   * `$dynamicRef` resolution. It follows the naming rules of `$anchor`.
+   * `$dynamicRef` resolution. It MUST match the same pattern as `$anchor`.
    */
   $dynamicAnchor?: string | undefined
   /**
