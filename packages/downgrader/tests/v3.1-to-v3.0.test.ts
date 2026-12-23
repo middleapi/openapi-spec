@@ -527,6 +527,8 @@ describe('downgradeSpecV31ToV30', () => {
       list: { type: 'array' as const, items: {} },
       json: {},
       styled: {},
+      exploded: {},
+      reserved: {},
       text: { type: 'string' as const },
       number: { default: 1 },
       plain: {},
@@ -537,6 +539,8 @@ describe('downgradeSpecV31ToV30', () => {
       list: { contentType: 'image/png' },
       json: { contentType: 'application/json' },
       styled: { contentType: '*/*', style: 'form' as const },
+      exploded: { contentType: '*/*', explode: true },
+      reserved: { contentType: '*/*', allowReserved: true },
       text: { contentType: 'text/plain' },
       number: { contentType: 'text/plain' },
       missing: { contentType: '*/*' },
@@ -553,7 +557,13 @@ describe('downgradeSpecV31ToV30', () => {
     const formSchema = (content: Record<string, OpenAPIV3_1.MediaTypeObject>): unknown =>
       convert({ components: { requestBodies: { A: { content: form }, B: { content } }, schemas } })
         .components?.schemas?.Form
-    expect(formSchema(form)).toEqual({ type: 'object', properties: converted })
+    const files = { type: 'object', properties: converted }
+    expect(formSchema(form)).toStrictEqual(files)
+    // Forms of other components change nothing.
+    const other = { schema: { $ref: '#/components/schemas/Other' } }
+    expect(
+      formSchema({ 'multipart/form-data': { ...other, encoding: { a: { contentType: '*/*' } } } }),
+    ).toStrictEqual(files)
 
     // Another use of the component can hold any value.
     for (const content of [
