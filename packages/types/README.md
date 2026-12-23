@@ -84,7 +84,7 @@ for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, Pat
 
 ### Typing extension fields
 
-Extension fields (`x-`) are `unknown`. To type your own, add them to one object, such as `InfoObject`, or to `SpecificationExtensions` for every object that takes extensions, except schemas from 3.1 on. Do this in a file that imports from the same module:
+Extension fields (`x-`) are `unknown`. To type your own, add them to one object, such as `InfoObject`, or to `SpecificationExtensions` for every object that takes extensions. Schemas from 3.1 on are separate: add to `SchemaObjectFields`, which takes keywords of any name. Do this in a file that imports from the same module:
 
 ```ts
 import type {} from '@openapi-spec/types/v3.1'
@@ -92,6 +92,9 @@ import type {} from '@openapi-spec/types/v3.1'
 declare module '@openapi-spec/types/v3.1' {
   interface SpecificationExtensions {
     'x-internal'?: boolean
+  }
+  interface SchemaObjectFields {
+    'x-enum-names'?: string[]
   }
 }
 ```
