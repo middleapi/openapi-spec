@@ -674,16 +674,20 @@ export interface MediaTypeObject extends SpecificationExtensions {
    * under Encoding By Name. The key, being the property name, MUST exist in
    * the data instance as a property (entries with no corresponding property
    * SHALL be ignored). The `encoding` field SHALL only apply when the media
-   * type is `multipart` or `application/x-www-form-urlencoded`. This field
-   * MUST NOT be present if `prefixEncoding` or `itemEncoding` are present.
+   * type is `multipart` or `application/x-www-form-urlencoded`. If no
+   * Encoding Object is provided for a property, the behavior is determined by
+   * the default values documented for the Encoding Object. This field MUST NOT
+   * be present if `prefixEncoding` or `itemEncoding` are present.
    */
   encoding?: Record<string, EncodingObject> | undefined
   /**
    * An array of positional encoding information, as defined under Encoding By
    * Position (analogous to `prefixItems`): each Encoding Object applies to
    * the value at the same position in the data array. The `prefixEncoding`
-   * field SHALL only apply when the media type is `multipart`. This field
-   * MUST NOT be present if `encoding` is present.
+   * field SHALL only apply when the media type is `multipart`. If no Encoding
+   * Object is provided for an item, the behavior is determined by the default
+   * values documented for the Encoding Object. This field MUST NOT be present
+   * if `encoding` is present.
    */
   prefixEncoding?: EncodingObject[] | undefined
   /**
@@ -692,7 +696,9 @@ export interface MediaTypeObject extends SpecificationExtensions {
    * `items`): it applies to all items not covered by `prefixEncoding`, and
    * can also be used with `itemSchema` to support streaming multipart
    * content. The `itemEncoding` field SHALL only apply when the media type is
-   * `multipart`. This field MUST NOT be present if `encoding` is present.
+   * `multipart`. If no Encoding Object is provided for an item, the behavior
+   * is determined by the default values documented for the Encoding Object.
+   * This field MUST NOT be present if `encoding` is present.
    */
   itemEncoding?: EncodingObject | undefined
 }
@@ -1486,7 +1492,8 @@ export interface SchemaObjectFields<T = unknown> {
    * represent binary data as a string instance. Unrelated to the HTTP
    * `Content-Encoding` header. For multipart content, using `contentEncoding`
    * is equivalent to requiring a `Content-Transfer-Encoding` header. Treated
-   * as an annotation rather than validated directly.
+   * as an annotation rather than validated directly. In a URL, `base64url`
+   * avoids percent-encoding the already encoded value.
    */
   contentEncoding?: 'base64' | 'base64url' | (string & {}) | undefined
   /**
@@ -1888,8 +1895,9 @@ export interface SecurityRequirementObject {
    * a Security Scheme Object declared in the Components Object's
    * `securitySchemes`, or the URI of a Security Scheme Object. Property names
    * that are identical to a component name MUST be treated as a component
-   * name; to reference a scheme with a single-segment relative URI reference
-   * that collides with a component name, prefix it with the `./` path segment
+   * name, so component names that look like a URI are NOT RECOMMENDED; to
+   * reference a scheme with a single-segment relative URI reference that
+   * collides with a component name, prefix it with the `./` path segment
    * (e.g. `"./foo"`). If the security scheme is of type `"oauth2"` or
    * `"openIdConnect"`, then the value is a list of scope names required for
    * the execution, and the list MAY be empty if authorization does not
