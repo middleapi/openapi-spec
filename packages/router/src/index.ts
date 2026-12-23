@@ -326,7 +326,7 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
 
   for (const segment of trimTrailingSlash(prefix).split('/').slice(1).map(toSegment)) {
     if (typeof segment === 'string') {
-      if (literals === head.length && segment && !segment.includes('/') && !segment.includes('%')) {
+      if (literals === head.length && /^[^/%]+$/.test(segment)) {
         text += '/' + segment
         literals++
       }
