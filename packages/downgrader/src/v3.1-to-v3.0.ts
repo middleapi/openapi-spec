@@ -175,6 +175,9 @@ const withDefault: Record<string, unknown>[] = []
 // Pairs of null and a `$ref` that became the `$ref` alone, with their branches.
 const collapsedPairs: [schema: Record<string, unknown>, anyOf: unknown[]][] = []
 
+// Converted forms, with the names of the parts whose `encoding` names a media type.
+const forms: [form: Record<string, unknown>, parts: string[]][] = []
+
 // The 3.0 keywords that apply only to one type, which `convertType` moves into
 // its branch of a `type` list. `format` stays, as Kiota reads .NET's numbers by it.
 const NUMBER_KEYWORDS = ['exclusiveMaximum', 'exclusiveMinimum', 'maximum', 'minimum', 'multipleOf']
@@ -2052,6 +2055,11 @@ function convertContent(value: unknown, ctx: Context): unknown {
         if (isRecord(schema) && hasOnly(schema, isAnnotation)) {
           out[name] = { ...mediaType, schema: { type: 'string', format: 'binary', ...schema } }
         }
+      } else if (/^multipart\//i.test(name) && isRecord(mediaType)) {
+        const parts = fileParts((value as Record<string, unknown>)[name])
+        if (parts.length > 0 && mediaType.schema !== undefined) {
+          forms.push([(out[name] = { ...mediaType }), parts])
+        }
       }
     }
   }
@@ -2060,6 +2068,86 @@ function convertContent(value: unknown, ctx: Context): unknown {
 
 const BINARY_MEDIA_TYPE =
   /^(?:(?:audio|font|image|video)\/|application\/(?:octet-stream|pdf|zip|vnd\.openxmlformats))/i
+
+// The parts of a form that name a media type other than JSON. 3.1 ignores the
+// media type beside a `style`.
+function fileParts(form: unknown): string[] {
+  const encoding = isRecord(form) ? form.encoding : undefined
+  return Object.entries(isRecord(encoding) ? encoding : {})
+    .filter(
+      ([, part]) =>
+        isRecord(part) &&
+        typeof part.contentType === 'string' &&
+        !part.contentType.includes('json') &&
+        !['style', 'explode', 'allowReserved'].some((key) => part[key] !== undefined),
+    )
+    .map(([name]) => name)
+}
+
+// 3.1 writes a file in a form as an empty schema beside its media type, as
+// TypeSpec does. Code generators read a file only from a binary string.
+function markFiles(out: unknown): void {
+  if (forms.length === 0) {
+    return
+  }
+  // Copies, since code can use the same schema for a JSON body.
+  for (const [form, parts] of forms) {
+    form.schema = withFiles(form.schema, parts)
+  }
+  const named = forms.flatMap(([{ schema }, parts]) => {
+    const [, name] = /^#\/components\/schemas\/([\w.-]+)$/.exec(getRef(schema) ?? '') ?? []
+    return name === undefined ? [] : [{ schema, parts, name }]
+  })
+  const others = new Set<string>()
+  collectNames(out, new Set(named.map(({ schema }) => schema)), others)
+  const schemas = resolvePointer('#/components/schemas', createContext(out))
+  for (const { name, parts } of named) {
+    // Elsewhere, such as in a JSON body, the empty schema takes every value.
+    if (!others.has(name) && isRecord(schemas) && Object.hasOwn(schemas, name)) {
+      const files = parts.filter((part) =>
+        named.every((form) => form.name !== name || form.parts.includes(part)),
+      )
+      schemas[name] = withFiles(schemas[name], files)
+    }
+  }
+}
+
+function withFiles(schema: unknown, files: string[]): unknown {
+  if (!isRecord(schema) || !isRecord(schema.properties)) {
+    return isRecord(schema) ? { ...schema } : schema
+  }
+  const properties = { ...schema.properties }
+  for (const name of files.filter((file) => Object.hasOwn(properties, file))) {
+    const property = properties[name]
+    properties[name] =
+      isRecord(property) && property.type === 'array'
+        ? { ...property, items: asFile(property.items) }
+        : asFile(property)
+  }
+  return { ...schema, properties }
+}
+
+function asFile(schema: unknown): unknown {
+  return isRecord(schema) && hasOnly(schema, (key) => key !== 'default' && isAnnotation(key))
+    ? { type: 'string', format: 'binary', ...schema }
+    : schema
+}
+
+// Collects the names of the components that `value` refers to, except in the
+// objects already `seen`.
+function collectNames(value: unknown, seen: Set<unknown>, names: Set<string>): void {
+  if (typeof value === 'string') {
+    const [, name] = /^#\/components\/schemas\/([^/]+)/.exec(value) ?? []
+    if (name !== undefined) {
+      names.add(name)
+    }
+  } else if (typeof value === 'object' && value !== null && !seen.has(value)) {
+    seen.add(value)
+    for (const item of Object.values(value)) {
+      collectNames(item, seen, names)
+    }
+  }
+}
 
 // 3.1 ignores `contentType`, also its default, where `style`, `explode`, or
 // `allowReserved` is set, and 3.0 ignores those in `multipart` instead, so
@@ -2310,6 +2398,7 @@ function convertRoot(root: unknown, convert: Convert): unknown {
         schema.anyOf = anyOf
       }
     }
+    markFiles(out)
     return out
   } finally {
     // Cleared even when conversion throws, so nothing keeps the input alive.
@@ -2322,6 +2411,7 @@ function convertRoot(root: unknown, convert: Convert): unknown {
     refTargets.clear()
     cutHolders.clear()
     collapsedPairs.length = 0
+    forms.length = 0
     LOOSE.clear()
     scalarUnions.clear()
     nullPairs.clear()

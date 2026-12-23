@@ -519,6 +519,113 @@ describe('downgradeSpecV31ToV30', () => {
     expect(body({ minimum: 1 })).toEqual(content({ minimum: 1 }))
   })
 
+  it('types a part of a form that names its media type, as TypeSpec writes a file, as a binary string', () => {
+    const file = { type: 'string', format: 'binary' }
+    const properties = {
+      any: {},
+      described: { description: 'd' },
+      list: { type: 'array' as const, items: {} },
+      json: {},
+      styled: {},
+      exploded: {},
+      reserved: {},
+      text: { type: 'string' as const },
+      number: { default: 1 },
+      plain: {},
+    }
+    const encoding = {
+      any: { contentType: '*/*' },
+      described: { contentType: 'image/png, image/jpeg' },
+      list: { contentType: 'image/png' },
+      json: { contentType: 'application/json' },
+      styled: { contentType: '*/*', style: 'form' as const },
+      exploded: { contentType: '*/*', explode: true },
+      reserved: { contentType: '*/*', allowReserved: true },
+      text: { contentType: 'text/plain' },
+      number: { contentType: 'text/plain' },
+      missing: { contentType: '*/*' },
+    }
+    const converted = {
+      ...properties,
+      any: file,
+      described: { ...file, description: 'd' },
+      list: { type: 'array', items: file },
+    }
+    const schemas = { Form: { type: 'object' as const, properties } }
+    const ref = { $ref: '#/components/schemas/Form' }
+    const form = { 'multipart/form-data': { schema: ref, encoding } }
+    const formSchema = (content: Record<string, OpenAPIV3_1.MediaTypeObject>): unknown =>
+      convert({ components: { requestBodies: { A: { content: form }, B: { content } }, schemas } })
+        .components?.schemas?.Form
+    const files = { type: 'object', properties: converted }
+    expect(formSchema(form)).toStrictEqual(files)
+    // Forms of other components change nothing.
+    const other = { schema: { $ref: '#/components/schemas/Other' } }
+    expect(
+      formSchema({ 'multipart/form-data': { ...other, encoding: { a: { contentType: '*/*' } } } }),
+    ).toStrictEqual(files)
+
+    // Another use of the component can hold any value.
+    for (const content of [
+      { 'application/json': { schema: ref } },
+      { 'application/json': { schema: { $ref: `${ref.$ref}/properties/any` } } },
+      { 'multipart/form-data': { schema: ref } },
+      { 'multipart/form-data': { schema: { $ref: `${ref.$ref}/properties/any` }, encoding } },
+      { 'multipart/form-data': { schema: { properties: { ref } }, encoding } },
+    ]) {
+      expect(formSchema(content)).toEqual(schemas.Form)
+    }
+    const { any: _any, ...others } = encoding
+    expect(formSchema({ 'multipart/form-data': { schema: ref, encoding: others } })).toEqual({
+      type: 'object',
+      properties: { ...converted, any: {} },
+    })
+
+    // So can the same object in code.
+    const inline = { schema: schemas.Form, encoding }
+    expect(
+      convert({
+        components: {
+          requestBodies: {
+            A: { content: { 'multipart/form-data': inline, 'application/json': inline } },
+          },
+        },
+      }).components?.requestBodies?.A,
+    ).toMatchObject({
+      content: {
+        'multipart/form-data': { schema: { properties: converted } },
+        'application/json': { schema: { properties } },
+      },
+    })
+
+    // The other rules still apply to the form itself.
+    const nullable = { anyOf: [{ type: 'object' as const, properties }, { type: 'null' as const }] }
+    const union = { 'multipart/form-data': { schema: nullable, encoding } }
+    expect(convert({ components: { requestBodies: { A: { content: union } } } })).toMatchObject({
+      components: {
+        requestBodies: {
+          A: {
+            content: {
+              'multipart/form-data': {
+                schema: { type: 'object', nullable: true, properties: converted },
+              },
+            },
+          },
+        },
+      },
+    })
+
+    // Neither has a part to type.
+    for (const schema of [{ $ref: '#/components/schemas/Missing' }, { type: 'object' as const }]) {
+      const content = {
+        'multipart/form-data': { schema, encoding: { any: { contentType: '*/*' } } },
+      }
+      expect(convert({ components: { requestBodies: { A: { content } } } }).components).toEqual({
+        requestBodies: { A: { content } },
+      })
+    }
+  })
+
   it('types a body whose media type alone says it is a file as a binary string', () => {
     // As the 3.1 specification writes a file.
     const png = {}
