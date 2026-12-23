@@ -1422,9 +1422,24 @@ describe('downgradeSchemaV31ToV30', () => {
             },
           },
         }).components?.schemas?.Owner
-      const wrapped = { description: 'd', allOf: [{ $ref: '#/components/schemas/Pet' }] }
-      expect(described({ type: 'object' })).toEqual({ oneOf: [wrapped, onlyNull] })
-      expect(described({ type: ['object', 'null'] })).toEqual({ anyOf: [wrapped, onlyNull] })
+      const ref = { $ref: '#/components/schemas/Pet' }
+      expect(described({ type: 'object' })).toEqual({ description: 'd', oneOf: [ref, onlyNull] })
+      expect(described({ type: ['object', 'null'] })).toEqual({
+        description: 'd',
+        anyOf: [ref, onlyNull],
+      })
+      // As utoipa writes it. Another description around the pair keeps both.
+      const utoipa = { oneOf: [{ type: 'null' as const }, { ...ref, description: 'd' }] }
+      expect(downgradeSchemaV31ToV30(utoipa)).toEqual({ description: 'd', oneOf: [onlyNull, ref] })
+      expect(downgradeSchemaV31ToV30({ ...utoipa, description: 'e' })).toEqual({
+        description: 'e',
+        oneOf: [onlyNull, { description: 'd', allOf: [ref] }],
+      })
+      expect(
+        downgradeSchemaV31ToV30({
+          oneOf: [{ type: 'null' }, { ...ref, minProperties: 1 }],
+        }),
+      ).toEqual({ oneOf: [onlyNull, { minProperties: 1, allOf: [ref] }] })
     })
 
     it('makes an anyOf of a $ref and null a oneOf when the target rejects null without a type, as Zod writes a registered union', () => {
@@ -1451,7 +1466,8 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(pet(literals)).toEqual({ oneOf: [ref, onlyNull] })
       // Zod writes the description of `U.describe('d').nullable()` beside the `$ref`.
       expect(pet(literals, { ...ref, description: 'd' })).toEqual({
-        oneOf: [{ description: 'd', allOf: [ref] }, onlyNull],
+        description: 'd',
+        oneOf: [ref, onlyNull],
       })
       // Zod writes a registered union of objects as an `anyOf`.
       const cat = { $ref: '#/components/schemas/Cat' }
@@ -1464,7 +1480,8 @@ describe('downgradeSchemaV31ToV30', () => {
       // branch, inline or through a `$ref`, as GitHub and Notion write a tagged union.
       expect(pet({ oneOf: [cat, dog] })).toEqual({ anyOf: [ref, onlyNull] })
       expect(pet({ oneOf: [cat, dog] }, { ...ref, description: 'd' })).toEqual({
-        anyOf: [{ description: 'd', allOf: [ref] }, onlyNull],
+        description: 'd',
+        anyOf: [ref, onlyNull],
       })
       expect(pet({ oneOf: [cat, { type: 'string' }] })).toEqual({ anyOf: [ref, onlyNull] })
       // It reads an inline one as its first branch, so that pair still becomes a `oneOf`.

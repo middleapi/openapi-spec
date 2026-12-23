@@ -1360,6 +1360,24 @@ function matchesNothing(branch: unknown): boolean {
   return isRecord(branch) && isEmptyRecord(branch.not)
 }
 
+// The `$ref` of a branch that only describes it, as Zod and utoipa write a
+// nullable reference, whose annotations move to the union around it. Code
+// generators read a description only there, and Kiota the type of the `$ref`.
+function unwrapRef(branch: unknown, out: Record<string, unknown>): unknown {
+  if (!isRecord(branch) || !Array.isArray(branch.allOf) || branch.allOf.length !== 1) {
+    return branch
+  }
+  const { allOf, ...annotations } = branch
+  const isMovable = Object.keys(annotations).every(
+    (name) => isAnnotation(name) && (!Object.hasOwn(out, name) || repeats(out, branch, name)),
+  )
+  if (getRef(allOf[0]) === undefined || !isMovable) {
+    return branch
+  }
+  Object.assign(out, annotations)
+  return allOf[0]
+}
+
 // Zod writes a nullable object, array, or integer as an `anyOf` of it and
 // `{ type: "null" }`. Code generators read that pair in 3.0 as a union or an
 // empty class, so the branch takes its place with `nullable: true`, as 3.0
@@ -1379,10 +1397,14 @@ function mergeNullable(
   const branches = out[key] as unknown[]
   // Effect writes null twice for a nullish value, once for `undefined`.
   const others = branches.filter((branch) => !isNullBranch(branch, out))
-  const [other] = others
-  if (others.length !== 1 || !isRecord(other)) {
+  if (others.length !== 1) {
     return
   }
+  const other = unwrapRef(others[0], out)
+  if (!isRecord(other)) {
+    return
+  }
+  branches[branches.indexOf(others[0])] = other
   // A branch that accepts every value, as Zod writes for a nullable unknown and
   // Pydantic for `Optional[Any]`, makes the `anyOf` accept every value too.
   // Code generators read the pair as a union with a string, or as a type they
