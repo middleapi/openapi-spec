@@ -2652,6 +2652,13 @@ describe('downgradeSchemaV31ToV30', () => {
       type: 'string',
       format: 'byte',
     })
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'string',
+        contentEncoding: 'byte',
+        contentMediaType: 'image/png',
+      }),
+    ).toEqual({ type: 'string', format: 'byte' })
     // Zod's `z.base64()` repeats the encoding as the format.
     expect(
       downgradeSchemaV31ToV30({ type: 'string', format: 'base64', contentEncoding: 'base64' }),

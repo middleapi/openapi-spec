@@ -1677,9 +1677,10 @@ function holdsOnly(value: unknown, name: string): boolean {
 
 // 3.0 marks encoded and raw binary strings with `format` instead. A string
 // with a `contentSchema` holds structured text, not bytes, and so does one
-// with listed values, as TypeSpec writes the last event of a stream.
+// with listed values, as TypeSpec writes the last event of a stream. Smithy
+// names the encoding `byte`, the 3.0 word for base64.
 function binaryFormat(schema: Record<string, unknown>): string | undefined {
-  if (schema.contentEncoding === 'base64') {
+  if (schema.contentEncoding === 'base64' || schema.contentEncoding === 'byte') {
     return 'byte'
   }
   if (schema.contentEncoding === 'binary') {
