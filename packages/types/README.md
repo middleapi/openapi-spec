@@ -84,7 +84,7 @@ for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, Pat
 
 ### Typing extension fields
 
-Extension fields (`x-`) are `unknown`. To type your own, add them to one object, such as `InfoObject`, or to `SpecificationExtensions` for every object that takes extensions, except schemas from 3.1 on. Do this in a file that imports from the same module:
+Extension fields (`x-`) are `unknown`. To type your own, add them to one object, such as `InfoObject`, or to `SpecificationExtensions` for every object that takes extensions. Schemas from 3.1 on are separate: add to `SchemaObjectFields`, which takes keywords of any name. Do this in a file that imports from the same module:
 
 ```ts
 import type {} from '@openapi-spec/types/v3.1'
@@ -92,6 +92,9 @@ import type {} from '@openapi-spec/types/v3.1'
 declare module '@openapi-spec/types/v3.1' {
   interface SpecificationExtensions {
     'x-internal'?: boolean
+  }
+  interface SchemaObjectFields {
+    'x-enum-names'?: string[]
   }
 }
 ```
@@ -101,7 +104,7 @@ declare module '@openapi-spec/types/v3.1' {
 - Type names follow the specification's section names: `InfoObject`, `PathItemObject`, `SchemaObject`, and so on.
 - Fields the specification marks as deprecated carry an `@deprecated` tag.
 - Open-ended fields with well-known values, like `format`, suggest them in your editor and accept any other string.
-- From 3.1 on a schema accepts any keyword, as the specification allows, so typos and keywords removed since 3.0 compile. The one seen most is `nullable: true`, which no longer has an effect: write `type: ['string', 'null']` instead.
+- From 3.1 on a schema accepts any keyword, as the specification allows, so typos and keywords removed since 3.0 compile. The one seen most is `nullable: true`, which no longer has an effect: write `type: ['string', 'null']` instead. To make it an error, add `nullable?: never` to `SchemaObjectFields` [as shown above](#typing-extension-fields).
 - From 3.1 on `Omit` loses the field types of `SchemaObject` and `SchemaObjectFields`, because a schema can be a boolean and accepts any keyword. `Except` from [type-fest](https://github.com/sindresorhus/type-fest) keeps them.
 - Rules the type system can express are enforced: allowed fields, value shapes, and version-specific literals such as `style` values. Rules it cannot express, like mutually exclusive fields or "at least one of", are stated in the JSDoc instead.
 
