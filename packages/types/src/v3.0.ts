@@ -1143,6 +1143,7 @@ export interface SchemaObject<T = unknown> extends SpecificationExtensions {
   /**
    * This string SHOULD be a valid regular expression, according to the
    * Ecma-262 Edition 5.1 regular expression dialect. Applies only to strings.
+   * It is not anchored: use `^` and `$` to match the whole string.
    */
   pattern?: string | undefined
   /**
@@ -1229,9 +1230,11 @@ export interface SchemaObject<T = unknown> extends SpecificationExtensions {
    */
   properties?: Record<string, SchemaObject | ReferenceObject> | undefined
   /**
-   * Describes properties of an object instance not covered by `properties`.
-   * The value can be a boolean or an object. The inline or referenced schema
-   * MUST be of a Schema Object and not a standard JSON Schema.
+   * Describes properties of an object instance not covered by `properties` in
+   * the same schema, so properties declared elsewhere, such as in `allOf`,
+   * count as additional. The value can be a boolean or an object. The inline
+   * or referenced schema MUST be of a Schema Object and not a standard JSON
+   * Schema.
    *
    * @default true
    */
