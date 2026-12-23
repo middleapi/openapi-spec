@@ -2979,9 +2979,33 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(downgradeSchemaV31ToV30({ propertyNames: { enum: ['a'], minLength: 2 } })).toEqual({})
     expect(downgradeSchemaV31ToV30({ propertyNames: { enum: ['a'], type: 'number' } })).toEqual({})
     expect(downgradeSchemaV31ToV30({ propertyNames: { enum: ['a', 'b'], const: 'a' } })).toEqual({})
+    // As Zod writes a record keyed by a union of literals, also a nested one.
     expect(
-      downgradeSchemaV31ToV30({ propertyNames: { anyOf: [{ const: 'a' }, { const: 'b' }] } }),
-    ).toEqual({})
+      downgradeSchemaV31ToV30({
+        type: 'object',
+        propertyNames: {
+          description: 'key',
+          anyOf: [
+            { type: 'string', const: 'a' },
+            { anyOf: [{ enum: ['b', 'a'] }, { const: 'c' }] },
+          ],
+        },
+        additionalProperties: value,
+        required: ['a', 'b', 'c'],
+      }),
+    ).toEqual({
+      type: 'object',
+      properties: { a: value, b: value, c: value },
+      additionalProperties: false,
+      required: ['a', 'b', 'c'],
+    })
+    for (const propertyNames of [
+      { anyOf: [{ const: 'a' }, { type: 'string' }] },
+      { anyOf: [{ const: 'a' }, { const: 'b' }], enum: ['a'] },
+      { anyOf: [{ const: 'a' }], maxLength: 1 },
+    ] satisfies OpenAPIV3_1.SchemaObject[]) {
+      expect(downgradeSchemaV31ToV30({ propertyNames })).toEqual({})
+    }
     // Converted exactly, it keeps an enclosing oneOf.
     expect(
       downgradeSchemaV31ToV30({
