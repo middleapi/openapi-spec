@@ -237,11 +237,11 @@ export class Router<T> {
       }
     }
 
-    // `shapes` is not used here: reading decoded strings as well slows its
-    // `charCodeAt` for every request.
     const encoded = path.includes('%')
     const decoded = encoded ? decodePath(path) : path
-    if (encoded && statics.has(decoded)) {
+    // Only the length is checked here: reading decoded strings as well would slow
+    // the `charCodeAt` above for every request.
+    if (encoded && shapes[decoded.length & 127] && statics.has(decoded)) {
       return { data: statics.get(decoded) as T, params: undefined }
     }
 
