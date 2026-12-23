@@ -424,10 +424,9 @@ function convertBranches(item: unknown, ctx: Context, schema: Record<string, unk
 // generators tell that the union is nullable only from null written in place.
 function convertBranch(value: unknown, ctx: Context): unknown {
   const ref = getRef(value)
-  const target = ref === undefined ? undefined : resolvePointer(ref, ctx)
-  return isRecord(target) &&
-    (target.type === 'null' || (target.type === undefined && isOnlyNull(target.enum))) &&
-    hasOnly(target, (key) => key === 'type' || key === 'enum' || isInputAnnotation(key))
+  return ref !== undefined &&
+    isAnnotatedRef(value as Record<string, unknown>) &&
+    isNullSchema(resolvePointer(ref, ctx))
     ? onlyNull()
     : convertSchema(value, ctx)
 }
@@ -1047,6 +1046,21 @@ function onlyNull(): Record<string, unknown> {
 
 function isOnlyNull(values: unknown): boolean {
   return Array.isArray(values) && values.length === 1 && values[0] === null
+}
+
+// A 3.1 schema of only a `type` or `enum` that admits null alone.
+function isNullSchema(schema: unknown): boolean {
+  return (
+    isRecord(schema) &&
+    (schema.type === 'null' || isOnlyNull(schema.enum)) &&
+    hasOnly(
+      schema,
+      (key) =>
+        (key === 'type' && schema.type === 'null') ||
+        (key === 'enum' && isOnlyNull(schema.enum)) ||
+        isInputAnnotation(key),
+    )
+  )
 }
 
 function isAnnotation(name: string): boolean {

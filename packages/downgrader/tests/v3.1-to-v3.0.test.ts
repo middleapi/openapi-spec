@@ -3769,6 +3769,10 @@ describe('downgradeSchemaV31ToV30', () => {
       One: { oneOf: [ref('StatusEnum'), ref('NullEnum')] },
       Any: { anyOf: [ref('StatusEnum'), ref('Null')] },
       Alone: ref('NullEnum'),
+      // Nothing matches the first branch of these, so they are null alone.
+      Never: { type: 'null', enum: ['x'] },
+      Target: { oneOf: [ref('Never'), { type: 'null' }] },
+      Sibling: { oneOf: [{ ...ref('NullEnum'), not: {} }, { type: 'null' }] },
     }
     expect(convert({ components: { schemas: schemas as any } }).components?.schemas).toEqual({
       StatusEnum: status,
@@ -3777,6 +3781,9 @@ describe('downgradeSchemaV31ToV30', () => {
       One: { oneOf: [ref('StatusEnum'), none] },
       Any: { oneOf: [ref('StatusEnum'), none] },
       Alone: ref('NullEnum'),
+      Never: { type: 'string', enum: ['x'], allOf: [{ not: {} }] },
+      Target: { oneOf: [ref('Never'), none] },
+      Sibling: neverBoolean,
     })
   })
 
