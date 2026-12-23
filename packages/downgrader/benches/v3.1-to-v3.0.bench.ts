@@ -34,11 +34,11 @@ describe('downgradeSpecV31ToV30', () => {
     downgradeSpecV31ToV30(API_100_RESOURCES)
   })
 
-  bench('reference diamond into removed webhooks, 64 levels', () => {
+  bench('reference diamond into webhooks, 64 levels', () => {
     downgradeSpecV31ToV30(REFERENCE_DIAMOND)
   })
 
-  bench('cyclic callback graph in removed webhooks, 8 path items', () => {
+  bench('cyclic callback graph in webhooks, 8 path items', () => {
     downgradeSpecV31ToV30(CALLBACK_GRAPH)
   })
 
