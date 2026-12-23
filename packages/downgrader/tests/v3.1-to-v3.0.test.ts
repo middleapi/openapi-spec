@@ -854,14 +854,12 @@ describe('downgradeSchemaV31ToV30', () => {
       ).toEqual({
         oneOf: [{ type: 'string' }, { type: 'number' }, onlyNull],
       })
-      // An integer is a number too, NSwag reads an `enum` only beside an
-      // `anyOf`, and a `oneOf` with a type or null twice would match no value
-      // of it.
+      // An integer is a number too, and a `oneOf` with a type or null twice
+      // would match no value of it.
       const kept: OpenAPIV3_1.SchemaObject[] = [
         { type: ['integer', 'number'] },
         { anyOf: [{ oneOf: [{ type: 'null' }, { type: 'null' }] }, { type: 'number' }] },
         { anyOf: [{ type: ['string', 'null'] }, { type: ['number', 'null'] }] },
-        { type: ['string', 'integer'], enum: ['a', 1] },
         { anyOf: [{ type: 'string' }, { type: 'object' }] },
         {
           anyOf: [
@@ -1128,7 +1126,7 @@ describe('downgradeSchemaV31ToV30', () => {
         { maxLength: 3, anyOf: [{ type: 'string', maxLength: 5 }, { type: 'null' }] },
         // A `type` or `enum` beside the pair rejects null, so `nullable` would widen it.
         { type: 'string', anyOf: [{ type: 'string' }, { type: 'null' }] },
-        { enum: ['a', 1], anyOf: [{ type: 'string', enum: ['a', 1] }, { type: 'null' }] },
+        { enum: ['a', 'b'], anyOf: [{ type: 'string', enum: ['a'] }, { type: 'null' }] },
         // An enum of null with a type that rejects it is not a null branch.
         { anyOf: [{ type: 'integer' }, { type: 'string', enum: [null] }] },
         { anyOf: [{ type: 'string' }, { type: 'integer', enum: [null] }] },
@@ -1259,12 +1257,7 @@ describe('downgradeSchemaV31ToV30', () => {
       ).toEqual(nullable)
       expect(
         downgradeSchemaV31ToV30({ type: ['string', 'object', 'null'], enum: ['a', 'b'] }),
-      ).toEqual({
-        anyOf: [{ type: 'string' }, { type: 'object' }, onlyNull],
-        type: 'string',
-        nullable: true,
-        enum: ['a', 'b', null],
-      })
+      ).toEqual(nullable)
       expect(
         downgradeSchemaV31ToV30({ not: { type: ['string', 'null'], enum: ['a', 'b'] } }),
       ).toEqual({})
@@ -1771,8 +1764,11 @@ describe('downgradeSchemaV31ToV30', () => {
       type: 'string',
       enum: ['a'],
     })
-    // A non-plain value, such as a Date js-yaml loads, has no JSON type to give.
-    expect(downgradeSchemaV31ToV30({ const: new Date(0) })).toEqual({ enum: [new Date(0)] })
+    // A Date, as js-yaml loads one, is a string in JSON.
+    expect(downgradeSchemaV31ToV30({ const: new Date(0) })).toEqual({
+      type: 'string',
+      enum: [new Date(0)],
+    })
   })
 
   it('types a union of consts of one type, as OpenSearch writes a documented enum', () => {
@@ -1955,10 +1951,6 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(
       downgradeSchemaV31ToV30({ description: 'D', anyOf: [described, { type: 'boolean' }] }),
     ).toEqual({ description: 'D', oneOf: [described, { type: 'boolean' }] })
-    const typeless: OpenAPIV3_1.SchemaObject = {
-      anyOf: [{ enum: ['a', 1] }, { enum: ['b', 2] }, { type: 'boolean' }],
-    }
-    expect(downgradeSchemaV31ToV30(typeless)).toEqual(typeless)
     expect(
       downgradeSchemaV31ToV30({ anyOf: [{ const: 'a' }, { const: 1 }, { const: 'a' }] }),
     ).toEqual({
@@ -1972,7 +1964,6 @@ describe('downgradeSchemaV31ToV30', () => {
     const kept: [OpenAPIV3_1.SchemaObject, string][] = [
       [{ oneOf: [{ const: 'a' }, { enum: ['a', 'b'] }] }, 'oneOf'],
       [{ enum: ['a', 'c'], anyOf: [{ const: 'a' }, { const: 'b' }] }, 'anyOf'],
-      [{ enum: ['a', 1], anyOf: [{ const: 'a' }, { const: 1 }, { const: 'b' }] }, 'anyOf'],
       [{ type: 'number', anyOf: [{ const: 1 }, { const: 2 }] }, 'anyOf'],
     ]
     for (const [schema, key] of kept) {
@@ -2106,6 +2097,24 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('splits an enum by the types beside it, as OpenAPI Generator cannot write one beside a union', () => {
+    const [text, number] = [
+      { type: 'string', enum: ['a'] },
+      { type: 'number', enum: [1, 1.5] },
+    ]
+    expect(
+      downgradeSchemaV31ToV30({ type: ['string', 'number'], enum: ['a', 1, 1.5, true] }),
+    ).toEqual({ oneOf: [text, number] })
+    expect(
+      downgradeSchemaV31ToV30({ type: ['string', 'number', 'null'], enum: ['a', 1, 1.5, null] }),
+    ).toEqual({ oneOf: [text, number, { type: 'boolean', nullable: true, enum: [null] }] })
+    // A type with no value goes, as Micronaut writes an enum that may be an object.
+    expect(downgradeSchemaV31ToV30({ type: ['string', 'object'], enum: ['a'] })).toEqual(text)
+    expect(downgradeSchemaV31ToV30({ type: ['string', 'number'], enum: [true] })).toEqual({
+      not: {},
+    })
+  })
+
   it('types an enum with no type after its values, as ArkType writes a union of literals', () => {
     expect(downgradeSchemaV31ToV30({ enum: ['a', 'b'] })).toEqual({
       type: 'string',
@@ -2115,11 +2124,21 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(downgradeSchemaV31ToV30({ not: { enum: [true] } })).toEqual({
       not: { type: 'boolean', enum: [true] },
     })
-    // Values of different types share no type to give, also beside null.
-    const lists: unknown[][] = [['a', 1], [1, 1.5], ['a', 1, null], [new Date(0)], []]
-    for (const values of lists) {
-      expect(downgradeSchemaV31ToV30({ enum: values })).not.toHaveProperty('type')
-    }
+    // An integer is a number too, and values of other types split the enum.
+    const nullBranch = { type: 'boolean', nullable: true, enum: [null] }
+    const branches = [
+      { type: 'integer', enum: [1] },
+      { type: 'string', enum: ['a'] },
+    ]
+    expect(downgradeSchemaV31ToV30({ enum: [1, 1.5] })).toEqual({ type: 'number', enum: [1, 1.5] })
+    expect(downgradeSchemaV31ToV30({ enum: [1, 'a'] })).toEqual({ oneOf: branches })
+    expect(downgradeSchemaV31ToV30({ enum: [1, 'a', null] })).toEqual({
+      oneOf: [...branches, nullBranch],
+    })
+    expect(downgradeSchemaV31ToV30({ enum: [1, new Date(0)] })).toEqual({
+      oneOf: [branches[0], { type: 'string', enum: [new Date(0)] }],
+    })
+    expect(downgradeSchemaV31ToV30({ enum: [] })).not.toHaveProperty('type')
   })
 
   it('makes an enum with no type and null nullable, as Zod writes a literal union with null', () => {

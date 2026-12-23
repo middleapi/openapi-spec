@@ -1008,9 +1008,17 @@ function convertType(out: Record<string, unknown>, type: unknown): void {
   } else if (rest.length > 1) {
     // Code generators ignore `nullable` inside an `anyOf` branch, so null gets its own.
     // Many read the keywords beside the `anyOf` as part of every branch, or not at all.
+    // OpenAPI Generator writes code that does not compile for an `enum` there.
     addAnyOf(out, [
       ...rest.map((item) => {
         const branch: Record<string, unknown> = { type: item }
+        if (Array.isArray(out.enum)) {
+          const values = out.enum.filter((value) => isOfType(value, item))
+          if (values.length === 0) {
+            return { not: {} }
+          }
+          branch.enum = values
+        }
         for (const key of TYPE_KEYWORDS.get(item) ?? []) {
           if (out[key] !== undefined) {
             branch[key] = out[key]
@@ -1023,6 +1031,7 @@ function convertType(out: Record<string, unknown>, type: unknown): void {
       }),
       ...(nullable ? [onlyNull()] : []),
     ])
+    delete out.enum
     for (const key of [...TYPE_KEYWORDS.values()].flat()) {
       delete out[key]
     }
@@ -1407,8 +1416,10 @@ function mergeNullable(
   }
 }
 
-// The type of a JSON value other than null.
-function valueType(value: unknown): string | undefined {
+function valueType(value: unknown): string {
+  if (value === null) {
+    return 'null'
+  }
   if (Array.isArray(value)) {
     return 'array'
   }
@@ -1419,7 +1430,8 @@ function valueType(value: unknown): string | undefined {
     case 'number':
       return Number.isInteger(value) ? 'integer' : 'number'
     default:
-      return isRecord(value) ? 'object' : undefined
+      // A `Date`, as js-yaml reads a date, becomes a string in JSON.
+      return isRecord(value) ? 'object' : 'string'
   }
 }
 
@@ -1577,10 +1589,18 @@ function scalarOneOf(out: Record<string, unknown>): void {
   }
 }
 
-// The type of every value in a list, when they all have the same one.
-function sharedType(values: unknown[]): string | undefined {
-  const type = valueType(values[0])
-  return values.every((value) => valueType(value) === type) ? type : undefined
+// The types of the values in a list. An integer beside other numbers is a `number`.
+function valueTypes(values: unknown[]): string[] {
+  const types = new Set(values.map(valueType))
+  if (types.has('number')) {
+    types.delete('integer')
+  }
+  return [...types]
+}
+
+function isOfType(value: unknown, type: string): boolean {
+  const own = valueType(value)
+  return own === type || (own === 'integer' && type === 'number')
 }
 
 function holdsOnly(value: unknown, name: string): boolean {
@@ -1712,11 +1732,6 @@ function finishSchema(
     type = [type, 'null'].flat()
     loose = true
   }
-  if (repeatsType(schema, ctx)) {
-    delete out.type
-  } else {
-    convertType(out, type)
-  }
   // A nullable enum that lacks null, as many write by hand, rejects null.
   if (
     Array.isArray(type) &&
@@ -1727,6 +1742,11 @@ function finishSchema(
     out.enum = [...out.enum, null]
     loose = true
   }
+  if (repeatsType(schema, ctx)) {
+    delete out.type
+  } else {
+    convertType(out, type)
+  }
   // Only null matches it. `enum` is set again to follow `type` and `nullable`.
   if (out.type === undefined && isOnlyNull(out.enum)) {
     delete out.enum
@@ -1734,20 +1754,20 @@ function finishSchema(
   }
   // Code generators drop or leave untyped an `enum` with no `type`, as a
   // `const` becomes and ArkType writes a union of literals, so it gets the
-  // type its values share. A null among them needs `nullable`, which kin-openapi
+  // types of its values. A null among them needs `nullable`, which kin-openapi
   // requires to accept null, as Zod writes a literal union with null.
-  const enumType =
-    out.type === undefined && Array.isArray(out.enum)
-      ? sharedType(out.enum.filter((value) => value !== null))
-      : undefined
-  if (enumType !== undefined) {
+  if (out.type === undefined && Array.isArray(out.enum)) {
     const values = out.enum as unknown[]
-    delete out.enum
-    out.type = enumType
-    if (values.includes(null)) {
-      out.nullable = true
+    const types = valueTypes(values)
+    const single = singleType(types)
+    if (single !== undefined) {
+      delete out.enum
+      out.type = single
     }
-    out.enum = values
+    convertType(out, types)
+    if (single !== undefined) {
+      out.enum = values
+    }
   }
   // NSwag reads a union of enums with no `type` beside it, as Zod writes a
   // union of literals and OpenSearch a documented enum, as an empty class or
