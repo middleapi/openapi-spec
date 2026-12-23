@@ -442,7 +442,8 @@ export type ParameterLocation = 'cookie' | 'header' | 'path' | 'query' | 'querys
  *   is not defined, and `explode` has no effect (`query`).
  * - `"cookie"` — cookie syntax as defined by RFC6265, analogous to `form`
  *   but with name-value pairs separated by `; ` and without percent-encoding
- *   or other escaping applied (`cookie`); new in OpenAPI 3.2.
+ *   or other escaping applied, so values that need escaping MUST already be
+ *   escaped (`cookie`); new in OpenAPI 3.2.
  *
  * `"spaceDelimited"` and `"pipeDelimited"` are undefined with `explode: true`
  * and for values other than arrays and objects.
@@ -897,7 +898,9 @@ export interface CallbackObject extends SpecificationExtensions {
    * responses. The key is a runtime expression, evaluated in the context of a
    * runtime HTTP request/response, that identifies the URL to be used for the
    * callback request (e.g. `$request.body#/url`); expressions can be embedded
-   * into string values by surrounding them with `{}` curly braces.
+   * into string values by surrounding them with `{}` curly braces. Request
+   * parameters and headers that the key reads MUST be declared in the
+   * `parameters` of the operation that has this callback.
    */
   [
     expression: `${string}$${string}` | `${string}{${string}` | `${string}/${string}`
@@ -1007,7 +1010,8 @@ export interface LinkObject extends SpecificationExtensions {
    * Runtime expressions start with `$url`, `$method`, `$statusCode`,
    * `$request.` or `$response.`, e.g. `$request.path.id` or
    * `$response.body#/uuid`. They can be embedded into a string value with
-   * `{}`.
+   * `{}`. Request parameters and headers that they read MUST be declared in
+   * the `parameters` of the operation that has this link.
    */
   parameters?: Record<string, unknown> | undefined
   /**
