@@ -52,6 +52,7 @@ describe('Router', () => {
       router.add('GET', '/a', undefined)
       router.add('GET', '/a', 'second')
       router.add('GET', '/b/{id}', undefined)
+      router.add('GET', '/b/{id}', 'second')
 
       expect(router.match('GET', '/a')).toStrictEqual({ data: undefined, params: undefined })
       expect(router.match('GET', '/%61')).toStrictEqual({ data: undefined, params: undefined })
@@ -177,6 +178,7 @@ describe('Router', () => {
         '/a/b/{y}',
         '/a/{x}',
         '/a/{x}/d',
+        '/A/{x}',
       )
 
       expectMatches(router, {
@@ -184,6 +186,7 @@ describe('Router', () => {
         '/a/1/2/c': ['/a/{x}/{y}/c', { x: '1', y: '2' }],
         '/a/b/1': ['/a/b/{y}', { y: '1' }],
         '/a/1/d': ['/a/{x}/d', { x: '1' }],
+        '/A/1': ['/A/{x}', { x: '1' }],
       })
     })
   })
