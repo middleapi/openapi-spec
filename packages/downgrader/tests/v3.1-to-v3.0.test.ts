@@ -1764,8 +1764,11 @@ describe('downgradeSchemaV31ToV30', () => {
       type: 'string',
       enum: ['a'],
     })
-    // A non-plain value, such as a Date js-yaml loads, has no JSON type to give.
-    expect(downgradeSchemaV31ToV30({ const: new Date(0) })).toEqual({ enum: [new Date(0)] })
+    // A Date, as js-yaml loads one, is a string in JSON.
+    expect(downgradeSchemaV31ToV30({ const: new Date(0) })).toEqual({
+      type: 'string',
+      enum: [new Date(0)],
+    })
   })
 
   it('types a union of consts of one type, as OpenSearch writes a documented enum', () => {
@@ -2132,9 +2135,10 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(downgradeSchemaV31ToV30({ enum: [1, 'a', null] })).toEqual({
       oneOf: [...branches, nullBranch],
     })
-    for (const values of [[new Date(0)], []]) {
-      expect(downgradeSchemaV31ToV30({ enum: values })).not.toHaveProperty('type')
-    }
+    expect(downgradeSchemaV31ToV30({ enum: [1, new Date(0)] })).toEqual({
+      oneOf: [branches[0], { type: 'string', enum: [new Date(0)] }],
+    })
+    expect(downgradeSchemaV31ToV30({ enum: [] })).not.toHaveProperty('type')
   })
 
   it('makes an enum with no type and null nullable, as Zod writes a literal union with null', () => {

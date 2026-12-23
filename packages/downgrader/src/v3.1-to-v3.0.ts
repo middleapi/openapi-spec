@@ -1416,8 +1416,10 @@ function mergeNullable(
   }
 }
 
-// The type of a JSON value other than null.
-function valueType(value: unknown): string | undefined {
+function valueType(value: unknown): string {
+  if (value === null) {
+    return 'null'
+  }
   if (Array.isArray(value)) {
     return 'array'
   }
@@ -1428,7 +1430,8 @@ function valueType(value: unknown): string | undefined {
     case 'number':
       return Number.isInteger(value) ? 'integer' : 'number'
     default:
-      return isRecord(value) ? 'object' : undefined
+      // A `Date`, as js-yaml reads a date, becomes a string in JSON.
+      return isRecord(value) ? 'object' : 'string'
   }
 }
 
@@ -1588,11 +1591,11 @@ function scalarOneOf(out: Record<string, unknown>): void {
 
 // The types of the values in a list. An integer beside other numbers is a `number`.
 function valueTypes(values: unknown[]): string[] {
-  const types = new Set(values.map((value) => (value === null ? 'null' : valueType(value))))
+  const types = new Set(values.map(valueType))
   if (types.has('number')) {
     types.delete('integer')
   }
-  return [...types] as string[]
+  return [...types]
 }
 
 function isOfType(value: unknown, type: string): boolean {
