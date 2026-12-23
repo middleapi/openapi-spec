@@ -43,9 +43,10 @@ interface CatchAll<T> extends Route<T> {
   readonly tail: readonly Pattern[]
   /**
    * Tells catch-alls at a node apart, and sorts the more specific of two first.
-   * For each segment after the param, from the last: `0` and its text for a
-   * literal, `1` and its key for a template, or `2` for a param. Then `3`, so
-   * a longer tail sorts first, and the key of `template`.
+   * For each segment after the param, from the last: its text in quotes for a
+   * literal, its key, a digit first, for a template, or `a` for a param, which
+   * sort in that order. Then `b`, so a longer tail sorts first, and the key of
+   * `template`.
    */
   readonly key: string
   /** The literal text around the catch-all param, as in `x{+path}.json`, empty if there is none. */
@@ -475,16 +476,16 @@ function addCatchAll<T>(
   template: Template,
 ): void {
   const tail: Pattern[] = []
-  let order = `3${template.key}`
+  let order = `b${template.key}`
   for (let i = index + 1; i < parts.length; i++) {
     const after = toSegment(parts[i]!, i - parts.length)
     if (typeof after === 'string') {
       tail.push(after)
-      order = `0${JSON.stringify(after)}${order}`
+      order = JSON.stringify(after) + order
     } else {
       tail.push(after.template)
       params.push(after)
-      order = after.template === undefined ? `2${order}` : `1${after.template.key}${order}`
+      order = (after.template?.key ?? 'a') + order
     }
   }
 
