@@ -137,12 +137,21 @@ describe('params with text around them in a segment', () => {
     }
   })
 
-  it('keeps two apart whose text around the param reads the same joined', () => {
-    const router = routerOf('/ab{x}', '/a{x}b')
+  it('keeps two apart whose text is the same before the param, or joined', () => {
+    const router = routerOf('/{x}.json', '/{x}.yaml', '/ab{x}', '/a{x}b')
 
     expectMatches(router, {
+      '/1.json': ['/{x}.json', { x: '1' }],
+      '/1.yaml': ['/{x}.yaml', { x: '1' }],
       '/ab1': ['/ab{x}', { x: '1' }],
       '/a1b': ['/a{x}b', { x: '1' }],
+    })
+  })
+
+  it('compares the segments after two with the same text, whatever their param names', () => {
+    expectMatches(routerOf('/v{a}/{b}', '/v{c}/raw'), {
+      '/v1/raw': ['/v{c}/raw', { c: '1' }],
+      '/v1/x': ['/v{a}/{b}', { a: '1', b: 'x' }],
     })
   })
 
@@ -219,6 +228,8 @@ describe('a catch-all param with text around it', () => {
       '/files/x.json': undefined,
       '/files/xa/b.xml': undefined,
       '/files/a/b.json': undefined,
+      '/files/ax/b.json': undefined,
+      '/files/xa/b.jsonl': undefined,
       '/files/xa': undefined,
       '/files': undefined,
       // the same text before and after still needs a value between them

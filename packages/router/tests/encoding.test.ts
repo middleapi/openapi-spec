@@ -185,6 +185,11 @@ describe('names that objects inherit', () => {
         })
       }
     }
+
+    expect(Object.entries(router.match('GET', '/t/__proto__/a/b')!.params!)).toEqual([
+      ['rest', 'a'],
+      ['__proto__', 'b'],
+    ])
   })
 
   it('keeps routes apart for methods with these names', () => {
