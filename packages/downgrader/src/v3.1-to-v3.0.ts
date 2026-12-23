@@ -972,9 +972,11 @@ function convertType(out: Record<string, unknown>, type: unknown): void {
 }
 
 // Only null matches it. 3.0 admits null only through `nullable`, which
-// needs a `type` beside it, and code generators drop a bare `enum: [null]`.
+// needs a `type` beside it, and code generators drop a bare `enum: [null]`. As
+// a string, OpenAPI Generator would merge it into the string enum beside it, and
+// ogen could not tell the two apart.
 function onlyNull(): Record<string, unknown> {
-  return { type: 'string', nullable: true, enum: [null] }
+  return { type: 'boolean', nullable: true, enum: [null] }
 }
 
 function isOnlyNull(values: unknown): boolean {
@@ -1012,7 +1014,6 @@ function repeats(
 function isNullBranch(value: unknown, out: Record<string, unknown>): boolean {
   return (
     isRecord(value) &&
-    value.type === 'string' &&
     value.nullable === true &&
     isOnlyNull(value.enum) &&
     Object.keys(value).every(

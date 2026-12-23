@@ -55,7 +55,7 @@ it('converts the oRPC document into a valid 3.0 document', async () => {
       parent: {
         oneOf: [
           { $ref: '#/components/schemas/Category' },
-          { type: 'string', nullable: true, enum: [null] },
+          { type: 'boolean', nullable: true, enum: [null] },
         ],
       },
     },
