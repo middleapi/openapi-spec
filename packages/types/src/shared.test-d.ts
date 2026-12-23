@@ -175,3 +175,26 @@ export const suggested = {
     OpenAPIV3_0.HttpSecuritySchemeObject['scheme']
   > satisfies Suggested<OpenAPIV3_2.HttpSecuritySchemeObject['scheme']>,
 }
+
+export const pathItem = {
+  $ref: '#/a',
+  delete: { responses: {} },
+  get: { responses: {} },
+  head: { responses: {} },
+  options: { responses: {} },
+  patch: { responses: {} },
+  post: { responses: {} },
+  put: { responses: {} },
+  servers: [{ url: '/' }],
+  trace: { responses: {} },
+} satisfies OpenAPIV3_0.PathItemObject satisfies OpenAPIV3_1.PathItemObject satisfies OpenAPIV3_2.PathItemObject
+
+/** An API key can be sent in each of these places. */
+export const apiKeys = {
+  cookie: { in: 'cookie', name: 'session', type: 'apiKey' },
+  header: { in: 'header', name: 'X-Api-Key', type: 'apiKey' },
+  query: { in: 'query', name: 'key', type: 'apiKey' },
+} satisfies Record<string, OpenAPIV3_0.SecuritySchemeObject> satisfies Record<
+  string,
+  OpenAPIV3_1.SecuritySchemeObject
+> satisfies Record<string, OpenAPIV3_2.SecuritySchemeObject>
