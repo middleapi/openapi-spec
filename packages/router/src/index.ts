@@ -101,9 +101,6 @@ interface MethodRoutes<T> {
   readonly shapes: Set<number>
 }
 
-/** A literal segment's decoded text, or a param, with the template around it, if any. */
-type Segment = string | RouteParam
-
 /**
  * A `{` that does not open `{name}` or `{+name}` as the last `{` of its
  * segment, or `{+` twice. A path without either, as most are, `{id}.json` too,
@@ -525,7 +522,8 @@ function literalChild<T>(node: Node<T>, segment: string): Node<T> {
   return child
 }
 
-function toSegment(text: string, index: number): Segment {
+/** Reads a segment: its decoded text if it is a literal, or its param. */
+function toSegment(text: string, index: number): string | RouteParam {
   // `add` and `createPrefixMatcher` reject a segment with two params, so
   // splitting on `PARAM` gives just the text, or the text before a param, its
   // `+` or an empty string, its name, and the text after it.
@@ -555,11 +553,10 @@ function toSegment(text: string, index: number): Segment {
  * beats V8's `startsWith`, which compares a char at a time.
  */
 function matchesTemplate({ before, after }: Template, segment: string): boolean {
-  const last = before.length - 1
   return (
     segment.length - after.length > before.length &&
-    (last < 0 ||
-      (segment.charCodeAt(last) === before.charCodeAt(last) &&
+    (before === '' ||
+      (segment.charCodeAt(before.length - 1) === before.charCodeAt(before.length - 1) &&
         segment.charCodeAt(0) === before.charCodeAt(0) &&
         segment.lastIndexOf(before, 0) === 0)) &&
     segment.endsWith(after)
