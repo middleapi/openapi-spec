@@ -40,6 +40,65 @@ exports[`matches the snapshots of the 3.2 mega document > 3.0 1`] = `
     },
     "/{pathTest}": {},
   },
+  "x-webhooks": {
+    "myWebhook": {
+      "description": "Overriding description",
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Foo",
+                  },
+                ],
+                "externalDocs": {
+                  "description": "More docs!",
+                  "url": "https://example.com/elsewhere.html",
+                },
+                "properties": {
+                  "arr": {
+                    "items": {},
+                    "type": "array",
+                  },
+                  "either": {
+                    "nullable": true,
+                    "type": "string",
+                  },
+                  "int": {
+                    "exclusiveMaximum": true,
+                    "exclusiveMinimum": true,
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "integer",
+                  },
+                  "none": {
+                    "enum": [
+                      null,
+                    ],
+                    "nullable": true,
+                    "type": "boolean",
+                  },
+                  "type": {
+                    "type": "string",
+                  },
+                },
+                "type": "object",
+                "x-myArbitraryKeyword": true,
+              },
+            },
+          },
+          "required": true,
+        },
+        "responses": {
+          "default": {
+            "description": "",
+          },
+        },
+      },
+    },
+  },
 }
 `;
 
