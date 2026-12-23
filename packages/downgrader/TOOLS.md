@@ -162,6 +162,7 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 
 - Drops a model or an operation that holds a `default` other than null beside a `$ref`, such as `.default()` on a schema with an id.
 - Drops a model with a nullable boolean literal, such as `z.literal(true).nullable()`, and writes three equal classes for any other nullable enum.
+- Cannot parse a nullable extended reference, such as `User.extend({ ... }).nullable()` in Hono, that is a shared schema of its own. In a property it can.
 - Reads a boolean `const` as any boolean, so it can read a value of a union tagged with `true` and `false` as the wrong object.
 
 ### openapi-zod-client 1.18
