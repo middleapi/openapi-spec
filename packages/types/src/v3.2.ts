@@ -1308,8 +1308,9 @@ export interface SchemaObjectFields<T = unknown> {
 
   /**
    * The data type of the schema: a string or an array of unique strings.
-   * `"null"` is a first-class type value. Note that keywords and formats do
-   * not implicitly require the expected type; use `type` to constrain it.
+   * `"null"` is a first-class type value (replacing OpenAPI 3.0's `nullable`
+   * keyword, e.g. `type: ["string", "null"]`). Note that keywords and formats
+   * do not implicitly require the expected type; use `type` to constrain it.
    * Schema Objects that do not contain `type` MUST be considered to allow all
    * types during schema inspection: raw binary content omits `type`, while
    * encoded binary uses `type: "string"` with `contentEncoding`.
