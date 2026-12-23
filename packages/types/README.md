@@ -87,7 +87,7 @@ for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, Pat
 
 ### Typing extension fields
 
-Extension fields (`x-`) are `unknown`. To type your own, add them to `SpecificationExtensions` for every object that takes extensions, in all versions at once, or to one object, such as `OperationObject`, in each version you use. Schemas from 3.1 on are separate: add to `SchemaObjectFields`, which takes keywords of any name, also in each version you use. Do this in a file that imports from the same module:
+Extension fields (`x-`) are `unknown`. To type your own, add them to `SpecificationExtensions` for every object that takes extensions, in all versions at once, or to one object, such as `OperationObject`, in each version you use. Add everything for `SpecificationExtensions` through the same version module, because TypeScript can silently drop fields added through a second one. Schemas from 3.1 on are separate: add to `SchemaObjectFields`, which takes keywords of any name, also in each version you use. Do this in a file that imports from the same module:
 
 ```ts
 import type {} from '@openapi-spec/types/v3.1'
