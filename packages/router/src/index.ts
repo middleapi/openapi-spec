@@ -188,7 +188,13 @@ export class Router<T> {
       // Without `{`, every segment is literal text, and without `%`, it reads the same decoded.
       key = trimTrailingSlash(path)
       if (key.includes('%')) {
-        key = decodedKey(key)
+        key = decodePath(key)
+        // Static paths hold no `%`, and no `/` inside a segment, once decoded.
+        // Paths with `{` wait in `pending`, so one whose decoded text has a
+        // `{` waits there too, keeping the first of two that read the same.
+        if (/[%{]/.test(key)) {
+          key = undefined
+        }
       }
     }
     let routes = this.methods.get(method)
@@ -232,14 +238,10 @@ export class Router<T> {
       }
     }
 
-    // A path without `%2F` decodes whole, as static paths are kept, and splits
-    // into its decoded segments. A path with `%2F` or a malformed escape stays
-    // as it is, and its segments decode one at a time. A regex finds `%2F` in
-    // one pass, where `includes` costs more with each `%` in the path. `shapes`
-    // is not used here: reading decoded strings as well slows `shapeOf` for
-    // every request.
+    // `shapes` is not used here: reading decoded strings as well slows `shapeOf`
+    // for every request.
     const encoded = path.includes('%')
-    const decoded = encoded && !/%2f/i.test(path) ? decode(path) : path
+    const decoded = encoded ? decodePath(path) : path
     if (encoded && statics.has(decoded)) {
       return { data: statics.get(decoded) as T, params: undefined }
     }
@@ -267,14 +269,13 @@ export class Router<T> {
 }
 
 /**
- * The static key of a path with `%` and no `{`, or `undefined` for one that
- * waits in `pending`. Static paths hold no `%`, and no `/` inside a segment,
- * once decoded. Paths with `{` wait in `pending`, so one whose decoded text has
- * a `{` waits there too, keeping the first of two that read the same.
+ * Decodes a path whole, as static paths are kept, so that it splits into its
+ * decoded segments. A path with `%2F` or a malformed escape stays as it is, and
+ * its segments decode one at a time. A regex finds `%2F` in one pass, where
+ * `includes` costs more with each `%` in the path.
  */
-function decodedKey(path: string): string | undefined {
-  const decoded = decode(path)
-  return /%2f/i.test(path) || /[%{]/.test(decoded) ? undefined : decoded
+function decodePath(path: string): string {
+  return /%2f/i.test(path) ? path : decode(path)
 }
 
 /**
