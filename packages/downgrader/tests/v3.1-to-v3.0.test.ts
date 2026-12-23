@@ -5689,7 +5689,7 @@ describe('unusual input', () => {
   })
 
   it('merges a cyclic tuple item schema with itself', () => {
-    const item: Record<string, any> = { type: 'object', properties: {} }
+    const item: Record<string, any> = { type: 'object', description: 'node', properties: {} }
     item.properties.self = item
     const out = downgradeSchemaV31ToV30({
       type: 'array',

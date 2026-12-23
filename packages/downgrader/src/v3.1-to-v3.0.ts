@@ -652,10 +652,12 @@ function convertTuple(
   // the tuple, as in `[price, quantity]`, says nothing about the others.
   const variants = new Map<unknown, unknown>()
   for (const item of all) {
-    const bare = withoutAnnotations(item)
+    const itemKey = jsonKey(item)
+    // A cyclic item is only equal to itself, not to its copy.
+    const bare = itemKey === item ? item : withoutAnnotations(item)
     const key = jsonKey(bare)
     const known = variants.get(key)
-    variants.set(key, known === undefined || jsonKey(known) === jsonKey(item) ? item : bare)
+    variants.set(key, known === undefined || jsonKey(known) === itemKey ? item : bare)
   }
   const [first, ...rest] = Array.from(variants.values(), (item) => convertSchema(item, ctx))
   if (rest.length === 0) {
