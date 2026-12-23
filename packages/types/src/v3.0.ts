@@ -916,7 +916,8 @@ export interface LinkObject extends SpecificationExtensions {
   /**
    * The name of an existing, resolvable OAS operation, as defined with a
    * unique `operationId`. This field is mutually exclusive of the
-   * `operationRef` field.
+   * `operationRef` field, which is preferred in a description split over several
+   * documents, where operation ids can clash.
    */
   operationId?: string | undefined
   /**
@@ -1379,6 +1380,9 @@ export interface DiscriminatorObject {
    * relative URI reference rather than a schema name, authors MUST prefix it
    * with the `"."` path segment (e.g. `"./foo"`). Mapping keys MUST be string
    * values.
+   *
+   * In a description split over several documents, use URI references: how a
+   * schema name resolves there is implementation-defined.
    */
   mapping?: Record<string, string> | undefined
 }
