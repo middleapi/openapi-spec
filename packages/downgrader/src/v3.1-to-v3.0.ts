@@ -632,19 +632,26 @@ function convertAdditional(value: unknown, ctx: Context): unknown {
 }
 
 // 3.0 lacks `patternProperties`. With no other names allowed, as schemars
-// writes a map with integer keys, each value matches one of its schemas.
-// Otherwise a value may be anything.
+// writes a map with integer keys, or with one pattern that matches every name,
+// as TypeBox writes a record, each value matches one of its schemas. Otherwise
+// a value may be anything.
 function convertPatternProperties(
   patternProperties: Record<string, unknown>,
   additional: unknown,
   ctx: Context,
 ): unknown {
-  const values = Object.values(patternProperties).filter((value) => value !== undefined)
-  if (additional !== false) {
+  const patterns = Object.keys(patternProperties).filter(
+    (pattern) => patternProperties[pattern] !== undefined,
+  )
+  if (additional !== false && !(patterns.length === 1 && MATCHES_ALL.test(patterns[0]!))) {
     return true
   }
+  const values = patterns.map((pattern) => patternProperties[pattern])
   return convertAdditional(values.length > 1 ? { anyOf: values } : (values[0] ?? false), ctx)
 }
+
+// `.` matches no line break, so a name that holds one had no schema to match.
+const MATCHES_ALL = /^\^?(?:\.\*|\(\.\*\))\$?$/
 
 function loosened(out: object): object {
   LOOSE.add(out)
@@ -1573,7 +1580,9 @@ function finishSchema(
   }
   // Code generators read a missing one as allowing no other properties.
   if (schema.patternProperties !== undefined && out.additionalProperties === undefined) {
-    out.additionalProperties = true
+    out.additionalProperties =
+      !isRecord(schema.patternProperties) ||
+      convertPatternProperties(schema.patternProperties, undefined, ctx)
   }
   convertType(out, schema.type)
   // Written 3.0-style in a 3.1 document, it can only mean what it means in 3.0.
