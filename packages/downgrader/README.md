@@ -194,6 +194,7 @@ Accepts the default OAS dialect, which adds `discriminator`, `xml`, `externalDoc
 | [`enum`][js-enum] with no `type`                                                                               | Gains the `type` its values share, and `nullable: true` when it holds null. Values of several types become a union with one `enum` per type.                                       |
 | Empty [`enum`][js-enum], which 3.0 forbids                                                                     | `allOf: [{ not: {} }]`, which also rejects every value.                                                                                                                            |
 | Numeric [`exclusiveMinimum`][js-exclusive-minimum] and [`exclusiveMaximum`][js-exclusive-maximum]              | `minimum` and `maximum` with a boolean beside them, unless the schema has a stricter one.                                                                                          |
+| [`default`][js-default] of another type than the `type` beside it                                              | Removed, since 3.0 forbids it. ogen refuses a document with one.                                                                                                                   |
 | [`examples`][js-examples]                                                                                      | The first entry fills `example` when that is missing.                                                                                                                              |
 | [`prefixItems`][js-prefix-items], or an array of `items` as in draft-07                                        | `items` matching any of the tuple's item schemas, or `{}` when it allows more items of any kind. A tuple closed by `items: false` or `additionalItems: false` gets `maxItems`.     |
 | An array without `items`, or an empty `required`                                                               | `items: {}`, and no `required`, as 3.0 demands.                                                                                                                                    |
@@ -261,6 +262,7 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
 [js-const]: https://json-schema.org/draft/2020-12/json-schema-validation#name-const
 [js-exclusive-minimum]: https://json-schema.org/draft/2020-12/json-schema-validation#name-exclusiveminimum
 [js-exclusive-maximum]: https://json-schema.org/draft/2020-12/json-schema-validation#name-exclusivemaximum
+[js-default]: https://json-schema.org/draft/2020-12/json-schema-validation#name-default
 [js-examples]: https://json-schema.org/draft/2020-12/json-schema-validation#name-examples
 [js-prefix-items]: https://json-schema.org/draft/2020-12/json-schema-core#name-prefixitems
 [js-content-encoding]: https://json-schema.org/draft/2020-12/json-schema-validation#name-contentencoding

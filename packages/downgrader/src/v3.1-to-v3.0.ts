@@ -1779,6 +1779,17 @@ function finishSchema(
   if (out.type === 'array' && out.items === undefined) {
     out.items = {}
   }
+  // 3.0 requires a `default` to match the `type` beside it. ogen stops at any
+  // other, and OpenAPI Generator at some, such as the `"Files"` Elysia writes
+  // for an array of files.
+  if (
+    typeof out.type === 'string' &&
+    out.default !== undefined &&
+    !isOfType(out.default, out.type) &&
+    !(out.default === null && out.nullable === true)
+  ) {
+    delete out.default
+  }
   if (Array.isArray(schema.examples) && schema.examples.length > 0 && out.example === undefined) {
     out.example = clone(schema.examples[0])
   }
