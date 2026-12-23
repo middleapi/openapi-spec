@@ -65,6 +65,7 @@ import type { OpenAPIObject, PathItemObject } from '@openapi-spec/types/v3.1'
 
 declare const doc: OpenAPIObject
 
+// 3.2 adds `query`, and `additionalOperations` for any other method
 const methods = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'] as const
 for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, PathItemObject>)) {
   if (!path.startsWith('/')) continue
