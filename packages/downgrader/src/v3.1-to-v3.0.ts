@@ -1645,14 +1645,19 @@ function finishSchema(
   if (exclusiveMaximum === true && typeof maximum === 'number') {
     out.exclusiveMaximum = true
   }
-  if (repeatsType(schema, ctx)) {
+  // Written 3.0-style in a 3.1 document, `nullable` can only mean what it means
+  // in 3.0.
+  if (schema.nullable === true && schema.type !== undefined && !hasType(schema.type, 'null')) {
+    convertType(out, [schema.type, 'null'].flat())
+    loose = true
+  } else if (repeatsType(schema, ctx)) {
     delete out.type
   } else {
     convertType(out, schema.type)
   }
-  // Written 3.0-style in a 3.1 document, it can only mean what it means in 3.0.
-  if (schema.nullable === true && typeof out.type === 'string' && out.nullable !== true) {
-    out.nullable = true
+  // A nullable enum that lacks null, as many write by hand, rejects null.
+  if (out.nullable === true && Array.isArray(out.enum) && !out.enum.includes(null)) {
+    out.enum = [...out.enum, null]
     loose = true
   }
   // Only null matches it. `enum` is set again to follow `type` and `nullable`.
