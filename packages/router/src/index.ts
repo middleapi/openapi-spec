@@ -360,11 +360,12 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
 
   // oRPC tests each pending lazy router's prefix on every request, so the
   // literal start is compared as text first. The char that must follow it is
-  // checked before `startsWith`, as it rules out most paths more cheaply. A
-  // path is read segment by segment only past the text, or if it has `%` with
-  // only the start of the text before it, which could decode to the rest.
+  // checked first, as it rules out most paths more cheaply. `lastIndexOf` from
+  // 0 beats `startsWith`, as in `matchesTemplate`. A path is read segment by
+  // segment only past the text, or if it has `%` with only the start of the
+  // text before it, which could decode to the rest.
   return (pathname) =>
-    (pathname[text.length] ?? '/') === '/' && pathname.startsWith(text)
+    (pathname[text.length] ?? '/') === '/' && (text === '' || pathname.lastIndexOf(text, 0) === 0)
       ? rest.length === 0 || matchesHead(rest, pathname, text.length + 1)
       : pathname.includes('%') &&
         text.startsWith(pathname.slice(0, pathname.indexOf('%'))) &&
