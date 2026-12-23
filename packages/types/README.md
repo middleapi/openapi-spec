@@ -58,7 +58,7 @@ const status = {
 const tags = [{ name: 'pets' }] as const satisfies TagObject[]
 ```
 
-### Reading a document
+### Reading and building a document
 
 ```ts
 import type { OpenAPIObject, PathItemObject } from '@openapi-spec/types/v3.1'
@@ -74,6 +74,7 @@ for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, Pat
 ```
 
 - `paths`, path items and `responses` take only the keys the specification allows, `x-` extensions among them. So `Object.entries` gives `any` without a cast like the one above, and a key typed as plain `string` needs one too: ``paths[path as `/${string}`]``, `pathItem[method as 'get']`, `responses[status as '200']`. A status code typed as `number` works as is.
+- To build a document without those casts, collect into plain records and assign them at the end: `paths` accepts a `Record<string, PathItemObject>`, a path item a `Record<string, OperationObject>`, and `responses` a `Record<string, ResponseObject>`.
 - To tell versions apart, wrap the check in a type guard, since TypeScript learns nothing from `startsWith`: `(doc: OpenAPIV3_0.OpenAPIObject | OpenAPIV3_1.OpenAPIObject): doc is OpenAPIV3_0.OpenAPIObject => doc.openapi.startsWith('3.0')`.
 - Many fields also accept a `ReferenceObject`, which `!('$ref' in value)` rules out. In `filter`, write the type out: `(param): param is ParameterObject => !('$ref' in param)`.
 - From 3.1 on a schema can be `true` or `false`, so check `typeof schema === 'object'` before reading its keywords. `SchemaObjectFields` is the type of the object form.
