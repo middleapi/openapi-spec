@@ -59,7 +59,7 @@ interface TemplateChild<T> extends Template {
 }
 
 interface Node<T> {
-  /** The literal children by their text, once there are two or more. */
+  /** The literal children by their text, once one is not enough. */
   literals: Map<string, Node<T>> | undefined
   /** The text of the only literal child, if there is just one. */
   literal: string | undefined
@@ -498,19 +498,17 @@ function insert<E extends { readonly key: string }>(sorted: E[], entry: E): E {
   return sorted[index]!
 }
 
+/** The literal child of `node` for a decoded segment, added if it is new. */
 function literalChild<T>(node: Node<T>, segment: string): Node<T> {
-  if (!node.literals) {
-    if (!node.literalNode) {
-      node.literal = segment
-      return (node.literalNode = { ...EMPTY_NODE })
-    }
-    if (segment === node.literal) {
-      return node.literalNode
-    }
-    node.literals = new Map()
-    node.literals.set(node.literal!, node.literalNode)
-    node.literal = undefined
+  if (!node.literalNode) {
+    node.literal = segment
+    return (node.literalNode = { ...EMPTY_NODE })
   }
+
+  // The only child asked for again moves to a map too, which is rare, as
+  // `expand` keeps the nodes of the parts a route shares with the one before.
+  node.literals ??= new Map<string, Node<T>>().set(node.literal!, node.literalNode)
+  node.literal = undefined
 
   const child = node.literals.get(segment) ?? { ...EMPTY_NODE }
   node.literals.set(segment, child)
