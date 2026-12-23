@@ -37,13 +37,7 @@ Each version module targets the latest patch release of its minor line:
 // A whole version as a namespace, handy when mixing versions in one file
 import type * as OpenAPIV3_0 from '@openapi-spec/types/v3.0'
 // Or the types of one version directly
-import type {
-  OpenAPIObject,
-  PathItemObject,
-  SchemaObject,
-  TagObject,
-} from '@openapi-spec/types/v3.1'
-import * as z from 'zod'
+import type { OpenAPIObject, SchemaObject, TagObject } from '@openapi-spec/types/v3.1'
 
 const doc: OpenAPIObject = {
   openapi: '3.1.2',
@@ -62,24 +56,39 @@ const status = {
 // `as const satisfies` keeps the literal types (TypeScript 5.3 or later). Without
 // `satisfies`, `as const` makes arrays readonly, which the types don't accept
 const tags = [{ name: 'pets' }] as const satisfies TagObject[]
+```
 
-// Schemas from other libraries, such as Zod, or passed to them often need a cast
-const user = z.toJSONSchema(z.object({ id: z.string() })) as SchemaObject
+### Reading a document
 
-// Looping over `paths`, a path item or `responses` gives `any` without a cast, since they
-// take only certain keys, `x-` extensions among them. Naming the methods needs no cast
+```ts
+import type { OpenAPIObject, PathItemObject } from '@openapi-spec/types/v3.1'
+
+declare const doc: OpenAPIObject
+
 const methods = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'] as const
 for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, PathItemObject>)) {
   if (!path.startsWith('/')) continue
   for (const method of methods) console.log(method, path, item[method]?.summary)
 }
+```
 
-// Tools that take `Record<string, unknown>` reject `doc` itself but accept a copy
-const record: Record<string, unknown> = { ...doc }
+- `paths`, path items and `responses` take only the keys the specification allows, `x-` extensions among them. So `Object.entries` gives `any` without a cast like the one above, and a key typed as plain `string` needs one too: ``paths[path as `/${string}`]``, `pathItem[method as 'get']`, `responses[status as '200']`. A status code typed as `number` works as is.
+- Many fields also accept a `ReferenceObject`, which `!('$ref' in value)` rules out. In `filter`, write the type out: `(param): param is ParameterObject => !('$ref' in param)`.
+- From 3.1 on a schema can be `true` or `false`, so check `typeof schema === 'object'` before reading its keywords. `SchemaObjectFields` is the type of the object form.
 
-// Extension fields (`x-`) are `unknown`. To type your own, add them to one object, such
-// as `InfoObject`, or to `SpecificationExtensions` for every object that takes extensions,
-// except schemas from 3.1 on. Do this in a file that imports from the same module
+### Working with other libraries
+
+- An imported `openapi.json` needs a cast, `json as OpenAPIObject`, because TypeScript reads its values as plain `string`. So does a document typed by another library, such as NestJS or `openapi-types`. If the cast fails too, write `doc as unknown as OpenAPIObject`.
+- Schemas from other libraries, or passed to them, often need a cast: `z.toJSONSchema(user) as SchemaObject`.
+- Tools that take `Record<string, unknown>` reject `doc` itself but accept a copy, `{ ...doc }`.
+
+### Typing extension fields
+
+Extension fields (`x-`) are `unknown`. To type your own, add them to one object, such as `InfoObject`, or to `SpecificationExtensions` for every object that takes extensions, except schemas from 3.1 on. Do this in a file that imports from the same module:
+
+```ts
+import type {} from '@openapi-spec/types/v3.1'
+
 declare module '@openapi-spec/types/v3.1' {
   interface SpecificationExtensions {
     'x-internal'?: boolean
@@ -91,13 +100,9 @@ declare module '@openapi-spec/types/v3.1' {
 
 - Type names follow the specification's section names: `InfoObject`, `PathItemObject`, `SchemaObject`, and so on.
 - Fields the specification marks as deprecated carry an `@deprecated` tag.
-- Many fields also accept a `ReferenceObject`, which `!('$ref' in value)` rules out. In `filter`, write the type out: `(param): param is ParameterObject => !('$ref' in param)`.
-- `paths`, path items and `responses` take only the keys the specification allows, so a key typed as plain `string` needs a cast: ``paths[path as `/${string}`]``, `pathItem[method as 'get']`, `responses[status as '200']`. A status code typed as `number` works as is.
-- From 3.1 on a schema can be `true` or `false`, so check `typeof schema === 'object'` before reading its keywords. `SchemaObjectFields` is the type of the object form.
+- Open-ended fields with well-known values, like `format`, suggest them in your editor and accept any other string.
 - From 3.1 on a schema accepts any keyword, as the specification allows, so typos and keywords removed since 3.0 compile. The one seen most is `nullable: true`, which no longer has an effect: write `type: ['string', 'null']` instead.
 - From 3.1 on `Omit` loses the field types of `SchemaObject` and `SchemaObjectFields`, because a schema can be a boolean and accepts any keyword. `Except` from [type-fest](https://github.com/sindresorhus/type-fest) keeps them.
-- An imported `openapi.json` needs a cast, `json as OpenAPIObject`, because TypeScript reads its values as plain `string`. So does a document typed by another library, such as NestJS or `openapi-types`. If the cast fails too, write `doc as unknown as OpenAPIObject`.
-- Open-ended fields with well-known values, like `format`, suggest them in your editor and accept any other string.
 - Rules the type system can express are enforced: allowed fields, value shapes, and version-specific literals such as `style` values. Rules it cannot express, like mutually exclusive fields or "at least one of", are stated in the JSDoc instead.
 
 The types are checked against the official example documents and the specification's own schema test corpus. See [tests/README.md](https://github.com/middleapi/openapi-spec/blob/main/packages/types/tests/README.md).
