@@ -79,6 +79,7 @@ const record: Record<string, unknown> = { ...doc }
 
 - Type names follow the specification's section names: `InfoObject`, `PathItemObject`, `SchemaObject`, and so on.
 - Fields the specification marks as deprecated carry an `@deprecated` tag.
+- From 3.1 on a schema can be `true` or `false`, so check `typeof schema === 'object'` before reading its keywords. `SchemaObjectFields` is the type of the object form.
 - Open-ended fields with well-known values, like `format`, suggest them in your editor and accept any other string.
 - Rules the type system can express are enforced: allowed fields, value shapes, and version-specific literals such as `style` values. Rules it cannot express, like mutually exclusive fields or "at least one of", are stated in the JSDoc instead.
 
