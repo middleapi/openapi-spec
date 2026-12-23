@@ -1849,5 +1849,5 @@ export interface SecurityRequirementObject {
    * contain a list of role names which are required for the execution, but
    * are not otherwise defined or exchanged in-band.
    */
-  [name: string]: string[]
+  [name: string]: string[] | undefined
 }

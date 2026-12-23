@@ -1632,5 +1632,5 @@ export interface SecurityRequirementObject {
    * required for the execution, but are not otherwise defined or exchanged
    * in-band.
    */
-  [name: string]: string[]
+  [name: string]: string[] | undefined
 }
