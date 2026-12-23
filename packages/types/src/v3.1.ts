@@ -1197,7 +1197,8 @@ export interface SchemaObjectFields<T = unknown> {
    * the base URI for relative references within the schema. This includes
    * `#/components/...`, which then points into this schema instead of the
    * OpenAPI document. References from outside to anything inside the schema
-   * SHOULD start from its `$id`.
+   * SHOULD start from its `$id`. `$id` itself MUST NOT contain a non-empty
+   * fragment such as `#pet`; use `$anchor` for that.
    */
   $id?: string | undefined
   /**
@@ -1208,7 +1209,7 @@ export interface SchemaObjectFields<T = unknown> {
   $ref?: string | undefined
   /**
    * A plain-name fragment identifier for the enclosing schema, usable as a
-   * `$ref` target.
+   * `$ref` target. It MUST match `^[A-Za-z_][-A-Za-z0-9._]*$`.
    */
   $anchor?: string | undefined
   /**
@@ -1220,7 +1221,7 @@ export interface SchemaObjectFields<T = unknown> {
   $dynamicRef?: string | undefined
   /**
    * A plain-name fragment identifier that is a candidate target for
-   * `$dynamicRef` resolution.
+   * `$dynamicRef` resolution. It MUST match the same pattern as `$anchor`.
    */
   $dynamicAnchor?: string | undefined
   /**
@@ -1240,18 +1241,18 @@ export interface SchemaObjectFields<T = unknown> {
 
   /**
    * An instance is valid against this keyword if it is valid against all
-   * subschemas in this array. `allOf` offers model composition; with
-   * `discriminator`, polymorphism.
+   * subschemas in this array. The array MUST NOT be empty. `allOf` offers
+   * model composition; with `discriminator`, polymorphism.
    */
   allOf?: SchemaObject[] | undefined
   /**
    * An instance is valid against this keyword if it is valid against exactly
-   * one subschema in this array.
+   * one subschema in this array. The array MUST NOT be empty.
    */
   oneOf?: SchemaObject[] | undefined
   /**
    * An instance is valid against this keyword if it is valid against at least
-   * one subschema in this array.
+   * one subschema in this array. The array MUST NOT be empty.
    */
   anyOf?: SchemaObject[] | undefined
   /**
@@ -1280,8 +1281,8 @@ export interface SchemaObjectFields<T = unknown> {
    */
   dependentSchemas?: Record<string, SchemaObject> | undefined
   /**
-   * An array of subschemas applied positionally to the first items of an
-   * array instance (tuple validation).
+   * An array of subschemas applied positionally to the first items of an array
+   * instance (tuple validation). `prefixItems` itself MUST NOT be empty.
    */
   prefixItems?: SchemaObject[] | undefined
   /**
@@ -1332,15 +1333,16 @@ export interface SchemaObjectFields<T = unknown> {
   unevaluatedProperties?: SchemaObject | undefined
 
   /**
-   * The data type of the schema: a string or an array of unique strings.
-   * `"null"` is a first-class type value (replacing OpenAPI 3.0's `nullable`
-   * keyword, e.g. `type: ["string", "null"]`). Note that keywords and formats
-   * do not implicitly require the expected type; use `type` to constrain it.
+   * The data type of the schema: a string or a non-empty array of unique
+   * strings. `"null"` is a first-class type value (replacing OpenAPI 3.0's
+   * `nullable` keyword, e.g. `type: ["string", "null"]`). Note that keywords
+   * and formats do not implicitly require the expected type; use `type` to
+   * constrain it.
    */
   type?: SchemaObjectType | SchemaObjectType[] | undefined
   /**
-   * The instance is valid only if its value equals one of the elements in
-   * this array.
+   * The instance is valid only if its value equals one of the elements in this
+   * array. The array SHOULD NOT be empty, and its elements SHOULD be unique.
    */
   enum?: T[] | undefined
   /**

@@ -18,7 +18,7 @@ interface RouteParam {
   /** Its index in the split path, or a negative one from the end after the catch-all. */
   readonly index: number
   readonly catchAll: boolean
-  /** The literal text around it, if any. */
+  /** The literal text around it, if any. A catch-all param always has one, empty without text. */
   readonly template: Template | undefined
 }
 
@@ -46,12 +46,11 @@ interface CatchAll<T> extends Route<T> {
    * Tells catch-alls at a node apart, and sorts the more specific of two first.
    * For each segment after the param, from the last: `0` and its text for a
    * literal, `1` and its key for a template, or `2` for a param. Then `3`, so
-   * a longer tail sorts first, and last `0` and the key of `template`, or `1`
-   * without one.
+   * a longer tail sorts first, and the key of `template`.
    */
   readonly key: string
-  /** The literal text around the catch-all param in its segments, as in `x{+path}.json`. */
-  readonly template: Template | undefined
+  /** The literal text around the catch-all param, as in `x{+path}.json`, empty if there is none. */
+  readonly template: Template
 }
 
 /** A template at a node, with the child it leads to. */
@@ -445,7 +444,7 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
         first = toSegment(part, index) as RouteParam
         ;(params ??= []).push(first)
         if (first.catchAll) {
-          addCatchAll(child, parts, index, data, params, first.template)
+          addCatchAll(child, parts, index, data, params, first.template!)
           continue next
         }
         child =
@@ -473,10 +472,10 @@ function addCatchAll<T>(
   index: number,
   data: T,
   params: RouteParam[],
-  template: Template | undefined,
+  template: Template,
 ): void {
   const tail: Pattern[] = []
-  let order = template === undefined ? '31' : `30${template.key}`
+  let order = `3${template.key}`
   for (let i = index + 1; i < parts.length; i++) {
     const after = toSegment(parts[i]!, i - parts.length)
     if (typeof after === 'string') {
@@ -541,8 +540,9 @@ function toSegment(text: string, index: number): Segment {
   }
 
   const after = decode(parts[3]!)
+  const catchAll = parts[1] === '+'
   let template: Template | undefined
-  if (before || after) {
+  if (before || after || catchAll) {
     // The first character sorts the template with more literal text first (a
     // path is too short to wrap it), and JSON keeps one key from being the
     // start of another.
@@ -550,7 +550,7 @@ function toSegment(text: string, index: number): Segment {
       String.fromCharCode(65535 - before.length - after.length) + JSON.stringify([before, after])
     template = { before, after, key }
   }
-  return { name: parts[2]!, index, catchAll: parts[1] === '+', template }
+  return { name: parts[2]!, index, catchAll, template }
 }
 
 /**
@@ -694,15 +694,11 @@ function matchesCatchAll<T>(
 ): boolean {
   const end = segments.length - tail.length
 
-  // The catch-all param needs a segment, and a non-empty value.
-  if (end <= index || (end === index + 1 && segments[index] === '')) {
-    return false
-  }
-
-  // Its text starts the first of its segments and ends the last, which leaves
-  // a non-empty value between them unless it takes just one.
+  // The catch-all param needs a segment. Its text starts the first of its
+  // segments and ends the last, which leaves a non-empty value between them
+  // unless it takes just one.
   if (
-    template !== undefined &&
+    end <= index ||
     (end === index + 1
       ? !matchesTemplate(template, segments[index]!)
       : !segments[index]!.startsWith(template.before) ||
