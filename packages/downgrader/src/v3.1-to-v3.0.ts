@@ -1219,24 +1219,29 @@ function isSameBranch(a: unknown, b: unknown): boolean {
 }
 
 // oRPC 1.x and Zod write an optional value as a union with `{ not: {} }`, which
-// matches nothing, so it goes, and code generators read the value alone. oRPC
-// 1.x also writes a file with several media types as an `anyOf` of strings
-// with one media type each, which all become the same binary string. A
-// branch equal to the one before it matches the same values, so it goes too,
-// except in a `oneOf`, which rejects a value that two branches match.
-// Comparing only neighbors, as oRPC writes them, keeps the cost linear. A
-// lone branch, as Valibot also writes a union of one, takes the place of the
-// union when the schema around it holds only annotations that the branch lacks
-// or repeats. A `$ref`, whose siblings 3.0 ignores, moves to an `allOf` beside
-// them. NSwag and oapi-codegen then read a file upload, and `mergeNullable` a
-// nullable one as a pair. Returns whether several branches are left.
+// matches nothing, so it goes, and code generators read the value alone. A
+// union of only such branches, as oRPC 1.x writes an empty output, keeps one.
+// oRPC 1.x also writes a file with several media types as an `anyOf` of strings
+// with one media type each, which all become the same binary string. A branch
+// equal to the one before it matches the same values, so it goes too, except in
+// a `oneOf`, which rejects a value that two branches match. Comparing only
+// neighbors, as oRPC writes them, keeps the cost linear. A lone branch, as
+// Valibot also writes a union of one, takes the place of the union when the
+// schema around it holds only annotations that the branch lacks or repeats. A
+// `$ref`, whose siblings 3.0 ignores, moves to an `allOf` beside them. NSwag
+// and oapi-codegen then read a file upload, and `mergeNullable` a nullable one
+// as a pair. Returns whether several branches are left.
 function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boolean {
   const branches = out[key] as unknown[]
   const matching = branches.filter((branch) => !matchesNothing(branch))
-  const kept = matching.filter(
-    (branch, index) => index === 0 || key === 'oneOf' || !isSameBranch(matching[index - 1], branch),
-  )
-  if ((kept.length === branches.length && kept.length > 1) || kept.length === 0) {
+  const kept =
+    matching.length === 0
+      ? branches.slice(0, 1)
+      : matching.filter(
+          (branch, index) =>
+            index === 0 || key === 'oneOf' || !isSameBranch(matching[index - 1], branch),
+        )
+  if (kept.length === branches.length && kept.length > 1) {
     return true
   }
   out[key] = kept

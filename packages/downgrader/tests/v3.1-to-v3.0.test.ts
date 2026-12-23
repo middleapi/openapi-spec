@@ -2548,8 +2548,8 @@ describe('downgradeSchemaV31ToV30', () => {
         downgradeSchemaV31ToV30({ [key]: [{ type: 'string' }, { type: 'null' }, never] }),
       ).toEqual({ type: 'string', nullable: true })
       expect(downgradeSchemaV31ToV30({ [key]: [ref, refB, false] })).toEqual({ [key]: [ref, refB] })
-      // With no other branch, the union still rejects every value.
-      expect(downgradeSchemaV31ToV30({ [key]: [never, never] })).toEqual({ [key]: [never, never] })
+      // oRPC 1.x writes an empty output this way, which still rejects every value.
+      expect(downgradeSchemaV31ToV30({ [key]: [never, never] })).toEqual(never)
       // Not annotations, so the branch stays beside them.
       expect(downgradeSchemaV31ToV30({ [key]: [ref, never], minLength: 1 })).toEqual({
         [key]: [ref],
