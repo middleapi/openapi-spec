@@ -5,6 +5,7 @@ import type {
   ParameterObject,
   RequestBodyObject,
   ResponseObject,
+  SecuritySchemeObject,
   TagObject,
 } from './v3.2'
 
@@ -262,6 +263,12 @@ export const referencedHeaderContent = {
     'text/plain': { $ref: '#/components/mediaTypes/TraceId' },
   },
 } satisfies HeaderObject
+
+export const deprecatedSecuritySchemes = [
+  { deprecated: true, in: 'header', name: 'X-Api-Key', type: 'apiKey' },
+  { deprecated: true, type: 'mutualTLS' },
+  { deprecated: true, openIdConnectUrl: 'https://example.com', type: 'openIdConnect' },
+] satisfies SecuritySchemeObject[]
 
 export const customTagKind = { kind: 'group', name: 'pets' } satisfies TagObject
 
