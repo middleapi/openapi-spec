@@ -74,6 +74,14 @@ for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, Pat
 
 // Tools that take `Record<string, unknown>` reject `doc` itself but accept a copy
 const record: Record<string, unknown> = { ...doc }
+
+// Extension fields (`x-`) are `unknown`. This types one of your own on every
+// object that takes extensions, except schemas from 3.1 on
+declare module '@openapi-spec/types/v3.1' {
+  interface SpecificationExtensions {
+    'x-internal'?: boolean
+  }
+}
 ```
 
 ## Conventions
