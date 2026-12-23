@@ -1369,10 +1369,12 @@ function unwrapAllOf(branch: unknown, out: Record<string, unknown>): unknown {
     return branch
   }
   const { allOf, ...annotations } = branch
-  for (const name in annotations) {
-    if (!isAnnotation(name) || (Object.hasOwn(out, name) && !repeats(out, branch, name))) {
-      return branch
-    }
+  const isMovable = hasOnly(
+    annotations,
+    (name) => isAnnotation(name) && (!Object.hasOwn(out, name) || repeats(out, branch, name)),
+  )
+  if (!isMovable) {
+    return branch
   }
   Object.assign(out, annotations)
   return allOf[0]
