@@ -270,9 +270,6 @@ export interface PathsObject extends SpecificationExtensions {
    * paths with the same hierarchy but different templated names MUST NOT exist
    * as they are identical. In case of ambiguous matching, it is up to the
    * tooling to decide which one to use.
-   *
-   * Values of path parameters MUST NOT contain an unescaped `/`, `?` or `#`,
-   * so `/files/{path}` does not match `/files/a/b`.
    */
   [path: `/${string}`]: PathItemObject
 }
