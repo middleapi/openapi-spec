@@ -16,6 +16,7 @@ describe('params with text around them in a segment', () => {
     expectMatches(router, {
       '/files/report.json': ['/files/{name}.json', { name: 'report' }],
       '/files/a%20b.json': ['/files/{name}.json', { name: 'a b' }],
+      '/files/%2541.json': ['/files/{name}.json', { name: '%41' }],
       '/files/a.b.json': ['/files/{name}.json', { name: 'a.b' }],
       '/files/report%2Ejson': ['/files/{name}.json', { name: 'report' }],
       '/files/.json': undefined,
@@ -252,6 +253,15 @@ describe('a catch-all param with text around it', () => {
       '/a/x/v1': undefined,
       '/b/x/y:raw': ['/b/{+rest}:raw', { rest: 'x/y' }],
       '/b/x:raw/y': undefined,
+    })
+  })
+
+  it('keeps an encoded slash in its text inside one segment', () => {
+    expectMatches(routerOf('/a%2F{+path}', '/{+path}%2Fb'), {
+      '/a%2F1/c': ['/a%2F{+path}', { path: '1/c' }],
+      '/a/1/c': undefined,
+      '/c/1%2Fb': ['/{+path}%2Fb', { path: 'c/1' }],
+      '/c/1/b': undefined,
     })
   })
 
