@@ -365,7 +365,7 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   // segment only past the text, or if it has `%` with only the start of the
   // text before it, which could decode to the rest.
   return (pathname) =>
-    (pathname[text.length] ?? '/') === '/' && pathname.lastIndexOf(text, 0) === 0
+    (pathname[text.length] ?? '/') === '/' && (text === '' || pathname.lastIndexOf(text, 0) === 0)
       ? rest.length === 0 || matchesHead(rest, pathname, text.length + 1)
       : pathname.includes('%') &&
         text.startsWith(pathname.slice(0, pathname.indexOf('%'))) &&
