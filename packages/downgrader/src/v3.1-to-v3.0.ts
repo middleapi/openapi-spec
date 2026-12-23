@@ -171,8 +171,9 @@ const cutHolders = new Set<unknown>()
 // The input of `downgradeSchemaV31ToV30`, whose own keys `$ref`s can point into.
 let schemaRoot: unknown
 
-// Whether a schema holds a `$ref` that is no JSON Pointer, for `pointIdRefs`.
-let hasNamedRef = false
+// Whether a schema holds a `$ref` that is no JSON Pointer from the root, for
+// `pointInnerRefs`.
+let hasInnerRef = false
 
 // Converted properties, components, array items, and map values that are only
 // null, or a union that may become that.
@@ -600,13 +601,13 @@ function markLoose(schema: unknown): void {
 
 function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
   if (!isInlined(ref, ctx)) {
-    hasNamedRef ||= !ref.startsWith('#')
     for (const key of ['/allOf/', '/anyOf/', '/oneOf/']) {
       for (let at = ref.indexOf(key); at !== -1; at = ref.indexOf(key, at + 1)) {
         branchTargets.add(resolvePointer(ref.slice(0, at), ctx))
       }
     }
     const target = resolvePointer(ref, ctx)
+    hasInnerRef ||= !ref.startsWith('#') || (target === undefined && DEFS_REF.test(ref))
     refTargets.add(target)
     const out = { $ref: ref }
     return losesInTarget(ref, target, ctx) ? loosened(out) : out
@@ -2427,12 +2428,18 @@ function idPointers(schemas: unknown, pointer: string): [id: unknown, pointer: s
 // Stands for the `$id` of the target of a `$recursiveRef`.
 const RECURSIVE = Symbol('$recursiveAnchor')
 
+// Stands for the `$id` of the outermost schema that holds definitions.
+const DEFS = Symbol('$defs')
+const DEFS_REF = /^#\/(?:\$defs|definitions)\//
+
 // TypeBox writes a recursive schema, also in an Elysia document, with a `$ref`
 // to the `$id` of a schema around it or in the `$defs` around it. 3.0 has no
 // `$id`, so each such `$ref`, or one to the `$id` of a component, becomes a
 // JSON Pointer here, in place, and so does each `$recursiveRef: "#"` where
-// `outer` holds its target. Returns whether any did.
-function pointIdRefs(
+// `outer` holds its target. A schema that Zod or Pydantic wrote on its own, put
+// into a document as it is, reads `#/$defs/Pet` from itself, not from the
+// document. Returns whether any `$ref` changed.
+function pointInnerRefs(
   value: unknown,
   pointer: string,
   outer: ReadonlyMap<unknown, string>,
@@ -2447,15 +2454,22 @@ function pointIdRefs(
   if (typeof node.$id === 'string') {
     inner.push([node.$id, pointer])
   }
+  if (!outer.has(DEFS) && (isRecord(node.$defs) || isRecord(node.definitions))) {
+    inner.push([DEFS, pointer])
+  }
   const pointers = inner.length === 0 ? outer : new Map([...outer, ...inner])
-  const target = pointers.get(node.$recursiveRef === '#' ? RECURSIVE : node.$ref)
+  const { $ref } = node
+  const target =
+    typeof $ref === 'string' && DEFS_REF.test($ref) && pointers.has(DEFS)
+      ? `${pointers.get(DEFS)}${$ref.slice(1)}`
+      : pointers.get(node.$recursiveRef === '#' ? RECURSIVE : $ref)
   if (target !== undefined) {
     node.$ref = target
     delete node.$recursiveRef
   }
   let changed = target !== undefined
   for (const key of Object.keys(node)) {
-    changed = pointIdRefs(node[key], pointTo(pointer, key), pointers, seen) || changed
+    changed = pointInnerRefs(node[key], pointTo(pointer, key), pointers, seen) || changed
   }
   return changed
 }
@@ -2479,7 +2493,7 @@ function pointRecursiveRefs(root: unknown): unknown {
     }
     const copy = clone(schema)
     const pointer = pointTo('#/components/schemas', name)
-    pointIdRefs(copy, pointer, new Map([[RECURSIVE, pointer]]), new Set())
+    pointInnerRefs(copy, pointer, new Map([[RECURSIVE, pointer]]), new Set())
     return [name, copy]
   })
   return {
@@ -2491,14 +2505,14 @@ function pointRecursiveRefs(root: unknown): unknown {
 function downgradeV30(input: unknown, convert: Convert): unknown {
   const root = pointRecursiveRefs(input)
   const out = convertRoot(root, convert)
-  if (!hasNamedRef) {
+  if (!hasInnerRef) {
     return out
   }
   // Rare, so found while converting, not by a walk before it.
   const copy = clone(root)
   const components = isRecord(copy) && isRecord(copy.components) ? copy.components : {}
   const ids = new Map(idPointers(components.schemas, '#/components/schemas'))
-  return pointIdRefs(copy, '#', ids, new Set()) ? convertRoot(copy, convert) : out
+  return pointInnerRefs(copy, '#', ids, new Set()) ? convertRoot(copy, convert) : out
 }
 
 function convertRoot(root: unknown, convert: Convert): unknown {
@@ -2524,7 +2538,7 @@ function convertRoot(root: unknown, convert: Convert): unknown {
 }
 
 function convertOnce(root: unknown, convert: Convert): unknown {
-  hasNamedRef = false
+  hasInnerRef = false
   try {
     const ctx = createContext(root)
     schemaRoot = convert === convertSchema ? root : undefined

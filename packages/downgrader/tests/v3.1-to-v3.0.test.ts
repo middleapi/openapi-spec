@@ -3587,6 +3587,30 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
+    it('reads a $ref into $defs from the schema around it that Zod or Pydantic wrote on its own', () => {
+      const pet = { type: 'object' as const, properties: { name: { type: 'string' as const } } }
+      const schemas = {
+        // Only the outermost `$defs` counts, as `#` is the schema it was written for.
+        Zod: {
+          properties: {
+            pet: { $ref: '#/$defs/__schema0' },
+            inner: { items: { $ref: '#/$defs/__schema0/properties/name' }, $defs: {} },
+          },
+          $defs: { __schema0: pet },
+        },
+        // As zod-to-json-schema writes a schema with a name.
+        Named: { $ref: '#/definitions/Named', definitions: { Named: pet } },
+        Lost: { $ref: '#/$defs/Pet' },
+      }
+      const input = structuredClone(schemas)
+      expect(convert({ components: { schemas: input } }).components?.schemas).toEqual({
+        Zod: { properties: { pet, inner: { items: { type: 'string' } } } },
+        Named: pet,
+        Lost: { $ref: '#/$defs/Pet' },
+      })
+      expect(input).toEqual(schemas)
+    })
+
     it('points a $ref to the $id of a component at that component', () => {
       const document = (schemas: Record<string, OpenAPIV3_1.SchemaObject>) =>
         downgradeSpecV31ToV30({
