@@ -3481,6 +3481,32 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('drops a nullable type that only repeats those of the union beside it, as SmallRye writes it', () => {
+    const user = { $ref: '#/components/schemas/User' }
+    const none = { type: 'null' }
+    const onlyNull = { type: 'boolean', nullable: true, enum: [null] }
+    expect(
+      convert({
+        components: {
+          schemas: {
+            User: { type: 'object' },
+            Ref: { type: ['object', 'null'], description: 'd', anyOf: [user, none] },
+            Enum: { type: ['string', 'null'], anyOf: [{ type: 'string', enum: ['a'] }, none] },
+            // The type narrows these.
+            Other: { type: ['string', 'null'], anyOf: [user, none] },
+            Untyped: { type: ['string', 'null'], anyOf: [{ minLength: 1 }, none] },
+          } as any,
+        },
+      }).components?.schemas,
+    ).toEqual({
+      User: { type: 'object' },
+      Ref: { description: 'd', oneOf: [user, onlyNull] },
+      Enum: { type: 'string', nullable: true, enum: ['a', null] },
+      Other: { type: 'string', nullable: true, oneOf: [user, onlyNull] },
+      Untyped: { type: 'string', nullable: true, anyOf: [{ minLength: 1 }, onlyNull] },
+    })
+  })
+
   it('reads type null beside a $ref, an allOf, or a union as a nullable one, as Java and .NET write it', () => {
     const user = { $ref: '#/components/schemas/User' }
     const none = { type: 'boolean', nullable: true, enum: [null] }

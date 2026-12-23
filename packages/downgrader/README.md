@@ -226,6 +226,7 @@ An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as
 | A `$ref` to a schema that already admits null           | In an `anyOf` with nothing beside it, the `$ref` alone.                      |
 | Anything else, such as a `$ref`, an `allOf`, or a union | Both branches stay, as a `oneOf` when the other one is known to reject null. |
 
+- A nullable `type` that only repeats those of the pair beside it, as SmallRye writes, is removed.
 - Both branches also stay when the schema around the pair has a `type` or an `enum` that the other branch has too, or another keyword with a different value.
 - `type: "null"` beside a `$ref`, an `allOf`, or a union, as swagger-core and Swashbuckle write a nullable one, matches at most null. It is read as such a pair.
 - A `oneOf` of null and `{}`, as drf-spectacular writes a nullable JSON field, rejects null, as both match it. It is read as an `anyOf`.
