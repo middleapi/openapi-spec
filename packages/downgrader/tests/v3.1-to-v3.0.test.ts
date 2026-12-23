@@ -932,6 +932,10 @@ describe('downgradeSchemaV31ToV30', () => {
           },
         },
       })
+      // As oRPC 1.x writes an optional one.
+      expect(property({ anyOf: [{ type: 'null' }, { not: {} }] })).toEqual({
+        properties: { a: onlyNullProperty },
+      })
       expect(property({ type: 'array', items: { type: 'null' } })).toEqual({
         properties: {
           a: {

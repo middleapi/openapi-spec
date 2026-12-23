@@ -163,6 +163,9 @@ let schemaRoot: unknown
 // Whether a schema holds a `$ref` that is no JSON Pointer, for `pointIdRefs`.
 let hasNamedRef = false
 
+// Converted properties that are only null, or a union that may become that.
+const nullableProperties: Record<string, unknown>[] = []
+
 // Pairs of null and a `$ref` that became the `$ref` alone, with their branches.
 const collapsedPairs: [schema: Record<string, unknown>, anyOf: unknown[]][] = []
 
@@ -1826,17 +1829,15 @@ function hasNullBranch(branches: unknown): boolean {
   )
 }
 
-// OpenAPI Generator writes an enum of only null as code that does not compile in
-// Java, C#, and Rust, and its TypeScript client stops at one, so a property that
-// only null matches rules out both booleans instead.
 function convertProperty(value: unknown, ctx: Context): unknown {
   const out = convertSchema(value, ctx)
-  if (!isRecord(out) || !isOnlyNull(out.enum) || out.type !== 'boolean' || out.not !== undefined) {
-    return out
+  if (
+    isRecord(out) &&
+    (out.anyOf !== undefined || out.oneOf !== undefined || isOnlyNull(out.enum))
+  ) {
+    nullableProperties.push(out)
   }
-  const { enum: _, ...rest } = out
-  const property = { ...rest, not: { enum: [true, false] } }
-  return isLoose(out) ? loosened(property) : property
+  return out
 }
 
 function convertSchema(value: unknown, ctx: Context): unknown {
@@ -2116,6 +2117,15 @@ function convertRoot(root: unknown, convert: Convert): unknown {
         }
       }
     }
+    // OpenAPI Generator writes an enum of only null as code that does not compile
+    // in Java, C#, and Rust, and its TypeScript client stops at one, so a property
+    // that only null matches rules out both booleans instead.
+    for (const property of nullableProperties) {
+      if (isOnlyNull(property.enum) && property.type === 'boolean' && property.not === undefined) {
+        delete property.enum
+        property.not = { enum: [true, false] }
+      }
+    }
     // A loop of such `$ref`s, which in 3.1 admits only null, would match
     // nothing, so each keeps its pair.
     if (collapsedPairs.length > 0) {
@@ -2129,6 +2139,7 @@ function convertRoot(root: unknown, convert: Convert): unknown {
   } finally {
     // Cleared even when conversion throws, so nothing keeps the input alive.
     nullableUnions.length = 0
+    nullableProperties.length = 0
     unionTargets.clear()
     allOfSchemas.length = 0
     allOfTargets.clear()
