@@ -939,7 +939,7 @@ function partTags(schema: unknown, ctx: Context): Tags[] {
 function addMapping(discriminator: Record<string, unknown>, branches: unknown, ctx: Context): void {
   const mapping = new Map<unknown, string>()
   for (const branch of Array.isArray(branches) ? branches : []) {
-    const ref = getRef(branch)
+    const ref = getAnnotatedRef(branch, ctx)
     const tags = partTags(branch, ctx).flatMap(
       ({ values }) => values.get(discriminator.propertyName as string)?.values ?? [],
     )

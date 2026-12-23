@@ -3124,7 +3124,10 @@ describe('downgradeSchemaV31ToV30', () => {
       for (const kind of [{ type: 'string' }, { const: 1 }, { const: 'cat' }] as const) {
         expect(mapped([cat, dog, other], kind)).toBeUndefined()
       }
+      // A branch that does not stay a bare `$ref`.
       expect(mapped([cat, tag({ const: 'fox' })], {})).toBeUndefined()
+      expect(mapped([cat, { ...dog, minProperties: 2 }], {})).toBeUndefined()
+      expect(mapped([cat, { ...dog, description: 'd' }], {})).toEqual(mapping)
       expect(mapped([], {})).toBeUndefined()
     })
 
