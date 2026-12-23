@@ -3485,7 +3485,7 @@ describe('downgradeSchemaV31ToV30', () => {
   it('makes additionalProperties beside patternProperties true, which allows what patternProperties did', () => {
     const patternProperties = { '^x-': { type: 'string' } } as const
     // As Zod writes a loose record, and Effect a record with number keys.
-    for (const additionalProperties of [undefined, true, false, { type: 'number' }] as const) {
+    for (const additionalProperties of [undefined, true, { type: 'number' }] as const) {
       expect(
         downgradeSchemaV31ToV30({ type: 'object', patternProperties, additionalProperties }),
       ).toEqual({ type: 'object', additionalProperties: true })
@@ -3493,6 +3493,32 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(
       downgradeSchemaV31ToV30({ properties: { a: { type: 'string' } }, patternProperties }),
     ).toEqual({ properties: { a: { type: 'string' } }, additionalProperties: true })
+  })
+
+  it('keeps the value types of patternProperties that allows no other names', () => {
+    const closed = (patternProperties: Record<string, OpenAPIV3_1.SchemaObject>): unknown =>
+      downgradeSchemaV31ToV30({ type: 'object', patternProperties, additionalProperties: false })
+    // As schemars writes a map with integer keys.
+    expect(closed({ '^\\d+$': { type: ['string', 'null'] } })).toEqual({
+      type: 'object',
+      additionalProperties: { type: 'string', nullable: true },
+    })
+    expect(closed({ '^a': { type: 'string' }, '^b': { type: 'number' } })).toEqual({
+      type: 'object',
+      additionalProperties: { oneOf: [{ type: 'string' }, { type: 'number' }] },
+    })
+    expect(closed({ '^a': { type: 'string' }, '^b': { type: 'string' } })).toEqual({
+      type: 'object',
+      additionalProperties: { type: 'string' },
+    })
+    expect(closed({ '^a': true })).toEqual({ type: 'object', additionalProperties: true })
+    expect(closed({})).toEqual({ type: 'object', additionalProperties: false })
+    // The names are still lost, so it is not negated.
+    expect(
+      downgradeSchemaV31ToV30({
+        not: { patternProperties: { '^a': { type: 'string' } }, additionalProperties: false },
+      }),
+    ).toEqual({})
   })
 
   describe('a schema that lost a restriction', () => {

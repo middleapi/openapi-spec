@@ -197,9 +197,10 @@ const convertReference = refOr(clone)
 
 const SCHEMA_FIELDS = defineFields({
   ...Object.fromEntries(REMOVED_KEYWORDS.map((key) => [key, DROP])),
-  // It would reject the properties that `patternProperties` allowed.
   additionalProperties: (item, ctx, schema) =>
-    schema.patternProperties === undefined ? convertAdditional(item, ctx) : DROP,
+    isRecord(schema.patternProperties)
+      ? convertPatternProperties(schema.patternProperties, item, ctx)
+      : convertAdditional(item, ctx),
   allOf: list(convertSchema),
   // 3.0 allows no extensions in a discriminator.
   discriminator: (item) => {
@@ -628,6 +629,21 @@ function addAnyOf(out: Record<string, unknown>, variants: unknown[]): void {
 // 3.0 allows a boolean `additionalProperties`, unlike other subschemas.
 function convertAdditional(value: unknown, ctx: Context): unknown {
   return typeof value === 'boolean' ? value : convertSchema(value, ctx)
+}
+
+// 3.0 lacks `patternProperties`. With no other names allowed, as schemars
+// writes a map with integer keys, each value matches one of its schemas.
+// Otherwise a value may be anything.
+function convertPatternProperties(
+  patternProperties: Record<string, unknown>,
+  additional: unknown,
+  ctx: Context,
+): unknown {
+  const values = Object.values(patternProperties).filter((value) => value !== undefined)
+  if (additional !== false) {
+    return true
+  }
+  return convertAdditional(values.length > 1 ? { anyOf: values } : (values[0] ?? false), ctx)
 }
 
 function loosened(out: object): object {
@@ -1554,10 +1570,8 @@ function finishSchema(
   if (Array.isArray(out.allOf)) {
     allOfSchemas.push([out, schema])
   }
-  // 3.0 lacks `patternProperties`, and `additionalProperties` beside it is
-  // dropped, as it would reject the properties `patternProperties` allowed.
   // Code generators read a missing one as allowing no other properties.
-  if (schema.patternProperties !== undefined) {
+  if (schema.patternProperties !== undefined && out.additionalProperties === undefined) {
     out.additionalProperties = true
   }
   convertType(out, schema.type)
