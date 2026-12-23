@@ -118,20 +118,20 @@ Four shapes come up often:
 
 ### OpenAPI Generator
 
-We tried 7.28 for the entries marked with it, and 7.26 for the others.
+We tried 7.28.
 
 **A nullable `$ref` to an enum**, as an array item or map value, becomes a class for the `oneOf`. We tried it with a number enum.
 
 - Rejects every number: `spring`, `go-gin-server`, `go-echo-server`, `haskell-http-client`, `python-fastapi`. `typescript-node` reads each as `{}`, and `go` rejects null.
-- Does not compile: `csharp` with `httpclient` or `restsharp`, `cpp-restsdk`, `cpp-pistache-server`, `typescript-redux-query` (7.28), `dart-dio` with `json_serializable`, `scala-sttp4`, `kotlin` with Gson and `generateOneOfAnyOfWrappers`, and `java` with `useOneOfInterfaces`.
+- Does not compile: `csharp` with `httpclient` or `restsharp`, `cpp-restsdk`, `cpp-pistache-server`, `typescript-redux-query`, `dart-dio` with `json_serializable`, `scala-sttp4`, `kotlin` with Gson and `generateOneOfAnyOfWrappers`, and `java` with `useOneOfInterfaces`.
 
-**Null in an array item or map value** that is a nullable `$ref` is left out of the types of the TypeScript and Swift clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map.
+**Null in an array item or map value** that is a nullable `$ref` is left out of a map's type in `swift5`, and up to 7.27 out of the types of the TypeScript clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map.
 
-**The null branch alone**, such as `z.null()` as an array item. A property or component has another form, which every client we tried (7.28) reads as a nullable boolean:
+**The null branch alone**, such as `z.null()` as an array item. A property or component has another form, which every client we tried reads as a nullable boolean:
 
 - `java`, `spring` and `csharp` do not compile one.
 - `php` rejects an array or map of them, unless it is empty.
-- `python-flask`, `python-aiohttp` and `scala-http4s` (7.28) stop at one, as at any nullable string enum written inline.
+- `python-flask`, `python-aiohttp` and `scala-http4s` stop at one, as at any nullable string enum written inline.
 
 **`format: byte`**, such as `z.base64()`:
 
@@ -142,14 +142,14 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 **Others:**
 
 - `java` with `native` or `jersey3` coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`.
-- `java` and `go` (7.28) do not compile a `default` beside a union of several types, such as `z.union([z.string(), z.number()]).default("a")`.
-- `go` (7.28) does not compile a `default` on a nullable enum, such as `z.enum(["a"]).nullable().default("a")`.
-- `csharp` (7.28) does not compile a union with an `enum` in a branch.
-- `java` (7.28) does not compile an `anyOf` with a map in a branch, such as `extra` in the 400 response of a Litestar API.
+- `java` and `go` do not compile a `default` beside a union of several types, such as `z.union([z.string(), z.number()]).default("a")`.
+- `go` does not compile a `default` on a nullable enum, such as `z.enum(["a"]).nullable().default("a")`.
+- `csharp` does not compile a union with an `enum` in a branch.
+- `java` does not compile an `anyOf` with a map in a branch, such as `extra` in the 400 response of a Litestar API.
 - `java` with `native` or `jersey3` rejects null in a tuple with a nullable member.
-- `php` throws on an array whose items are a `$ref` with siblings, and `rust-server` (7.28) writes no code for one.
+- `php` throws on an array whose items are a `$ref` with siblings, and `rust-server` writes no code for one.
 - `csharp` breaks on a string `const` with a `format`.
-- `typescript-fetch` (7.28) does not compile an array item or map value that is a nullable discriminated union. It reads one in a property.
+- `typescript-fetch` does not compile an array item or map value that is a nullable discriminated union. It reads one in a property.
 
 ### openapi-codegen (TypeScript)
 
