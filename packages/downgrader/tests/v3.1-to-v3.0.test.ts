@@ -2825,6 +2825,74 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  describe('$id', () => {
+    const tree = (id: string): OpenAPIV3_1.SchemaObject => ({
+      $id: id,
+      type: 'object',
+      properties: { nodes: { type: 'array', items: { $ref: id } } },
+    })
+    const v30Tree = (ref: string): object => ({
+      type: 'object',
+      properties: { nodes: { type: 'array', items: { $ref: ref } } },
+    })
+
+    it('points a $ref to the $id of the schema around it, as TypeBox writes a recursive schema, at that schema', () => {
+      const input = tree('T0')
+      expect(downgradeSchemaV31ToV30(input)).toEqual(v30Tree('#'))
+      expect(input).toEqual(tree('T0'))
+      // The nearest one counts, as Elysia repeats an `$id` in every use of a schema.
+      expect(
+        downgradeSchemaV31ToV30({
+          $id: 'T0',
+          properties: { 'a/b~c': tree('T0'), 'd': tree('T1') },
+        }),
+      ).toEqual({
+        properties: { 'a/b~c': v30Tree('#/properties/a~1b~0c'), 'd': v30Tree('#/properties/d') },
+      })
+    })
+
+    it('replaces a $ref to an $id in the $defs around it, as TypeBox 1 writes a recursive schema, with its target', () => {
+      expect(downgradeSchemaV31ToV30({ $defs: { Node: tree('Node') }, $ref: 'Node' })).toEqual({
+        type: 'object',
+        properties: { nodes: { type: 'array', items: {} } },
+      })
+    })
+
+    it('points a $ref to the $id of a component at that component', () => {
+      const document = (schemas: Record<string, OpenAPIV3_1.SchemaObject>) =>
+        downgradeSpecV31ToV30({
+          openapi: '3.1.2',
+          info: { title: 't', version: '1' },
+          components: { schemas },
+        }).components?.schemas
+      expect(
+        document({ Tree: tree('T0'), Forest: { type: 'array', items: { $ref: 'T0' } } }),
+      ).toEqual({
+        Tree: v30Tree('#/components/schemas/Tree'),
+        Forest: { type: 'array', items: { $ref: '#/components/schemas/Tree' } },
+      })
+    })
+
+    it('leaves a $ref that names no $id around it as written', () => {
+      expect(
+        downgradeSchemaV31ToV30({
+          properties: { a: tree('T0'), b: { $ref: 'T0' }, c: { $ref: './pet.json' } },
+        }),
+      ).toEqual({
+        properties: { a: v30Tree('#/properties/a'), b: { $ref: 'T0' }, c: { $ref: './pet.json' } },
+      })
+      expect(downgradeSchemaV31ToV30({ $ref: './pet.json' })).toEqual({ $ref: './pet.json' })
+    })
+
+    it('handles a cycle of objects around a $ref to an $id', () => {
+      const input: Record<string, unknown> = { $id: 'T0', properties: { a: { $ref: 'T0' } } }
+      ;(input.properties as Record<string, unknown>).self = input
+      const out = downgradeSchemaV31ToV30(input) as { properties: Record<string, unknown> }
+      expect(out.properties.self).toBe(out)
+      expect(out.properties.a).toEqual({ $ref: '#' })
+    })
+  })
+
   it('drops keywords that 3.0 lacks', () => {
     expect(
       downgradeSchemaV31ToV30({
