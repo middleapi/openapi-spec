@@ -36,10 +36,6 @@ Four shapes come up often:
 - Writes the null branch of a property as a model named after the property, which renames a component of that name that comes later, such as `Company` to `Company1`.
 - Makes a discriminator's tag required when the tag has a `default`, such as Pydantic's `Literal["a"] = "a"`. With `msgspec.Struct` output, it writes `const` values as `Enum`s, which msgspec refuses for a number or boolean, in a union with another string or integer, or as the tag of a union of structs. Pass `--enum-field-as-literal one` to avoid all of these.
 
-### dtsgenerator 4.0, and `typegen` of openapi-client-axios
-
-- Types an `enum` beside an `anyOf`, as a `type` list with an `enum` becomes, such as Valibot's `picklist(["a", 1])`, as code that does not compile.
-
 ### `@effect/openapi-generator` 4.1
 
 - Leaves null out of a nullable file in a multipart body.
@@ -52,7 +48,6 @@ Four shapes come up often:
 
 - Its Zod and Valibot plugins read the null branch as any value, so a nullable `$ref` or union accepts everything.
 - Its transformers plugin skips a union with the null branch, so dates in a nullable `$ref` stay strings.
-- Types an array as its item when the item holds an `enum` beside an `anyOf`, as Valibot's `picklist` of strings and numbers becomes.
 - Drops a bare `{ type: "object" }` branch from an `anyOf` in a schema that holds a `readOnly` or `writeOnly` property.
 - Its Zod and Valibot plugins require a discriminator's tag even when it has a `default`.
 
@@ -132,9 +127,9 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 
 **Null in an array item or map value** that is a nullable `$ref` is left out of the types of the TypeScript and Swift clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map.
 
-**The null branch alone**, such as `z.null()` as an array item or a component. A property has another form, which every client we tried (7.28) reads as a nullable boolean:
+**The null branch alone**, such as `z.null()` as an array item. A property or component has another form, which every client we tried (7.28) reads as a nullable boolean:
 
-- `java`, `spring` and `csharp` do not compile one, and `python-fastapi` does not run a component that is one.
+- `java`, `spring` and `csharp` do not compile one.
 - `php` rejects an array or map of them, unless it is empty.
 - `python-flask`, `python-aiohttp` and `scala-http4s` (7.28) stop at one, as at any nullable string enum written inline.
 
@@ -147,6 +142,8 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 **Others:**
 
 - `java` with `native` or `jersey3` coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`.
+- `java` and `go` (7.28) do not compile a `default` beside a union of several types, such as `z.union([z.string(), z.number()]).default("a")`.
+- `csharp` (7.28) does not compile a union with an `enum` in a branch.
 - `java` with `native` or `jersey3` rejects null in a tuple with a nullable member.
 - `php` throws on an array whose items are a `$ref` with siblings, and `rust-server` (7.28) writes no code for one.
 - `csharp` breaks on a string `const` with a `format`.
