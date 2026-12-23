@@ -4604,7 +4604,7 @@ describe('unusual input', () => {
       oneOf: [{ type: 'array', items: {} }, { type: 'string' }],
     })
     // A type that does not exist, named like a key every object has.
-    expect(downgradeSchemaV31ToV30({ type: ['string', 'constructor'] })).toEqual({
+    expect(downgradeSchemaV31ToV30({ type: ['string', 'constructor'] as any })).toEqual({
       anyOf: [{ type: 'string' }, { type: 'constructor' }],
     })
     expect(downgradeSchemaV31ToV30({ type: ['string'] })).toEqual({ type: 'string' })
