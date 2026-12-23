@@ -1488,6 +1488,10 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({ anyOf: [{ anyOf: objects }, array, { type: 'null' }] }),
       ).toEqual({ anyOf: [...objects, array, onlyNull] })
+      // It writes a union of scalars in one as a `type` list.
+      expect(
+        downgradeSchemaV31ToV30({ anyOf: [{ type: ['string', 'number', 'null'] }, ...objects] }),
+      ).toEqual({ anyOf: [{ type: 'string' }, { type: 'number' }, onlyNull, ...objects] })
       expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: objects }, { type: 'null' }] })).toEqual({
         oneOf: [{ anyOf: objects }, onlyNull],
       })
