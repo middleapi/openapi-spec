@@ -167,6 +167,9 @@ let hasNamedRef = false
 // become that.
 const maybeOnlyNull: Record<string, unknown>[] = []
 
+// Converted schemas with a `default`, whose `type` a union may still give.
+const withDefault: Record<string, unknown>[] = []
+
 // Pairs of null and a `$ref` that became the `$ref` alone, with their branches.
 const collapsedPairs: [schema: Record<string, unknown>, anyOf: unknown[]][] = []
 
@@ -1779,16 +1782,8 @@ function finishSchema(
   if (out.type === 'array' && out.items === undefined) {
     out.items = {}
   }
-  // 3.0 requires a `default` to match the `type` beside it. ogen stops at any
-  // other, and OpenAPI Generator at some, such as the `"Files"` Elysia writes
-  // for an array of files.
-  if (
-    typeof out.type === 'string' &&
-    out.default !== undefined &&
-    !isOfType(out.default, out.type) &&
-    !(out.default === null && out.nullable === true)
-  ) {
-    delete out.default
+  if (out.default !== undefined) {
+    withDefault.push(out)
   }
   if (Array.isArray(schema.examples) && schema.examples.length > 0 && out.example === undefined) {
     out.example = clone(schema.examples[0])
@@ -2185,6 +2180,18 @@ function convertRoot(root: unknown, convert: Convert): unknown {
         schema.not = { enum: [true, false] }
       }
     }
+    // 3.0 requires a `default` to match the `type` beside it. ogen stops at any
+    // other, and OpenAPI Generator at some, such as the `"Files"` Elysia writes
+    // for an array of files.
+    for (const schema of withDefault) {
+      if (
+        typeof schema.type === 'string' &&
+        !isOfType(schema.default, schema.type) &&
+        !(schema.default === null && schema.nullable === true)
+      ) {
+        delete schema.default
+      }
+    }
     // A loop of such `$ref`s, which in 3.1 admits only null, would match
     // nothing, so each keeps its pair.
     if (collapsedPairs.length > 0) {
@@ -2199,6 +2206,7 @@ function convertRoot(root: unknown, convert: Convert): unknown {
     // Cleared even when conversion throws, so nothing keeps the input alive.
     nullableUnions.length = 0
     maybeOnlyNull.length = 0
+    withDefault.length = 0
     unionTargets.clear()
     allOfSchemas.length = 0
     allOfTargets.clear()

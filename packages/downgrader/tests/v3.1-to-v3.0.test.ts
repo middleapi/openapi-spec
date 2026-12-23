@@ -2122,6 +2122,10 @@ describe('downgradeSchemaV31ToV30', () => {
     const files = { type: 'array', items: { type: 'string', format: 'binary' } } as const
     expect(downgradeSchemaV31ToV30({ ...files, default: 'Files' })).toEqual(files)
     expect(downgradeSchemaV31ToV30({ type: 'string', default: null })).toEqual({ type: 'string' })
+    // Also when the type comes from a union.
+    expect(
+      downgradeSchemaV31ToV30({ anyOf: [{ type: 'string' }, { type: 'null' }], default: 1 }),
+    ).toEqual({ type: 'string', nullable: true })
     const kept: OpenAPIV3_1.SchemaObject[] = [
       { type: 'number', default: 1 },
       { oneOf: [{ type: 'string' }, { type: 'number' }], default: 'a' },
