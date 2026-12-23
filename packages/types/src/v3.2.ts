@@ -1486,7 +1486,8 @@ export interface SchemaObjectFields<T = unknown> {
    * represent binary data as a string instance. Unrelated to the HTTP
    * `Content-Encoding` header. For multipart content, using `contentEncoding`
    * is equivalent to requiring a `Content-Transfer-Encoding` header. Treated
-   * as an annotation rather than validated directly.
+   * as an annotation rather than validated directly. In a URL, `base64url`
+   * avoids percent-encoding the already encoded value.
    */
   contentEncoding?: 'base64' | 'base64url' | (string & {}) | undefined
   /**
@@ -1888,8 +1889,9 @@ export interface SecurityRequirementObject {
    * a Security Scheme Object declared in the Components Object's
    * `securitySchemes`, or the URI of a Security Scheme Object. Property names
    * that are identical to a component name MUST be treated as a component
-   * name; to reference a scheme with a single-segment relative URI reference
-   * that collides with a component name, prefix it with the `./` path segment
+   * name, so component names that look like a URI are NOT RECOMMENDED; to
+   * reference a scheme with a single-segment relative URI reference that
+   * collides with a component name, prefix it with the `./` path segment
    * (e.g. `"./foo"`). If the security scheme is of type `"oauth2"` or
    * `"openIdConnect"`, then the value is a list of scope names required for
    * the execution, and the list MAY be empty if authorization does not
