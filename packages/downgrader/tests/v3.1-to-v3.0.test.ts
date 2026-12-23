@@ -1137,14 +1137,6 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(property({ anyOf: [{ type: 'null' }, { not: {} }] })).toEqual({
         properties: { a: onlyNullProperty },
       })
-      expect(property({ type: 'array', items: { type: 'null' } })).toEqual({
-        properties: {
-          a: {
-            type: 'array',
-            items: onlyNull,
-          },
-        },
-      })
       expect(property({ type: 'null', not: { minimum: 1 } })).toEqual({
         properties: {
           a: {
@@ -1157,6 +1149,22 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({ not: { properties: { a: { type: 'null', readOnly: true } } } }),
       ).toEqual({})
+    })
+
+    it('writes array items and map values that are only null the same way', () => {
+      const onlyNullValue = {
+        type: 'boolean',
+        nullable: true,
+        not: { enum: [true, false] },
+        example: null,
+      }
+      expect(downgradeSchemaV31ToV30({ type: 'array', items: { type: 'null' } })).toEqual({
+        type: 'array',
+        items: onlyNullValue,
+      })
+      expect(
+        downgradeSchemaV31ToV30({ type: 'object', additionalProperties: { const: null } }),
+      ).toEqual({ type: 'object', additionalProperties: onlyNullValue })
     })
 
     it('turns type null into a nullable type that only null matches', () => {
