@@ -166,15 +166,16 @@ let hasNamedRef = false
 // Pairs of null and a `$ref` that became the `$ref` alone, with their branches.
 const collapsedPairs: [schema: Record<string, unknown>, anyOf: unknown[]][] = []
 
-// The 3.0 keywords that apply only to objects, which `convertType` moves into
-// the `"object"` branch of a `type` list.
-const OBJECT_KEYWORDS = [
-  'additionalProperties',
-  'maxProperties',
-  'minProperties',
-  'properties',
-  'required',
-]
+// The 3.0 keywords that apply only to one type, which `convertType` moves into
+// its branch of a `type` list. `format` stays, as Kiota reads .NET's numbers by it.
+const NUMBER_KEYWORDS = ['exclusiveMaximum', 'exclusiveMinimum', 'maximum', 'minimum', 'multipleOf']
+const TYPE_KEYWORDS: Record<string, string[]> = {
+  array: ['items', 'maxItems', 'minItems', 'uniqueItems'],
+  integer: NUMBER_KEYWORDS,
+  number: NUMBER_KEYWORDS,
+  object: ['additionalProperties', 'maxProperties', 'minProperties', 'properties', 'required'],
+  string: ['maxLength', 'minLength', 'pattern'],
+}
 
 // A branch with these stays, since null can still fail them beside `nullable: true`.
 const NOT_NULLABLE_KEYWORDS = ['$ref', 'allOf', 'anyOf', 'enum', 'not', 'oneOf']
@@ -957,20 +958,23 @@ function convertType(out: Record<string, unknown>, type: unknown): void {
     }
   } else if (rest.length > 1) {
     // Code generators ignore `nullable` inside an `anyOf` branch, so null gets its own.
-    // hey-api reads the object keywords beside the `anyOf` as part of every branch.
-    const object = Object.fromEntries(
-      OBJECT_KEYWORDS.filter((key) => out[key] !== undefined).map((key) => [key, out[key]]),
-    )
+    // Many read the keywords beside the `anyOf` as part of every branch, or not at all.
     addAnyOf(out, [
-      ...rest.map((item) => ({
-        type: item,
-        ...(item === 'array' && { items: out.items ?? {} }),
-        ...(item === 'object' && object),
-      })),
+      ...rest.map((item) => {
+        const branch: Record<string, unknown> = { type: item }
+        for (const key of TYPE_KEYWORDS[item] ?? []) {
+          if (out[key] !== undefined) {
+            branch[key] = out[key]
+          }
+        }
+        if (item === 'array') {
+          branch.items ??= {}
+        }
+        return branch
+      }),
       ...(nullable ? [onlyNull()] : []),
     ])
-    delete out.items
-    for (const key of OBJECT_KEYWORDS) {
+    for (const key of Object.values(TYPE_KEYWORDS).flat()) {
       delete out[key]
     }
   } else if (nullable) {
@@ -1566,7 +1570,7 @@ function finishSchema(
     out.properties = Object.fromEntries(names.map((name) => [name, value]))
     out.additionalProperties = false
   }
-  // Before `convertType` moves `items` and the object keywords into `anyOf` branches.
+  // Before `convertType` moves the keywords of one type into `anyOf` branches.
   // A `const` outside the `enum` beside it matched nothing, and now matches itself.
   const constOutsideEnum =
     schema.const !== undefined &&
@@ -1588,6 +1592,29 @@ function finishSchema(
     out.additionalProperties =
       !isRecord(schema.patternProperties) ||
       convertPatternProperties(schema.patternProperties, undefined, ctx)
+  }
+  const { exclusiveMaximum, exclusiveMinimum, maximum, minimum } = schema
+  if (
+    typeof exclusiveMinimum === 'number' &&
+    !(typeof minimum === 'number' && minimum > exclusiveMinimum)
+  ) {
+    out.minimum = exclusiveMinimum
+    out.exclusiveMinimum = true
+  }
+  if (
+    typeof exclusiveMaximum === 'number' &&
+    !(typeof maximum === 'number' && maximum < exclusiveMaximum)
+  ) {
+    out.maximum = exclusiveMaximum
+    out.exclusiveMaximum = true
+  }
+  // The 3.0 boolean form, as NestJS writes it in 3.1, means in 3.0 what its
+  // author meant beside a numeric bound.
+  if (exclusiveMinimum === true && typeof minimum === 'number') {
+    out.exclusiveMinimum = true
+  }
+  if (exclusiveMaximum === true && typeof maximum === 'number') {
+    out.exclusiveMaximum = true
   }
   convertType(out, schema.type)
   // Written 3.0-style in a 3.1 document, it can only mean what it means in 3.0.
@@ -1626,29 +1653,6 @@ function finishSchema(
   }
   if (out.type === 'array' && out.items === undefined) {
     out.items = {}
-  }
-  const { exclusiveMaximum, exclusiveMinimum, maximum, minimum } = schema
-  if (
-    typeof exclusiveMinimum === 'number' &&
-    !(typeof minimum === 'number' && minimum > exclusiveMinimum)
-  ) {
-    out.minimum = exclusiveMinimum
-    out.exclusiveMinimum = true
-  }
-  if (
-    typeof exclusiveMaximum === 'number' &&
-    !(typeof maximum === 'number' && maximum < exclusiveMaximum)
-  ) {
-    out.maximum = exclusiveMaximum
-    out.exclusiveMaximum = true
-  }
-  // The 3.0 boolean form, as NestJS writes it in 3.1, means in 3.0 what its
-  // author meant beside a numeric bound.
-  if (exclusiveMinimum === true && typeof minimum === 'number') {
-    out.exclusiveMinimum = true
-  }
-  if (exclusiveMaximum === true && typeof maximum === 'number') {
-    out.exclusiveMaximum = true
   }
   if (Array.isArray(schema.examples) && schema.examples.length > 0 && out.example === undefined) {
     out.example = clone(schema.examples[0])

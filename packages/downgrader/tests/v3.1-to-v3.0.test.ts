@@ -700,8 +700,11 @@ describe('downgradeSchemaV31ToV30', () => {
           maxLength: 3,
         }),
       ).toEqual({
-        maxLength: 3,
-        oneOf: [{ type: 'array', items: { type: 'number' } }, { type: 'string' }, onlyNull],
+        oneOf: [
+          { type: 'array', items: { type: 'number' } },
+          { type: 'string', maxLength: 3 },
+          onlyNull,
+        ],
       })
     })
 
@@ -768,8 +771,20 @@ describe('downgradeSchemaV31ToV30', () => {
       const pattern = '^-?(?:0|[1-9]\\d*)$'
       // ASP.NET Core writes a number that may come as a string this way.
       expect(
-        downgradeSchemaV31ToV30({ type: ['integer', 'string'], format: 'int32', pattern }),
-      ).toEqual({ format: 'int32', pattern, oneOf: [{ type: 'integer' }, { type: 'string' }] })
+        downgradeSchemaV31ToV30({
+          type: ['integer', 'string'],
+          format: 'int32',
+          exclusiveMinimum: 1,
+          maximum: 9,
+          pattern,
+        }),
+      ).toEqual({
+        format: 'int32',
+        oneOf: [
+          { type: 'integer', minimum: 1, exclusiveMinimum: true, maximum: 9 },
+          { type: 'string', pattern },
+        ],
+      })
       expect(downgradeSchemaV31ToV30({ type: ['string', 'boolean', 'null'] })).toEqual({
         oneOf: [{ type: 'string' }, { type: 'boolean' }, onlyNull],
       })
