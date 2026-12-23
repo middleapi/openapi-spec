@@ -77,7 +77,7 @@ for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, Pat
 - To build a document without those casts, collect into plain records and assign them at the end: `paths` accepts a `Record<string, PathItemObject>`, a path item a `Record<string, OperationObject>` (with other fields, `{ parameters, ...operations }`), and `responses` a `Record<string, ResponseObject>`.
 - To tell versions apart, wrap the check in a type guard, since TypeScript learns nothing from `startsWith`: `(doc: OpenAPIV3_0.OpenAPIObject | OpenAPIV3_1.OpenAPIObject): doc is OpenAPIV3_0.OpenAPIObject => doc.openapi.startsWith('3.0')`.
 - Many fields also accept a `ReferenceObject`, which `!('$ref' in value)` rules out. In `filter`, write the type out: `(param): param is ParameterObject => !('$ref' in param)`.
-- From 3.1 on a schema can be `true` or `false`, so check `typeof schema === 'object'` before reading its keywords. `SchemaObjectFields` is the type of the object form.
+- From 3.1 on a schema can be `true` or `false`, so check `typeof schema === 'object'` before reading its keywords. A function that takes `SchemaObjectFields`, the type of the object form, needs that check only where it's called.
 
 ### Working with other libraries
 
