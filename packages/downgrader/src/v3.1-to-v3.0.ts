@@ -2178,7 +2178,7 @@ function convertBody(value: unknown, ctx: Context): unknown {
   const out = convertSchema(value, ctx)
   return isRecord(value) &&
     typeof value.contentMediaType === 'string' &&
-    !value.contentMediaType.includes('json') &&
+    !JSON_MEDIA_TYPE.test(value.contentMediaType) &&
     hasOnly(value, (key) => key === 'contentMediaType' || isInputAnnotation(key))
     ? { type: 'string', ...(out as object) }
     : out
@@ -2218,6 +2218,10 @@ function convertContent(value: unknown, ctx: Context): unknown {
 const BINARY_MEDIA_TYPE =
   /^(?:(?:audio|font|image|video)\/|application\/(?:octet-stream|pdf|zip|vnd\.openxmlformats))/i
 
+// Not JSON Lines or a JSON text sequence, such as `application/x-ndjson`, whose
+// text holds many JSON values.
+const JSON_MEDIA_TYPE = /\bjson\b(?!-)/i
+
 // The parts of a form that name a media type other than JSON.
 function fileParts(form: unknown): string[] {
   const encoding = isRecord(form) ? form.encoding : undefined
@@ -2226,7 +2230,7 @@ function fileParts(form: unknown): string[] {
       ([, part]) =>
         isRecord(part) &&
         typeof part.contentType === 'string' &&
-        !part.contentType.includes('json') &&
+        !JSON_MEDIA_TYPE.test(part.contentType) &&
         !ignoresMediaType(part),
     )
     .map(([name]) => name)
