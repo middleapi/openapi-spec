@@ -958,6 +958,7 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgradeSchemaV31ToV30({ anyOf: [integer, number, { type: 'string' }] })).toEqual({
         oneOf: [number, { type: 'string' }],
       })
+      expect(downgradeSchemaV31ToV30({ anyOf: [number, integer, number] })).toEqual(number)
       // Each means something else, or says more.
       for (const schema of [
         { oneOf: [integer, number] },

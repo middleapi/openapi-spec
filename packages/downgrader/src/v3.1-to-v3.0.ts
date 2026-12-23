@@ -1275,17 +1275,15 @@ function isSameBranch(a: unknown, b: unknown): boolean {
 // as a pair. Returns whether several branches are left.
 function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boolean {
   const branches = key === 'anyOf' ? joinUnions(out) : (out[key] as unknown[])
-  const matching = branches.filter((branch) => !matchesNothing(branch))
+  const hasNumber = key === 'anyOf' && branches.some((branch) => isPlain(branch, 'number'))
+  const matching = branches.filter(
+    (branch) => !matchesNothing(branch) && !(hasNumber && isPlain(branch, 'integer')),
+  )
   const kept =
     matching.length === 0
       ? branches.slice(0, 1)
       : matching.filter(
-          (branch, index) =>
-            key === 'oneOf' ||
-            !(
-              isSameBranch(matching[index - 1], branch) ||
-              (isPlain(branch, 'integer') && matching.some((other) => isPlain(other, 'number')))
-            ),
+          (branch, index) => key === 'oneOf' || !isSameBranch(matching[index - 1], branch),
         )
   out[key] = kept
   if (kept.length > 1) {
