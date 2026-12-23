@@ -174,9 +174,10 @@ describe('params with text around them in a segment', () => {
   })
 
   it('matches after a catch-all param', () => {
-    const router = routerOf('/files/{+path}/{name}.json', '/files/{+path}')
+    const router = routerOf('/files/{+path}/{name}.json', '/files/{+path}/a.json', '/files/{+path}')
 
     expectMatches(router, {
+      '/files/a/b/a.json': ['/files/{+path}/a.json', { path: 'a/b' }],
       '/files/a/b/c.json': ['/files/{+path}/{name}.json', { path: 'a/b', name: 'c' }],
       '/files/a/b/c.xml': ['/files/{+path}', { path: 'a/b/c.xml' }],
       '/files/c.json': ['/files/{+path}', { path: 'c.json' }],
