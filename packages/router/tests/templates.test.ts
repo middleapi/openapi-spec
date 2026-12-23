@@ -142,7 +142,17 @@ describe('params with text around them in a segment', () => {
   })
 
   it('keeps two apart whose text is the same before the param, or joined', () => {
-    const router = routerOf('/{x}.json', '/{x}.yaml', '/ab{x}', '/a{x}b', '/a%2F{x}b', '/a{x}%2Fb')
+    const router = routerOf(
+      '/{x}.json',
+      '/{x}.yaml',
+      '/ab{x}',
+      '/a{x}b',
+      '/a%2F{x}b',
+      '/a{x}%2Fb',
+      // both would read `["a","b",""]` if quotes in them were not escaped
+      '/a","b{x}',
+      '/a{x}b","',
+    )
 
     expectMatches(router, {
       '/1.json': ['/{x}.json', { x: '1' }],
@@ -151,6 +161,8 @@ describe('params with text around them in a segment', () => {
       '/a1b': ['/a{x}b', { x: '1' }],
       '/a%2F1b': ['/a%2F{x}b', { x: '1' }],
       '/a1%2Fb': ['/a{x}%2Fb', { x: '1' }],
+      '/a","b1': ['/a","b{x}', { x: '1' }],
+      '/a1b","': ['/a{x}b","', { x: '1' }],
     })
   })
 
