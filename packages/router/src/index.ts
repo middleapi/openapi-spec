@@ -457,33 +457,26 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
 
     for (; index < parts.length; index++) {
       const part = parts[index]!
-      let segment: Segment = part.includes('%') ? decode(part) : part
 
-      // Past `start`, a route waits before its first param. Literal text with
-      // `{`, as in `{}`, is parsed too, but never waits.
-      if (segment.includes('{')) {
-        if (index > start && PARAM.test(part)) {
-          ;(child.pending ??= []).push(parts, data, params)
-          continue next
-        }
-        segment = toSegment(part, index)
-      }
-
-      if (typeof segment === 'string') {
-        child = literalChild(child, segment)
+      if (!PARAM.test(part)) {
+        child = literalChild(child, decode(part))
+      } else if (index > start) {
+        // Past `start`, a route waits before its first param.
+        ;(child.pending ??= []).push(parts, data, params)
+        continue next
       } else {
-        ;(params ??= []).push(segment)
-        if (segment.catchAll) {
-          addCatchAll(child, parts, index, data, params, segment.template)
+        first = toSegment(part, index) as RouteParam
+        ;(params ??= []).push(first)
+        if (first.catchAll) {
+          addCatchAll(child, parts, index, data, params, first.template)
           continue next
         }
-        first = segment
         child =
-          segment.template === undefined
+          first.template === undefined
             ? (child.param ??= { ...EMPTY_NODE })
-            : insert((child.templates ??= []), { ...segment.template, node: { ...EMPTY_NODE } })
-                .node
+            : insert((child.templates ??= []), { ...first.template, node: { ...EMPTY_NODE } }).node
       }
+
       depth = index + 1
       nodes[depth] = child
     }
