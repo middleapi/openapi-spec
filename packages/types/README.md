@@ -81,7 +81,7 @@ for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, Pat
 
 ### Working with other libraries
 
-- An imported `openapi.json` needs a cast, `json as OpenAPIObject`, because TypeScript reads its values as plain `string`. So does a document typed by another library, such as NestJS or `openapi-types`. If the cast fails too, write `doc as unknown as OpenAPIObject`.
+- An imported `openapi.json` needs a cast, `json as OpenAPIObject`, because TypeScript reads its values as plain `string`. So does a document that comes from, or goes to, a library with its own document type, such as NestJS or `openapi-types`. If the cast fails too, go through `unknown`: `doc as unknown as OpenAPIObject`.
 - Schemas from other libraries, or passed to them, often need a cast: `z.toJSONSchema(user) as SchemaObject`.
 - Tools that take `Record<string, unknown>` reject `doc` itself but accept a copy, `{ ...doc }`.
 
