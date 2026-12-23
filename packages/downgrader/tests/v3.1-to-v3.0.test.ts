@@ -3540,6 +3540,30 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({ properties: { a: { type: 'string' } }, additionalProperties: true })
   })
 
+  it('keeps the value type of patternProperties that matches every name', () => {
+    // As TypeBox writes a record.
+    for (const pattern of ['^.*$', '^(.*)$', '.*', '^.*']) {
+      for (const additionalProperties of [undefined, true, { type: 'number' }] as const) {
+        expect(
+          downgradeSchemaV31ToV30({
+            type: 'object',
+            patternProperties: { [pattern]: { type: ['string', 'null'] } },
+            additionalProperties,
+          }),
+          pattern,
+        ).toEqual({ type: 'object', additionalProperties: { type: 'string', nullable: true } })
+      }
+    }
+    // Others miss a name, or leave the value a choice.
+    for (const patternProperties of [
+      { '^.+$': { type: 'string' } },
+      { '^a.*$': { type: 'string' } },
+      { '^.*$': { type: 'string' }, '^a': { minLength: 1 } },
+    ] as const) {
+      expect(downgradeSchemaV31ToV30({ patternProperties })).toEqual({ additionalProperties: true })
+    }
+  })
+
   it('keeps the value types of patternProperties that allows no other names', () => {
     const closed = (patternProperties: Record<string, OpenAPIV3_1.SchemaObject>): unknown =>
       downgradeSchemaV31ToV30({ type: 'object', patternProperties, additionalProperties: false })
