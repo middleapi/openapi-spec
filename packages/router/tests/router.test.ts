@@ -209,6 +209,7 @@ describe('Router', () => {
       const router = routerOf(
         '/files/{+path}/raw',
         '/files/{+path}/log',
+        '/files/{+path}/Log',
         '/{name}/{+rest}',
         '/blobs/{+path}/{version}',
       )
@@ -216,6 +217,7 @@ describe('Router', () => {
       expectMatches(router, {
         '/files/a/b/raw': ['/files/{+path}/raw', { path: 'a/b' }],
         '/files/a/b/log': ['/files/{+path}/log', { path: 'a/b' }],
+        '/files/a/b/Log': ['/files/{+path}/Log', { path: 'a/b' }],
         '/files/raw': ['/{name}/{+rest}', { name: 'files', rest: 'raw' }],
         '/files/a/draw': ['/{name}/{+rest}', { name: 'files', rest: 'a/draw' }],
         '/files/a/RAW': ['/{name}/{+rest}', { name: 'files', rest: 'a/RAW' }],
