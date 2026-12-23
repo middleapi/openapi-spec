@@ -124,6 +124,9 @@ const IN_PLACE_APPLICATORS = [
 // conversion with many cycles in the time the garbage collector spends on it.
 const LOOSE = new Set<object>()
 
+// Each `oneOf` that `scalarOneOf` wrote, where no value matches two branches.
+const scalarUnions = new Set<unknown>()
+
 // What `nullPair` made of each schema, so one met again converts once.
 const nullPairs = new Map<object, Record<string, unknown>>()
 
@@ -1306,20 +1309,22 @@ function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boo
 }
 
 // The branches of an `anyOf`, where another `anyOf`, as Zod nests one for each
-// `.or()`, gives way to its own branches when it adds nothing else to them.
-// Kiota skips a union inside another. One beside only null stays, since NSwag
-// reads null only from such a pair.
+// `.or()`, or a union of scalars that `scalarOneOf` wrote, as Zod nests a `type`
+// list, gives way to its own branches when it adds nothing else to them. Kiota
+// skips a union inside another. One beside only null stays, since NSwag reads
+// null only from such a pair.
 function joinUnions(out: Record<string, unknown>): unknown[] {
   const branches = out.anyOf as unknown[]
   return branches.filter((branch) => !isNullBranch(branch, out)).length < 2
     ? branches
-    : branches.flatMap((branch) =>
-        isRecord(branch) &&
-        Array.isArray(branch.anyOf) &&
-        hasOnly(branch, (key) => key === 'anyOf' || repeats(out, branch, key))
-          ? branch.anyOf
-          : [branch],
-      )
+    : branches.flatMap((branch) => {
+        const name = scalarUnions.has(branch) ? 'oneOf' : 'anyOf'
+        return isRecord(branch) &&
+          Array.isArray(branch[name]) &&
+          hasOnly(branch, (key) => key === name || repeats(out, branch, key))
+          ? branch[name]
+          : [branch]
+      })
 }
 
 function matchesNothing(branch: unknown): boolean {
@@ -1589,6 +1594,7 @@ function scalarOneOf(out: Record<string, unknown>): void {
   if (!(types.has('integer') && types.has('number'))) {
     delete out.anyOf
     Object.assign(out, notes, { oneOf })
+    scalarUnions.add(out)
   }
 }
 
@@ -2243,6 +2249,7 @@ function convertRoot(root: unknown, convert: Convert): unknown {
     cutHolders.clear()
     collapsedPairs.length = 0
     LOOSE.clear()
+    scalarUnions.clear()
     nullPairs.clear()
     schemaRoot = undefined
   }
