@@ -147,3 +147,31 @@ export function readResponse(
 ) {
   return [responses[status], responses[`${status}`]]
 }
+
+/** Each form of Callback Object key: a runtime expression, one in braces, and a path or URL. */
+export const callbackKeys = {
+  '$url': {},
+  '/hook': {},
+  '{callbackUrl}': {},
+} satisfies OpenAPIV3_0.CallbackObject satisfies OpenAPIV3_1.CallbackObject satisfies OpenAPIV3_2.CallbackObject
+
+export const customScheme = {
+  scheme: 'digest',
+  type: 'http',
+} satisfies OpenAPIV3_0.SecuritySchemeObject satisfies OpenAPIV3_1.SecuritySchemeObject satisfies OpenAPIV3_2.SecuritySchemeObject
+
+// The values editors suggest for a field that also accepts any other string.
+type Suggested<T> = T extends string ? (string extends T ? never : T) : never
+
+export const suggested = {
+  contentEncoding: 'base64' satisfies Suggested<
+    OpenAPIV3_1.SchemaObjectFields['contentEncoding']
+  > satisfies Suggested<OpenAPIV3_2.SchemaObjectFields['contentEncoding']>,
+  format: 'uuid' satisfies Suggested<OpenAPIV3_0.SchemaObject['format']> satisfies Suggested<
+    OpenAPIV3_1.SchemaObjectFields['format']
+  > satisfies Suggested<OpenAPIV3_2.SchemaObjectFields['format']>,
+  kind: 'nav' satisfies Suggested<OpenAPIV3_2.TagObject['kind']>,
+  scheme: 'bearer' satisfies Suggested<
+    OpenAPIV3_0.HttpSecuritySchemeObject['scheme']
+  > satisfies Suggested<OpenAPIV3_2.HttpSecuritySchemeObject['scheme']>,
+}
