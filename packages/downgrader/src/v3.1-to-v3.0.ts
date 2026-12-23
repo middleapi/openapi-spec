@@ -2028,6 +2028,11 @@ function convertRoot(root: unknown, convert: Convert): unknown {
     const ctx = createContext(root)
     schemaRoot = convert === convertSchema ? root : undefined
     const out = convert(root, ctx)
+    for (const [schema, pair] of nullPairs) {
+      if (refTargets.has(schema)) {
+        refTargets.add(pair)
+      }
+    }
     for (const [schema, input, key] of nullableUnions) {
       if (!unionTargets.has(input) && (key === 'oneOf' || dropEqualBranches(schema))) {
         const isTarget = refTargets.has(input)

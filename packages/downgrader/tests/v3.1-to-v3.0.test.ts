@@ -3496,6 +3496,9 @@ describe('downgradeSchemaV31ToV30', () => {
             Owner: { anyOf: [{ $ref: '#/components/schemas/Ref' }, { type: 'null' }] },
             // These overlap now.
             Both: { oneOf: [{ allOf: [user, extra], nullable: true }, { type: 'null' }] },
+            // NSwag gives a `$ref` to a `oneOf` of objects and null a type it never defines.
+            Target: { anyOf: [{ type: 'object' }, extra], nullable: true },
+            Pointer: { type: 'array', items: { $ref: '#/components/schemas/Target' } },
             Not: { not: { ...user, nullable: true } },
           } as any,
         },
@@ -3509,6 +3512,8 @@ describe('downgradeSchemaV31ToV30', () => {
       Pair: { oneOf: [user, onlyNull] },
       Owner: { anyOf: [{ $ref: '#/components/schemas/Ref' }, onlyNull] },
       Both: { anyOf: [{ oneOf: [{ allOf: [user, extra] }, onlyNull] }, onlyNull] },
+      Target: { anyOf: [{ anyOf: [{ type: 'object' }, extra] }, onlyNull] },
+      Pointer: { type: 'array', items: { $ref: '#/components/schemas/Target' } },
       Not: {},
     })
   })
