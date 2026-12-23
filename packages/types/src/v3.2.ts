@@ -928,9 +928,9 @@ export interface ExampleObject extends SpecificationExtensions {
    * serialization format is JSON, as the data form is easier to work with. If
    * this field is present, `value` and `externalValue` MUST be absent.
    *
-   * For a parameter with `style: "form"`, it MUST include the name, but not
-   * the leading `?` or `&`, e.g. `color=blue`. For a header, it MUST NOT
-   * include the header name.
+   * For a parameter with `style: "form"`, the leading `?` or `&` MUST NOT be
+   * included, e.g. `color=blue`, or `R=100&G=200` for an exploded object. For
+   * a header, the header name MUST NOT be included.
    */
   serializedValue?: string | undefined
   /**

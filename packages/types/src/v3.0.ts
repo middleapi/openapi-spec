@@ -10,7 +10,9 @@ export interface SpecificationExtensions {
   /**
    * Allows extensions to the OpenAPI Schema. The field name MUST begin with
    * `x-`, for example, `x-internal-id`. The value can be any valid JSON value
-   * (`null`, a primitive, an array, or an object).
+   * (`null`, a primitive, an array, or an object). From OpenAPI 3.1 on, names
+   * beginning with `x-oai-` and `x-oas-` are reserved for the OpenAPI
+   * Initiative.
    */
   [extension: `x-${string}`]: unknown
 }
