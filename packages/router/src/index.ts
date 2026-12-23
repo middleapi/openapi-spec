@@ -181,9 +181,18 @@ export class Router<T> {
    *   digits, `_`, and `-`, before adding anything
    */
   add(method: string, path: `/${string}`, data: T): void {
-    // Without `{` or `%`, a path has only literal segments, which read the same decoded.
-    const braced = path.includes('{')
-    const key = braced || path.includes('%') ? parsedKey(path, braced) : trimTrailingSlash(path)
+    let key: string | undefined
+    if (path.includes('{')) {
+      if (UNUSUAL_BRACE.test(path)) {
+        rejectParams(path)
+      }
+    } else {
+      // Without `{`, every segment is literal text, and without `%`, it reads the same decoded.
+      key = trimTrailingSlash(path)
+      if (key.includes('%')) {
+        key = decodedKey(key)
+      }
+    }
     let routes = this.methods.get(method)
     if (routes === undefined) {
       routes = {
@@ -259,20 +268,14 @@ export class Router<T> {
   }
 }
 
-// Apart from `add`, so V8 compiles it only once a path has `{` or `%`. Gives
-// the static key of the path, or `undefined` for one that waits in `pending`.
-function parsedKey(path: string, braced: boolean): string | undefined {
-  if (braced) {
-    if (UNUSUAL_BRACE.test(path)) {
-      rejectParams(path)
-    }
-    return undefined
-  }
-  // Without `{`, every segment is literal text. Static paths hold no `%`,
-  // and no `/` inside a segment, once decoded. Paths with `{` wait in
-  // `pending`, so one whose decoded text has a `{` waits there too, keeping
-  // the first of two that read the same.
-  const decoded = decode(trimTrailingSlash(path))
+/**
+ * The static key of a path with `%` and no `{`, or `undefined` for one that
+ * waits in `pending`. Static paths hold no `%`, and no `/` inside a segment,
+ * once decoded. Paths with `{` wait in `pending`, so one whose decoded text has
+ * a `{` waits there too, keeping the first of two that read the same.
+ */
+function decodedKey(path: string): string | undefined {
+  const decoded = decode(path)
   return /%2f/i.test(path) || /[%{]/.test(decoded) ? undefined : decoded
 }
 
