@@ -70,7 +70,7 @@ export interface OpenAPIObject extends SpecificationExtensions {
    * contained within this OAS document. This MUST be in the form of a URI.
    * See JSON Schema Keywords to determine the default value.
    */
-  jsonSchemaDialect?: string | undefined
+  jsonSchemaDialect?: 'https://json-schema.org/draft/2020-12/schema' | (string & {}) | undefined
   /**
    * An array of Server Objects, which provide connectivity information to a
    * target server. If the `servers` field is not provided, or is an empty
@@ -1160,9 +1160,10 @@ export interface SchemaObjectFields<T = unknown> {
    * URI of the form `https://spec.openapis.org/oas/3.2/dialect/YYYY-MM-DD`),
    * and MAY support additional values. The OpenAPI Object's
    * `jsonSchemaDialect` field sets the default; if it is also unset, the OAS
-   * dialect schema id MUST be used.
+   * dialect schema id MUST be used. It is RECOMMENDED to set this field in
+   * schemas that live outside a complete OpenAPI document.
    */
-  $schema?: string | undefined
+  $schema?: 'https://json-schema.org/draft/2020-12/schema' | (string & {}) | undefined
   /**
    * A URI identifying the schema resource. The nearest parent `$id` serves as
    * the base URI for relative references within the schema. This includes
