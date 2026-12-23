@@ -701,6 +701,10 @@ export interface MediaTypeObject extends SpecificationExtensions {
  * of `Content-Disposition: form-data`, and with `application/x-www-form-urlencoded`
  * via query string parameter names; ordering is implementation-defined.
  *
+ * For `application/x-www-form-urlencoded`, it is RECOMMENDED to ignore
+ * `contentType` when any of `style`, `explode` or `allowReserved` is set, and
+ * to encode by `contentType` alone when none of them is.
+ *
  * @see {@link https://spec.openapis.org/oas/v3.0.4.html#encoding-object}
  */
 export interface EncodingObject extends SpecificationExtensions {
