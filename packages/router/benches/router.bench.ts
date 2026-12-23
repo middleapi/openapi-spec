@@ -140,7 +140,7 @@ comparePrefixes(
   'prefix match, 10 pending lazy routers',
   Array.from({ length: 10 }, (_, i) => `/api/v1/lazy${i}` as const),
 )
-// A path that starts with the literal text, `/api` here, is read segment by segment.
+// A path that starts with the literal text, `/api` here, is read segment by segment after it.
 comparePrefixes(
   'prefix match, 10 pending lazy routers with a param',
   Array.from({ length: 10 }, (_, i) => `/api/{version}/lazy${i}` as const),
