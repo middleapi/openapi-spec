@@ -3122,7 +3122,7 @@ describe('downgradeSchemaV31ToV30', () => {
       // Kept as written.
       expect(mapped([cat, dog], {}, { cat: cat.$ref })).toEqual({ cat: cat.$ref })
       // Not known for every branch, no string, or the same for two of them.
-      for (const kind of [{ type: 'string' }, { const: 1 }, { const: 'cat' }] as const) {
+      for (const kind of [{ type: 'string' }, { const: 1 }, { enum: ['cow', 'cat'] }] as const) {
         expect(mapped([cat, dog, other], kind)).toBeUndefined()
       }
       expect(mapped([cat, { ...dog, description: 'd' }], {})).toEqual(mapping)
