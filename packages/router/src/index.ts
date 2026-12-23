@@ -95,10 +95,11 @@ interface MethodRoutes<T> {
    */
   readonly statics: Map<string, T>
   /**
-   * What `shapeOf` gives for each path in `statics`, so that most request paths
-   * for routes with params skip hashing to look there.
+   * A bit for the length and last char of each path in `statics`, so that most
+   * request paths for routes with params skip hashing to look there. The length
+   * picks the number, and the char a bit in it, as `<<` counts modulo 32.
    */
-  readonly shapes: Set<number>
+  readonly shapes: Int32Array
 }
 
 /**
@@ -200,7 +201,7 @@ export class Router<T> {
       routes = {
         root: undefined,
         statics: new Map(),
-        shapes: new Set(),
+        shapes: new Int32Array(128),
       }
       this.methods.set(method, routes)
     }
@@ -208,7 +209,7 @@ export class Router<T> {
       ;((routes.root ??= { ...EMPTY_NODE }).pending ??= []).push(path, data, undefined)
     } else if (!routes.statics.has(key)) {
       routes.statics.set(key, data)
-      routes.shapes.add(shapeOf(key))
+      routes.shapes[key.length & 127]! |= 1 << key.charCodeAt(key.length - 1)
     }
   }
 
@@ -227,8 +228,8 @@ export class Router<T> {
     const path = trimTrailingSlash(pathname)
 
     // No static path holds `%`, so a path with it never matches here, and
-    // neither does one whose shape no static path has.
-    if (shapes.has(shapeOf(path))) {
+    // neither does one whose length and last char no static path has.
+    if (shapes[path.length & 127]! & (1 << path.charCodeAt(path.length - 1))) {
       const data = statics.get(path)
       // A route's data can be `undefined` too.
       if (data !== undefined || statics.has(path)) {
@@ -236,8 +237,8 @@ export class Router<T> {
       }
     }
 
-    // `shapes` is not used here: reading decoded strings as well slows `shapeOf`
-    // for every request.
+    // `shapes` is not used here: reading decoded strings as well slows its
+    // `charCodeAt` for every request.
     const encoded = path.includes('%')
     const decoded = encoded ? decodePath(path) : path
     if (encoded && statics.has(decoded)) {
@@ -563,15 +564,6 @@ function matchesPart(expected: Pattern, segment: string): boolean {
     : typeof expected === 'string'
       ? segment === expected
       : matchesTemplate(expected, segment)
-}
-
-/**
- * A number for the length and last char of a path, which few paths share. The
- * root's empty path gets 0 without reading past its end, which would slow
- * `match` for good.
- */
-function shapeOf(path: string): number {
-  return path.length && path.length * 128 + path.charCodeAt(path.length - 1)
 }
 
 function trimTrailingSlash(path: string): string {
