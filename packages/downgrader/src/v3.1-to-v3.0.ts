@@ -2168,8 +2168,9 @@ function convertRoot(root: unknown, convert: Convert): unknown {
     // in Java, C#, and Rust, and its TypeScript client stops at one, so a property
     // or component that only null matches rules out both booleans instead.
     for (const schema of maybeOnlyNull) {
-      if (isOnlyNull(schema.enum) && schema.type === 'boolean' && schema.not === undefined) {
+      if (isOnlyNull(schema.enum) && schema.nullable === true && schema.not === undefined) {
         delete schema.enum
+        schema.type = 'boolean'
         schema.not = { enum: [true, false] }
       }
     }
