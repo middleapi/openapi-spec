@@ -112,24 +112,40 @@ describe('downgradeSpecV31ToV30', () => {
   })
 
   it('moves webhooks to x-webhooks, unless the document has it already', () => {
-    const webhooks = {
-      hook: { $ref: '#/components/pathItems/Hook' },
-      other: {
-        post: {
-          parameters: [{ name: 'a', in: 'query', schema: { type: ['string', 'null'] } }],
-          responses,
+    const parameter = { name: 'a', in: 'query' }
+    const document: any = {
+      webhooks: {
+        hook: { $ref: '#/components/pathItems/Hook' },
+        other: {
+          post: {
+            parameters: [{ ...parameter, schema: { type: ['string', 'null'] } }],
+            responses,
+          },
         },
       },
-    } as const
-    const components = { pathItems: { Hook: { put: { responses } } } }
-    expect(convert({ webhooks, components } as any)).toMatchObject({
+      components: { pathItems: { Hook: { put: { responses } } } },
+    }
+    const out = {
+      openapi: '3.0.4',
+      info,
+      paths: {},
+      components: {},
+    }
+    expect(convert(document)).toEqual({
+      ...out,
       'x-webhooks': {
         hook: { put: { responses } },
-        other: { post: { parameters: [{ schema: { type: 'string', nullable: true } }] } },
+        other: {
+          post: {
+            parameters: [{ ...parameter, schema: { type: 'string', nullable: true } }],
+            responses,
+          },
+        },
       },
     })
-    expect(convert({ webhooks, components, 'x-webhooks': {} } as any)).toMatchObject({
-      'x-webhooks': {},
+    expect(convert({ ...document, 'x-webhooks': { own: {} } })).toEqual({
+      ...out,
+      'x-webhooks': { own: {} },
     })
   })
 
