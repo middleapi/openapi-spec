@@ -20,6 +20,7 @@ describe('params with text around them in a segment', () => {
       '/files/a.b.json': ['/files/{name}.json', { name: 'a.b' }],
       '/files/report%2Ejson': ['/files/{name}.json', { name: 'report' }],
       '/files/.json': undefined,
+      '/files/report.JSON': undefined,
       '/files/report.xml': undefined,
       '/files/report.json/': ['/files/{name}.json', { name: 'report' }],
       '/apps/42:publish': ['/apps/{id}:publish', { id: '42' }],
@@ -163,7 +164,7 @@ describe('params with text around them in a segment', () => {
   it('ignores a later route with the same text around other param names', () => {
     const router = routerOf(
       '/files/{name}.json',
-      '/files/{id}.json',
+      '/files/{filename}.json',
       '/files/%7Bname%7D.json',
       '/raw/{+path}/{name}.json',
       '/raw/{+file}/{id}.json',
