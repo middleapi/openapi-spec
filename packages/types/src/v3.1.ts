@@ -533,6 +533,8 @@ export interface ParameterObject extends SpecificationExtensions {
    * - If `in` is `"header"` and the `name` field is `"Accept"`,
    *   `"Content-Type"` or `"Authorization"`, the parameter definition SHALL
    *   be ignored.
+   * - The effect of `"Cookie"` with `in: "header"` is undefined; use
+   *   `in: "cookie"` instead.
    * - For all other cases, the `name` corresponds to the parameter name used
    *   by the `in` field.
    */
@@ -866,7 +868,9 @@ export interface CallbackObject extends SpecificationExtensions {
    * responses. The key is a runtime expression, evaluated in the context of a
    * runtime HTTP request/response, that identifies the URL to be used for the
    * callback request (e.g. `$request.body#/url`); expressions can be embedded
-   * into string values by surrounding them with `{}` curly braces.
+   * into string values by surrounding them with `{}` curly braces. Request
+   * parameters and headers that the key reads MUST be declared in the
+   * `parameters` of the operation that has this callback.
    */
   [
     expression: `${string}$${string}` | `${string}{${string}` | `${string}/${string}`
@@ -947,7 +951,9 @@ export interface LinkObject extends SpecificationExtensions {
    * Runtime expressions start with `$url`, `$method`, `$statusCode`,
    * `$request.` or `$response.`, e.g. `$request.path.id` or
    * `$response.body#/uuid`. They can be embedded into a string value with
-   * `{}`.
+   * `{}`. Request parameters and headers that they read MUST be declared in
+   * the `parameters` of the operation that has this link. A parameter whose
+   * expression can't be evaluated is not passed.
    */
   parameters?: Record<string, unknown> | undefined
   /**
