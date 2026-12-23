@@ -17,7 +17,7 @@ Four shapes come up often:
 
 ### `@alt-stack/zod-openapi` 1.9
 
-- Reads the null of a null branch or a nullable string enum as the string `"null"` too, but types it as `null`, so a component that holds one, or refers to one that does, does not compile.
+- Reads the null of a null branch or a nullable string enum as the string `"null"`, but types it as `null`, so a component that holds one, or refers to one that does, does not compile.
 - Leaves null out of the type of a component that is a nullable object, with the same result.
 
 ### clientele 3.0
