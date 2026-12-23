@@ -360,11 +360,12 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
 
   // oRPC tests each pending lazy router's prefix on every request, so the
   // literal start is compared as text first. The char that must follow it is
-  // checked first, as it rules out most paths more cheaply. A path is read
-  // segment by segment only past the text, or if it has `%` with only the
-  // start of the text before it, which could decode to the rest.
+  // checked first, as it rules out most paths more cheaply. `lastIndexOf` from
+  // 0 beats `startsWith`, as in `matchesTemplate`. A path is read segment by
+  // segment only past the text, or if it has `%` with only the start of the
+  // text before it, which could decode to the rest.
   return (pathname) =>
-    (pathname[text.length] ?? '/') === '/' && startsWith(pathname, text)
+    (pathname[text.length] ?? '/') === '/' && pathname.lastIndexOf(text, 0) === 0
       ? rest.length === 0 || matchesHead(rest, pathname, text.length + 1)
       : pathname.includes('%') &&
         text.startsWith(pathname.slice(0, pathname.indexOf('%'))) &&
@@ -608,29 +609,20 @@ function toSegment(text: string, index: number): Segment {
 
 /**
  * Whether a decoded segment matches a template, with a non-empty value
- * between its texts. It slices nothing, as most segments it checks fail.
+ * between its texts. It slices nothing, as most segments it checks fail. The
+ * chars at the end and start of `before` rule out most templates fast, as
+ * Microsoft Graph's 113 at `/reports` share a long start. `lastIndexOf` from 0
+ * beats V8's `startsWith`, which compares a char at a time.
  */
 function matchesTemplate({ before, after }: Template, segment: string): boolean {
+  const last = before.length - 1
   return (
     segment.length - after.length > before.length &&
-    startsWith(segment, before) &&
+    (last < 0 ||
+      (segment.charCodeAt(last) === before.charCodeAt(last) &&
+        segment.charCodeAt(0) === before.charCodeAt(0) &&
+        segment.lastIndexOf(before, 0) === 0)) &&
     segment.endsWith(after)
-  )
-}
-
-/**
- * `text.startsWith(start)`, faster for texts that mostly do not. The chars at
- * the end and start of `start` rule out most of them, as Microsoft Graph's 113
- * templates at `/reports` share a long start. `lastIndexOf` from 0 beats V8's
- * `startsWith`, which compares a char at a time.
- */
-function startsWith(text: string, start: string): boolean {
-  const last = start.length - 1
-  return (
-    last < 0 ||
-    (text.charCodeAt(last) === start.charCodeAt(last) &&
-      text.charCodeAt(0) === start.charCodeAt(0) &&
-      text.lastIndexOf(start, 0) === 0)
   )
 }
 
@@ -797,7 +789,7 @@ function matchesCatchAll<T>(
     template !== undefined &&
     (end === index + 1
       ? !matchesTemplate(template, segments[index]!)
-      : !startsWith(segments[index]!, template.before) ||
+      : !segments[index]!.startsWith(template.before) ||
         !segments[end - 1]!.endsWith(template.after))
   ) {
     return false
