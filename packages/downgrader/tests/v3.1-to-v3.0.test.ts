@@ -5360,6 +5360,14 @@ describe('downgradeSchemaV31ToV30', () => {
         Alias: ref('Node'),
         Node: { type: 'object', properties: { a: { anyOf: [ref('Alias'), branch] } } },
       })
+      // The same around a cycle of objects.
+      const node: Record<string, unknown> = { type: 'object', required: ['a'] }
+      node.properties = {
+        a: { oneOf: [node, branch] },
+        b: { type: 'object', propertyNames: { pattern: '^a' } },
+      }
+      const out = downgradeSchemaV31ToV30(node) as typeof node
+      expect(Object.keys((out.properties as { a: object }).a)).toEqual(['anyOf'])
       // Each schema refers to the one before it and the one after it, so what the
       // first loses reaches one more in each run. The last ones count as loose.
       const chain = (count: number, lost: object) =>
