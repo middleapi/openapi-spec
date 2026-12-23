@@ -783,7 +783,7 @@ export interface EncodingObject extends SpecificationExtensions {
 
 /**
  * A container for the expected responses of an operation. The container maps
- * a HTTP response code to the expected response.
+ * an HTTP response code to the expected response.
  *
  * The Responses Object MUST contain at least one response code, and if only
  * one response code is provided it SHOULD be the response for a successful

@@ -319,7 +319,7 @@ export interface PathItemObject extends SpecificationExtensions {
    */
   delete?: OperationObject | undefined
   /**
-   * A definition of a OPTIONS operation on this path.
+   * A definition of an OPTIONS operation on this path.
    */
   options?: OperationObject | undefined
   /**
@@ -768,7 +768,7 @@ export interface EncodingObject extends SpecificationExtensions {
 
 /**
  * A container for the expected responses of an operation. The container maps
- * a HTTP response code to the expected response.
+ * an HTTP response code to the expected response.
  *
  * The Responses Object MUST contain at least one response code, and if only
  * one response code is provided it SHOULD be the response for a successful
