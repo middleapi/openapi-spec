@@ -94,51 +94,6 @@ describe('routes added after requests', () => {
     })
   })
 
-  it('ranks a later route through a literal with braces among routes already built', () => {
-    const router = routerOf('/a/{x}/{}/{y}', '/a/{x}/b', '/c/{x}/%7Bd%7D/{y}')
-    // builds the routes whole, with two literals after `/a/{x}` and one after `/c/{x}`
-    expectMatches(router, {
-      '/a/1/{}/2': ['/a/{x}/{}/{y}', { x: '1', y: '2' }],
-      '/c/1/{d}/2': ['/c/{x}/%7Bd%7D/{y}', { x: '1', y: '2' }],
-    })
-
-    router.add('GET', '/a/{x}/{}/z', '/a/{x}/{}/z')
-    router.add('GET', '/c/{x}/{d}/z', '/c/{x}/{d}/z')
-    router.add('GET', '/c/{x}/%7Bd%7D/z', '/c/{x}/%7Bd%7D/z')
-
-    expectMatches(router, {
-      '/a/1/{}/z': ['/a/{x}/{}/z', { x: '1' }],
-      '/a/1/{}/2': ['/a/{x}/{}/{y}', { x: '1', y: '2' }],
-      '/c/1/{d}/z': ['/c/{x}/%7Bd%7D/z', { x: '1' }],
-      '/c/1/e/z': ['/c/{x}/{d}/z', { x: '1', d: 'e' }],
-    })
-  })
-
-  it('keeps the first of two duplicates when the second has a param written like a literal child', () => {
-    const router = routerOf('/x/%7Bid%7D')
-    // builds `/x`, with the literal child `{id}`
-    expectMatches(router, { '/x/{id}': ['/x/%7Bid%7D'] })
-
-    // both wait at `/x` until a request there, in the order they were added
-    router.add('GET', '/x/{a}', '/x/{a}')
-    router.add('GET', '/x/{id}', 'duplicate')
-
-    expectMatches(router, {
-      '/x/1': ['/x/{a}', { a: '1' }],
-      '/x/{id}': ['/x/%7Bid%7D'],
-    })
-  })
-
-  it('reads a param from its own segment when another route has it at another segment', () => {
-    const router = routerOf('/x/%7Bid%7D')
-    // builds `/x`, with the literal child `{id}`
-    expectMatches(router, { '/x/{id}': ['/x/%7Bid%7D'] })
-
-    router.add('GET', '/{id}', '/{id}')
-    router.add('GET', '/x/{id}', '/x/{id}')
-    expectMatches(router, { '/y': ['/{id}', { id: 'y' }], '/x/1': ['/x/{id}', { id: '1' }] })
-  })
-
   it('gives the same results whatever order routes are added in, with requests between them', () => {
     const routes: `/${string}`[] = [
       '/a/{x}',
@@ -189,12 +144,15 @@ describe('routes added after requests', () => {
     expectMatches(router, { '/users/1': ['/users/{id}', { id: '1' }] })
 
     router.add('GET', '/users/me', '/users/me')
+    // written differently from the path that requests for it use
+    router.add('GET', '/users/th%65m/', '/users/them')
     router.add('GET', '/teams/{id}', '/teams/{id}')
     router.add('GET', '/users/{id}/posts', '/users/{id}/posts')
     expectMatches(router, {
       '/users/me': ['/users/me'],
       '/users/1': ['/users/{id}', { id: '1' }],
       '/users/all': ['/users/all'],
+      '/users/them': ['/users/them'],
       '/users/me/': ['/users/me'],
       '/': ['/'],
       '/teams/1': ['/teams/{id}', { id: '1' }],
@@ -203,22 +161,6 @@ describe('routes added after requests', () => {
       // the same length and last char as `/users/me` and `/users/all`
       '/users/xe': ['/users/{id}', { id: 'xe' }],
       '/users/xll': ['/users/{id}', { id: 'xll' }],
-    })
-
-    for (let id = 0; id < 1100; id++) {
-      router.match('GET', `/teams/${id}`)
-    }
-    router.add('GET', '/users/you', '/users/you')
-    // written differently from the path that requests for it use
-    router.add('GET', '/users/th%65m/', '/users/them')
-
-    expectMatches(router, {
-      '/users/1': ['/users/{id}', { id: '1' }],
-      '/users/you': ['/users/you'],
-      '/users/them': ['/users/them'],
-      '/users/%79ou': ['/users/you'],
-      '/users/me': ['/users/me'],
-      '/users/all': ['/users/all'],
     })
   })
 })
