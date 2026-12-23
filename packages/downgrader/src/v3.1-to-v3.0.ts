@@ -2346,14 +2346,14 @@ function idPointers(schemas: unknown, pointer: string): [id: unknown, pointer: s
     : []
 }
 
-// Stands for the `$id` of a schema with `$recursiveAnchor: true`.
+// Stands for the `$id` of the target of a `$recursiveRef`.
 const RECURSIVE = Symbol('$recursiveAnchor')
 
 // TypeBox writes a recursive schema, also in an Elysia document, with a `$ref`
 // to the `$id` of a schema around it or in the `$defs` around it. 3.0 has no
 // `$id`, so each such `$ref`, or one to the `$id` of a component, becomes a
-// JSON Pointer here, in place, and so does each `$recursiveRef: "#"`, to the
-// nearest schema with `$recursiveAnchor: true`. Returns whether any did.
+// JSON Pointer here, in place, and so does each `$recursiveRef: "#"` where
+// `outer` holds its target. Returns whether any did.
 function pointIdRefs(
   value: unknown,
   pointer: string,
@@ -2368,9 +2368,6 @@ function pointIdRefs(
   const inner = idPointers(node.$defs, `${pointer}/$defs`)
   if (typeof node.$id === 'string') {
     inner.push([node.$id, pointer])
-  }
-  if (isRecursive(node)) {
-    inner.push([RECURSIVE, pointer])
   }
   const pointers = inner.length === 0 ? outer : new Map([...outer, ...inner])
   const target = pointers.get(node.$recursiveRef === '#' ? RECURSIVE : node.$ref)
@@ -2399,10 +2396,12 @@ function pointRecursiveRefs(root: unknown): unknown {
     return root
   }
   const copies = Object.entries(schemas).map(([name, schema]) => {
-    const copy = isRecursive(schema) ? clone(schema) : schema
-    if (copy !== schema) {
-      pointIdRefs(copy, pointTo('#/components/schemas', name), new Map(), new Set())
+    if (!isRecursive(schema)) {
+      return [name, schema]
     }
+    const copy = clone(schema)
+    const pointer = pointTo('#/components/schemas', name)
+    pointIdRefs(copy, pointer, new Map([[RECURSIVE, pointer]]), new Set())
     return [name, copy]
   })
   return {

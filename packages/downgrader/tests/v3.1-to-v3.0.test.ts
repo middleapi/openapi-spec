@@ -3559,7 +3559,7 @@ describe('downgradeSchemaV31ToV30', () => {
       })
       const schemas = {
         Filter: { $recursiveAnchor: true, ...filter({ $recursiveRef: '#' }) },
-        Other: { items: { $recursiveRef: '#' } },
+        Other: { $id: 'Other', items: { $recursiveRef: '#' }, not: { $ref: 'Other' } },
       }
       const input = structuredClone(schemas)
       expect(convert({ components: { schemas: input } }).components?.schemas).toEqual({
@@ -3567,7 +3567,10 @@ describe('downgradeSchemaV31ToV30', () => {
           ...filter({ $ref: '#/components/schemas/Filter' }),
           'x-$recursiveAnchor': true,
         },
-        Other: { items: { 'x-$recursiveRef': '#' } },
+        Other: {
+          items: { 'x-$recursiveRef': '#' },
+          not: { $ref: '#/components/schemas/Other' },
+        },
       })
       expect(input).toEqual(schemas)
     })
