@@ -1670,5 +1670,5 @@ export interface SecurityRequirementObject {
    * authorization does not require a specified scope. For other security
    * scheme types, the array MUST be empty.
    */
-  [name: string]: string[]
+  [name: string]: string[] | undefined
 }

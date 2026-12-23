@@ -126,3 +126,13 @@ export const everyKeyword = {
   uniqueItems: true,
   writeOnly: true,
 } satisfies OpenAPIV3_1.SchemaObject satisfies OpenAPIV3_2.SchemaObject
+
+// TypeScript infers this array as `({ apiKey: never[]; oauth?: undefined } | ...)[]`,
+// so a Security Requirement Object has to accept `undefined`.
+const security = [{ apiKey: [] }, { oauth: ['read:pets'] }]
+
+export const securityFromVariable = [
+  { security } satisfies Partial<OpenAPIV3_0.OperationObject>,
+  { security } satisfies OpenAPIV3_1.OperationObject,
+  { security } satisfies OpenAPIV3_2.OperationObject,
+]
