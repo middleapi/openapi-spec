@@ -264,6 +264,7 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
 - A `discriminator` without a `mapping` gets one when each branch is a `$ref` to a component that holds the tag to string values of its own, as OpenAI writes its unions. Without it, a tag names its schema, so openapi-typescript and Hey API's Zod schemas expect that name, and OpenAPI Generator writes an empty TypeScript union.
 - A `$ref` into `items`, `additionalProperties`, a keyword 3.0 removes, such as `prefixItems` or `if`, or an extension right under a component schema is replaced by its converted target, since the conversion can move or remove what it points at.
 - A `$ref` to the `$id` of a schema around it, of one in the `$defs` around it, or of a component, as TypeBox writes a recursive schema, becomes a JSON Pointer to that schema.
+- A `$recursiveRef: "#"` in a component with `$recursiveAnchor: true`, as OpenAI writes its compound filter, becomes a `$ref` to that component. 2020-12 no longer has these keywords, but Ajv still follows them, and generators would otherwise miss the type.
 - Where a target being copied in refers back to itself, the inner `$ref` becomes `{}`.
 
 [js-type]: https://json-schema.org/draft/2020-12/json-schema-validation#name-type
