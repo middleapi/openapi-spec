@@ -177,16 +177,16 @@ export function readTypedSchema(
     | OpenAPIV3_0.SchemaObject<string>
     | Exclude<OpenAPIV3_1.SchemaObject<string>, boolean>
     | Exclude<OpenAPIV3_2.SchemaObject<string>, boolean>,
-): (string | undefined)[] {
-  return [schema.default, schema.example, ...(schema.enum ?? [])]
+): [string | undefined, string | undefined, string[] | undefined] {
+  return [schema.default, schema.example, schema.enum]
 }
 
 export function readTypedConst(
   schema:
     | Exclude<OpenAPIV3_1.SchemaObject<string>, boolean>
     | Exclude<OpenAPIV3_2.SchemaObject<string>, boolean>,
-): (string | undefined)[] {
-  return [schema.const, ...(schema.examples ?? [])]
+): [string | undefined, string[] | undefined] {
+  return [schema.const, schema.examples]
 }
 
 // Fields that suggest well-known values accept any string.
@@ -228,6 +228,7 @@ export const suggested = {
 export const pathItem = {
   $ref: '#/a',
   delete: { responses: {} },
+  description: 'Every method',
   get: { responses: {} },
   head: { responses: {} },
   options: { responses: {} },
@@ -247,3 +248,31 @@ export const apiKeys = {
   string,
   OpenAPIV3_1.SecuritySchemeObject
 > satisfies Record<string, OpenAPIV3_2.SecuritySchemeObject>
+
+/** Less common fields that the example documents leave out. */
+export const uncommonFields = {
+  examples: { tag: { description: 'A tag', value: 'dog' } },
+  headers: {
+    total: { example: 3, schema: { type: 'integer' } },
+    trace: { content: { 'text/plain': { schema: { type: 'string' } } } },
+  },
+  links: { copy: { operationId: 'copyPet', requestBody: '$request.body' } },
+  parameters: {
+    limit: {
+      allowEmptyValue: true,
+      deprecated: true,
+      example: 20,
+      in: 'query',
+      name: 'limit',
+      schema: { type: 'integer' },
+    },
+  },
+  securitySchemes: {
+    oauth: { description: 'Sign in', flows: {}, type: 'oauth2' },
+    oidc: {
+      description: 'Sign in',
+      openIdConnectUrl: 'https://example.com',
+      type: 'openIdConnect',
+    },
+  },
+} satisfies OpenAPIV3_0.ComponentsObject satisfies OpenAPIV3_1.ComponentsObject satisfies OpenAPIV3_2.ComponentsObject
