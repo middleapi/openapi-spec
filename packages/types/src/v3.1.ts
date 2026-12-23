@@ -320,6 +320,9 @@ export interface PathsObject extends SpecificationExtensions {
    * templated counterparts. Templated paths with the same hierarchy but
    * different templated names MUST NOT exist as they are identical. In case of
    * ambiguous matching, it is up to the tooling to decide which one to use.
+   *
+   * Values of path parameters MUST NOT contain an unescaped `/`, `?` or `#`,
+   * so `/files/{path}` does not match `/files/a/b`.
    */
   [path: `/${string}`]: PathItemObject
 }
@@ -1502,7 +1505,7 @@ export interface SchemaObjectFields<T = unknown> {
    * media type is already set as the Media Type Object's key or in an
    * Encoding Object's `contentType`, and SHALL be ignored if it contradicts
    * them. Treated as an annotation rather than validated directly.
-   * Use together with an Encoding Object is NOT RECOMMENDED, because the
+   * Using it with an Encoding Object is NOT RECOMMENDED, because the
    * default `contentType` does not take it into account.
    */
   contentMediaType?: string | undefined
