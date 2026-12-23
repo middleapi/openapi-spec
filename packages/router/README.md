@@ -102,9 +102,10 @@ router.match('GET', '/users/me/posts') // 'posts', with { id: 'me' }
 router.match('GET', '/users/me/likes') // 'fallback'
 ```
 
-Of two params with text around them, the one with more literal text wins, whatever order they were added in: `{name}.tar.gz` beats `{name}.gz`. With as much text, they are tried in an order fixed by their text. Catch-all params that start at the same segment compare the segments after them from the last one, then the text around them:
+Of two params with text around them, the one with more literal text wins, whatever order they were added in: `{name}.tar.gz` beats `{name}.gz`. With as much text, they are tried in an order fixed by their text. Catch-all params that start at the same segment compare the segments after them from the last one, where a catch-all that ends with text ranks just above a param, then the text around them:
 
 - `/files/{+path}/raw` beats `/files/{+path}` for `/files/a/raw`.
+- `/files/{+path}:copy` beats `/files/{+path}/{name}` for `/files/a/b:copy`.
 - `/files/{+path}.tar.gz` beats `/files/{+path}.gz`, which beats `/files/{+path}`.
 
 A route with the same method and segments as an earlier one, even with other param names, is ignored.

@@ -322,6 +322,29 @@ describe('a catch-all param with text around it', () => {
     }
   })
 
+  it('ranks text that ends it before a param in the same segment', () => {
+    // as in Firestore's API, `/v1/{+parent}:runQuery` and `/v1/{+parent}/{collectionId}`
+    const paths = [
+      '/f/{+p}/{id}',
+      '/f/{+p}:run',
+      '/f/{+p}/{id}!:run',
+      '/f/{+p}/a:run',
+      '/f/{+p}/{id}/log',
+      '/f/{+p}:run/log',
+    ] as const
+
+    for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
+      expectMatches(router, {
+        '/f/1/2': ['/f/{+p}/{id}', { p: '1', id: '2' }],
+        '/f/1/2:run': ['/f/{+p}:run', { p: '1/2' }],
+        '/f/1/2!:run': ['/f/{+p}/{id}!:run', { p: '1', id: '2' }],
+        '/f/1/a:run': ['/f/{+p}/a:run', { p: '1' }],
+        '/f/1/2/log': ['/f/{+p}/{id}/log', { p: '1', id: '2' }],
+        '/f/1/2:run/log': ['/f/{+p}:run/log', { p: '1/2' }],
+      })
+    }
+  })
+
   it('ignores a later route with the same text around another param name', () => {
     expectMatches(routerOf('/f/x{+path}.json', '/f/x{+file}.json'), {
       '/f/xa/b.json': ['/f/x{+path}.json', { path: 'a/b' }],

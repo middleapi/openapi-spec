@@ -164,7 +164,8 @@ const EMPTY_NODE: Readonly<Node<never>> = {
  *   match. Of two params with text around them, the one with more literal text
  *   wins, and with as much, an order fixed by their text decides. Catch-all
  *   params starting at the same segment compare the segments after them from
- *   the end, then the text around them the same way.
+ *   the end, where one that ends with text ranks just above a param, then the
+ *   text around them the same way.
  * - A route with the same method and segments as an earlier one is ignored.
  */
 export class Router<T> {
@@ -475,7 +476,9 @@ function addCatchAll<T>(
   template: Template,
 ): void {
   const tail: Pattern[] = []
-  let key = `b${template.key}`
+  // `:` sorts a catch-all param that ends with text just before a param, `a`, in
+  // the same segment of another route.
+  let key = (template.after ? ':' : 'b') + template.key
   for (let i = index + 1; i < parts.length; i++) {
     const after = toSegment(parts[i]!, i - parts.length)
     if (typeof after === 'string') {
