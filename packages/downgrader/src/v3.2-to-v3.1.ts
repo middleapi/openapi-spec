@@ -215,8 +215,16 @@ function convertServer(value: unknown, ctx: Context): unknown {
   return convertObject(value, ctx, SERVER_FIELDS)
 }
 
+// Documentation tools, such as Scalar and Redoc, show it in place of the name.
+function finishTag(out: Record<string, unknown>, tag: Record<string, unknown>): void {
+  finishSummary(out, tag)
+  if (typeof tag.summary === 'string') {
+    out['x-displayName'] ??= tag.summary
+  }
+}
+
 function convertTag(value: unknown, ctx: Context): unknown {
-  return convertObject(value, ctx, TAG_FIELDS, finishSummary)
+  return convertObject(value, ctx, TAG_FIELDS, finishTag)
 }
 
 function finishExample(out: Record<string, unknown>, example: Record<string, unknown>): void {

@@ -148,17 +148,21 @@ describe('downgradeSpecV32ToV31', () => {
     })
   })
 
-  it('drops Tag summary, parent, and kind, and lets the summary stand in for a missing description', () => {
+  it('drops Tag parent and kind, and shows the summary as the x-displayName and a missing description', () => {
     expect(
       convert({
         tags: [
           { name: 'cats', summary: 'Cats', parent: 'pets', kind: 'nav', description: 'd' },
           { name: 'dogs', summary: 'Dogs' },
+          { 'name': 'fish', 'summary': 'Fish', 'x-displayName': 'Fishes' },
+          { name: 'birds' },
         ],
       }).tags,
     ).toEqual([
-      { name: 'cats', description: 'd' },
-      { name: 'dogs', description: 'Dogs' },
+      { 'name': 'cats', 'description': 'd', 'x-displayName': 'Cats' },
+      { 'name': 'dogs', 'description': 'Dogs', 'x-displayName': 'Dogs' },
+      { 'name': 'fish', 'description': 'Fish', 'x-displayName': 'Fishes' },
+      { name: 'birds' },
     ])
   })
 
