@@ -70,6 +70,9 @@ const user = z.toJSONSchema(z.object({ id: z.string() })) as SchemaObject
 for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, PathItemObject>)) {
   if (path.startsWith('/')) console.log(path, item.summary)
 }
+
+// Tools that take `Record<string, unknown>` reject `doc` itself but accept a copy
+const record: Record<string, unknown> = { ...doc }
 ```
 
 ## Conventions
