@@ -24,6 +24,7 @@ export default defineConfig({
     'no-console': ['error', { allow: ['warn', 'error'] }],
     'no-var': 'error',
     'prefer-const': 'error',
+    'typescript/no-explicit-any': 'error',
     'typescript/no-import-type-side-effects': 'error',
     'unicorn/prefer-node-protocol': 'error',
   },
@@ -33,6 +34,7 @@ export default defineConfig({
       rules: {
         'no-unused-vars': 'off',
         'no-shadow': 'off',
+        'typescript/no-explicit-any': 'off',
         'unicorn/consistent-function-scoping': 'off',
         'typescript/no-generated-empty-object-type': 'off',
       },
