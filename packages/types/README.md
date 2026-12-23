@@ -63,7 +63,7 @@ const status = {
 // `satisfies`, `as const` makes arrays readonly, which the types don't accept
 const tags = [{ name: 'pets' }] as const satisfies TagObject[]
 
-// Types of schemas from other libraries, such as Zod, often need a cast
+// Schemas from other libraries, such as Zod, or passed to them often need a cast
 const user = z.toJSONSchema(z.object({ id: z.string() })) as SchemaObject
 
 // Looping over `paths` or `responses` gives `any` without a cast, since they take
