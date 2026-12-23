@@ -644,6 +644,9 @@ describe('downgradeSchemaV31ToV30', () => {
       const schema = (fields: Record<string, unknown>) =>
         downgradeSchemaV31ToV30(fields as OpenAPIV3_1.SchemaObject)
       expect(schema({ type: 'string', nullable: true })).toEqual({ type: 'string', nullable: true })
+      expect(schema({ type: ['string', 'number'], nullable: true })).toEqual({
+        oneOf: [{ type: 'string' }, { type: 'number' }, onlyNull],
+      })
       expect(schema({ nullable: true })).toEqual({})
       expect(schema({ type: 'string', nullable: false })).toEqual({ type: 'string' })
       // Beside a `type` list that holds null, it adds nothing, so a `oneOf` with a `$ref` to it stays.
@@ -1173,10 +1176,9 @@ describe('downgradeSchemaV31ToV30', () => {
           oneOf: [{ type: 'string' }, { type: 'null' }, { type: 'null' }],
         }),
       ).toEqual({ oneOf: [{ type: 'string' }, onlyNull, onlyNull] })
-      // A branch that takes null too, or that nullable would not let null through, stays.
+      // A branch that takes null too, or a `$ref`, stays.
       for (const branch of [
         { type: ['string', 'null'] },
-        { type: ['string', 'null'], enum: ['a'] },
         { $ref: '#/components/schemas/Pet' },
       ] as OpenAPIV3_1.SchemaObject[]) {
         expect(downgradeSchemaV31ToV30({ oneOf: [branch, { type: 'null' }] })).toEqual({
@@ -1206,6 +1208,16 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgradeSchemaV31ToV30({ anyOf: pair })).toEqual(nullable)
       expect(downgradeSchemaV31ToV30({ oneOf: pair })).toEqual(nullable)
       expect(downgradeSchemaV31ToV30({ anyOf: [nullType, ...pair] })).toEqual(nullable)
+      // Many write the null by hand in the type alone, or 3.0-style.
+      expect(downgradeSchemaV31ToV30({ type: ['string', 'null'], enum: ['a', 'b'] })).toEqual(
+        nullable,
+      )
+      expect(
+        downgradeSchemaV31ToV30({ type: 'string', nullable: true, enum: ['a', 'b'] } as any),
+      ).toEqual(nullable)
+      expect(
+        downgradeSchemaV31ToV30({ not: { type: ['string', 'null'], enum: ['a', 'b'] } }),
+      ).toEqual({})
       // Zod writes `.nullable()` twice as a pair in a pair, where null is in the enum already.
       expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: pair }, nullType] })).toEqual(nullable)
       expect(downgradeSchemaV31ToV30({ anyOf: [{ const: 1 }, nullType] })).toEqual({
@@ -3489,13 +3501,17 @@ describe('downgradeSchemaV31ToV30', () => {
             Ref: { ...user, nullable: true, description: 'd' },
             Wrapped: { allOf: [user], nullable: true },
             All: { allOf: [user, extra], nullable: true },
+            Beside: { allOf: [user], minProperties: 1, nullable: true },
             Union: { type: 'object', properties: { a: { anyOf: [text, count], nullable: true } } },
             // Null is there already.
             Pair: { anyOf: [user, { type: 'null' }], nullable: true },
             // A `$ref` to one takes null too, so a `oneOf` with null would reject it.
-            Owner: { anyOf: [{ $ref: '#/components/schemas/Ref' }, { type: 'null' }] },
+            Owner: { anyOf: [{ $ref: '#/components/schemas/Wrapped' }, { type: 'null' }] },
+            Inner: { allOf: [{ ...user, nullable: true }] },
+            InnerOwner: { anyOf: [{ $ref: '#/components/schemas/Inner' }, { type: 'null' }] },
             // These overlap now.
             Both: { oneOf: [{ allOf: [user, extra], nullable: true }, { type: 'null' }] },
+            BothRef: { oneOf: [{ ...user, nullable: true }, { type: 'null' }] },
             // NSwag gives a `$ref` to a `oneOf` of objects and null a type it never defines.
             Target: { anyOf: [{ type: 'object' }, extra], nullable: true },
             Pointer: { type: 'array', items: { $ref: '#/components/schemas/Target' } },
@@ -3508,10 +3524,14 @@ describe('downgradeSchemaV31ToV30', () => {
       Ref: { description: 'd', oneOf: [user, onlyNull] },
       Wrapped: { oneOf: [user, onlyNull] },
       All: { oneOf: [{ allOf: [user, extra] }, onlyNull] },
+      Beside: { oneOf: [{ allOf: [user], minProperties: 1 }, onlyNull] },
       Union: { type: 'object', properties: { a: { oneOf: [text, count, onlyNull] } } },
       Pair: { oneOf: [user, onlyNull] },
-      Owner: { anyOf: [{ $ref: '#/components/schemas/Ref' }, onlyNull] },
+      Owner: { anyOf: [{ $ref: '#/components/schemas/Wrapped' }, onlyNull] },
+      Inner: { allOf: [{ oneOf: [user, onlyNull] }] },
+      InnerOwner: { anyOf: [{ $ref: '#/components/schemas/Inner' }, onlyNull] },
       Both: { anyOf: [{ oneOf: [{ allOf: [user, extra] }, onlyNull] }, onlyNull] },
+      BothRef: { anyOf: [{ oneOf: [user, onlyNull] }, onlyNull] },
       Target: { anyOf: [{ anyOf: [{ type: 'object' }, extra] }, onlyNull] },
       Pointer: { type: 'array', items: { $ref: '#/components/schemas/Target' } },
       Not: {},
@@ -3529,7 +3549,10 @@ describe('downgradeSchemaV31ToV30', () => {
             User: { type: 'object' },
             Ref: { type: ['object', 'null'], description: 'd', anyOf: [user, none] },
             Enum: { type: ['string', 'null'], anyOf: [{ type: 'string', enum: ['a'] }, none] },
-            // The type narrows these.
+            One: { type: ['object', 'null'], oneOf: [user, none] },
+            // The type narrows these, or belongs to a keyword beside it.
+            Wider: { type: ['string', 'null'], anyOf: [{ type: ['string', 'number'] }, none] },
+            Beside: { type: ['object', 'null'], minProperties: 1, anyOf: [user, none] },
             Other: { type: ['string', 'null'], anyOf: [user, none] },
             Untyped: { type: ['string', 'null'], anyOf: [{ minLength: 1 }, none] },
           } as any,
@@ -3539,6 +3562,13 @@ describe('downgradeSchemaV31ToV30', () => {
       User: { type: 'object' },
       Ref: { description: 'd', oneOf: [user, onlyNull] },
       Enum: { type: 'string', nullable: true, enum: ['a', null] },
+      One: { oneOf: [user, onlyNull] },
+      Wider: {
+        type: 'string',
+        nullable: true,
+        oneOf: [{ type: 'string' }, { type: 'number' }, onlyNull],
+      },
+      Beside: { type: 'object', minProperties: 1, nullable: true, oneOf: [user, onlyNull] },
       Other: { type: 'string', nullable: true, oneOf: [user, onlyNull] },
       Untyped: { type: 'string', nullable: true, anyOf: [{ minLength: 1 }, onlyNull] },
     })

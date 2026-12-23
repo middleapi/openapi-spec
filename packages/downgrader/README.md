@@ -229,6 +229,7 @@ An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as
 - A nullable `type` that only repeats those of the pair beside it, as SmallRye writes, is removed.
 - Both branches also stay when the schema around the pair has a `type` or an `enum` that the other branch has too, or another keyword with a different value.
 - `type: "null"` beside a `$ref`, an `allOf`, or a union, as swagger-core and Swashbuckle write a nullable one, matches at most null. A 3.0-style `nullable: true` there, as tsoa and OpenAI write it, means nothing. Both are read as such a pair.
+- A nullable `enum` without null, such as `{ type: ["string", "null"], enum: ["a"] }`, rejects null. It gains the null that its `type` names.
 - A `oneOf` of null and `{}`, as drf-spectacular writes a nullable JSON field, rejects null, as both match it. It is read as an `anyOf`.
 - A null branch may carry a `title`, `description`, `example`, or extensions. They describe only null, so they are dropped when the branches merge.
 - An `anyOf` does not become a `oneOf` where [NSwag](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/TOOLS.md#nswag) would write a type it never defines: over a `$ref` to a `oneOf` of objects, and over a union written inline in a schema that a `$ref` points to.
