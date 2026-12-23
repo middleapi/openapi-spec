@@ -87,7 +87,7 @@ for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, Pat
 
 ### Typing extension fields
 
-Extension fields (`x-`) are `unknown`. To type your own, add them to one object, such as `InfoObject`, or to `SpecificationExtensions` for every object that takes extensions, in all versions at once. Schemas from 3.1 on are separate: add to `SchemaObjectFields`, which takes keywords of any name, once for each version you use. Do this in a file that imports from the same module:
+Extension fields (`x-`) are `unknown`. To type your own, add them to `SpecificationExtensions` for every object that takes extensions, in all versions at once, or to one object, such as `OperationObject`, in each version you use. Schemas from 3.1 on are separate: add to `SchemaObjectFields`, which takes keywords of any name, also in each version you use. Do this in a file that imports from the same module:
 
 ```ts
 import type {} from '@openapi-spec/types/v3.1'
@@ -108,7 +108,7 @@ declare module '@openapi-spec/types/v3.1' {
 - Fields the specification marks as deprecated carry an `@deprecated` tag.
 - Open-ended fields with well-known values, like `format`, suggest them in your editor and accept any other string.
 - From 3.1 on a schema accepts any keyword, as the specification allows, so typos and keywords removed since 3.0 compile. The one seen most is `nullable: true`, which no longer has an effect: write `type: ['string', 'null']` instead. To make it an error, add `nullable?: never` to `SchemaObjectFields` [as shown above](#typing-extension-fields).
-- From 3.1 on `Omit` loses the field types of `SchemaObject` and `SchemaObjectFields`, because a schema can be a boolean and accepts any keyword. `Except` from [type-fest](https://github.com/sindresorhus/type-fest) keeps them.
+- From 3.1 on `Omit` loses the field types of `SchemaObject` and `SchemaObjectFields`, because a schema can be a boolean and accepts any keyword. `Except<SchemaObjectFields, 'title'>` from [type-fest](https://github.com/sindresorhus/type-fest) keeps them.
 - Rules the type system can express are enforced: allowed fields, value shapes, and version-specific literals such as `style` values. Rules it cannot express, like mutually exclusive fields or "at least one of", are stated in the JSDoc instead.
 
 The types are checked against the official example documents and the specification's own schema test corpus. See [tests/README.md](https://github.com/middleapi/openapi-spec/blob/main/packages/types/tests/README.md).

@@ -237,11 +237,11 @@ export class Router<T> {
       }
     }
 
-    // `shapes` is not used here: reading decoded strings as well slows its
-    // `charCodeAt` for every request.
     const encoded = path.includes('%')
     const decoded = encoded ? decodePath(path) : path
-    if (encoded && statics.has(decoded)) {
+    // Only the length is checked here: reading decoded strings as well would slow
+    // the `charCodeAt` above for every request.
+    if (encoded && shapes[decoded.length & 127] && statics.has(decoded)) {
       return { data: statics.get(decoded) as T, params: undefined }
     }
 
@@ -345,13 +345,13 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   // literal start is compared as text first. The char that must follow it is
   // checked first, as it rules out most paths more cheaply. `lastIndexOf` from
   // 0 beats `startsWith`, as in `matchesTemplate`. A path is read segment by
-  // segment only past the text, or if it has `%` with only the start of the
-  // text before it, which could decode to the rest.
+  // segment only past the text, or if it has a `%` where the text would be,
+  // which could decode to it.
   return (pathname) =>
     (pathname[text.length] ?? '/') === '/' && (text === '' || pathname.lastIndexOf(text, 0) === 0)
       ? rest.length === 0 || matchesHead(rest, pathname, text.length + 1)
       : pathname.includes('%') &&
-        text.startsWith(pathname.slice(0, pathname.indexOf('%'))) &&
+        pathname.indexOf('%') < text.length &&
         matchesHead(head, pathname, 1)
 }
 
