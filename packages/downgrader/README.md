@@ -240,7 +240,8 @@ Code generators read a small union better than a large one, and a `oneOf` better
 
 - Literals of one type become one `enum`, as for `z.union([z.literal("a"), z.literal("b")])`. Beside other branches, there is one `enum` per type. A literal with its own description stays a branch.
 - An `anyOf` whose branches each have their own scalar or `"array"` `type` becomes a `oneOf`, since no value matches two of them. `"integer"` beside `"number"` keeps the `anyOf`, and so does a schema that a `$ref` points to. A union nested in one of its branches joins it.
-- Neighboring branches of an `anyOf` that become equal are kept once. A lone branch left takes the place of the `anyOf` when only annotations sit beside it. A branch that matches every value because it held only `contentMediaType` removes the `anyOf`.
+- A branch that matches nothing, such as the `{ not: {} }` that oRPC 1.x and Zod write for `undefined`, is dropped.
+- Neighboring branches of an `anyOf` that become equal are kept once. A lone branch left takes the place of the union when only annotations sit beside it. A branch that matches every value because it held only `contentMediaType` removes the `anyOf`.
 - The branches of a `type` list take the keywords that belong to their type, such as `items` for `"array"` and `pattern` for `"string"`. Zod generators and datamodel-code-generator drop or misread them beside the union. `format` stays beside it.
 
 A `oneOf` with a branch that became looser turns into an `anyOf`, since a value could now match two branches. It stays when the branches have different types, or when each is an object that requires a property with its own `const` or `enum` values, as in a tagged union.

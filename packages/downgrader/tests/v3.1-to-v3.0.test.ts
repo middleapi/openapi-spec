@@ -1641,8 +1641,8 @@ describe('downgradeSchemaV31ToV30', () => {
         }),
       ).toEqual({ A: ref('B'), B: { anyOf: [{ anyOf: [ref('A'), ref('B')] }, onlyNull] } })
       expect(schemas({ A: pair('B'), B: { anyOf: [false, ref('A'), { type: 'null' }] } })).toEqual({
-        A: ref('B'),
-        B: { anyOf: [{ not: {} }, ref('A'), onlyNull] },
+        A: { anyOf: [ref('B'), onlyNull] },
+        B: { anyOf: [ref('A'), onlyNull] },
       })
       // As does a loop through a nested pair, or a duplicate `$ref`, or null
       // written as `const`.
@@ -2450,13 +2450,13 @@ describe('downgradeSchemaV31ToV30', () => {
     })
     const ref = { $ref: '#/components/schemas/A' }
     expect(downgradeSchemaV31ToV30({ anyOf: [ref, ref] })).toEqual(ref)
-    // A lone branch stays in the `anyOf` beside a `$ref`, whose siblings 3.0
-    // ignores, and beside keywords that are not annotations, or annotations
-    // that the branch holds with another value.
+    // 3.0 ignores the siblings of a `$ref`.
     expect(downgradeSchemaV31ToV30({ anyOf: [ref, ref], description: 'd' })).toEqual({
-      anyOf: [ref],
+      allOf: [ref],
       description: 'd',
     })
+    // A lone branch stays in the `anyOf` beside keywords that are not
+    // annotations, or annotations that the branch holds with another value.
     expect(downgradeSchemaV31ToV30({ ...file, minLength: 1 })).toEqual({
       anyOf: [binary],
       minLength: 1,
@@ -2493,6 +2493,51 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({ anyOf: [ref, nullableA, nullableA] })
     // A `oneOf` rejects a value that two branches match.
     expect(downgradeSchemaV31ToV30({ oneOf: file.anyOf })).toEqual({ oneOf: [binary, binary] })
+  })
+
+  it('drops a union branch that matches nothing, as oRPC 1.x and Zod write undefined', () => {
+    const never = { not: {} }
+    const ref = { $ref: '#/components/schemas/A' }
+    const refB = { $ref: '#/components/schemas/B' }
+    for (const key of ['anyOf', 'oneOf'] as const) {
+      expect(downgradeSchemaV31ToV30({ [key]: [{ type: 'string' }, never] })).toEqual({
+        type: 'string',
+      })
+      expect(downgradeSchemaV31ToV30({ [key]: [never, ref] })).toEqual(ref)
+      expect(downgradeSchemaV31ToV30({ [key]: [ref, never], description: 'd' })).toEqual({
+        allOf: [ref],
+        description: 'd',
+      })
+      expect(
+        downgradeSchemaV31ToV30({ [key]: [{ type: 'string' }, { type: 'null' }, never] }),
+      ).toEqual({ type: 'string', nullable: true })
+      expect(downgradeSchemaV31ToV30({ [key]: [ref, refB, false] })).toEqual({ [key]: [ref, refB] })
+      // With no other branch, the union still rejects every value.
+      expect(downgradeSchemaV31ToV30({ [key]: [never, never] })).toEqual({ [key]: [never, never] })
+      // Not annotations, so the branch stays beside them.
+      expect(downgradeSchemaV31ToV30({ [key]: [ref, never], minLength: 1 })).toEqual({
+        [key]: [ref],
+        minLength: 1,
+      })
+    }
+    // oRPC 1.x writes an optional nullable value in two steps.
+    expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: [ref, { type: 'null' }] }, never] })).toEqual(
+      { anyOf: [ref, onlyNull] },
+    )
+    // A `$ref` into the union still resolves.
+    expect(
+      convert({
+        components: {
+          schemas: {
+            A: { anyOf: [{ type: 'string' }, never] },
+            B: { $ref: '#/components/schemas/A/anyOf/0' },
+          },
+        },
+      }).components?.schemas,
+    ).toEqual({
+      A: { anyOf: [{ type: 'string' }, never] },
+      B: { $ref: '#/components/schemas/A/anyOf/0' },
+    })
   })
 
   describe('$ref', () => {
