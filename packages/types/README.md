@@ -37,7 +37,12 @@ Each version module targets the latest patch release of its minor line:
 // A whole version as a namespace, handy when mixing versions in one file
 import type * as OpenAPIV3_0 from '@openapi-spec/types/v3.0'
 // Or the types of one version directly
-import type { OpenAPIObject, SchemaObject, TagObject } from '@openapi-spec/types/v3.1'
+import type {
+  OpenAPIObject,
+  PathItemObject,
+  SchemaObject,
+  TagObject,
+} from '@openapi-spec/types/v3.1'
 import * as z from 'zod'
 
 const doc: OpenAPIObject = {
@@ -60,6 +65,11 @@ const tags = [{ name: 'pets' }] as const satisfies TagObject[]
 
 // Types of schemas from other libraries, such as Zod, often need a cast
 const user = z.toJSONSchema(z.object({ id: z.string() })) as SchemaObject
+
+// Looping over `paths` gives `any` without a cast, since it can also hold `x-` extensions
+for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, PathItemObject>)) {
+  if (path.startsWith('/')) console.log(path, item.summary)
+}
 ```
 
 ## Conventions
