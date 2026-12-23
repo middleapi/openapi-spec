@@ -23,13 +23,13 @@ export const references = {
   examples: { byRef: { $ref: '#/a' } },
   headers: {
     byRef: { $ref: '#/a' },
-    inline: { examples: { byRef: { $ref: '#/a' } }, schema: { $ref: '#/a' } },
+    inline: { examples: { byRef: { $ref: '#/a' }, inline: { value: 1 } }, schema: { $ref: '#/a' } },
   },
   links: { byRef: { $ref: '#/a' } },
   parameters: {
     byRef: { $ref: '#/a' },
     inline: {
-      examples: { byRef: { $ref: '#/a' } },
+      examples: { byRef: { $ref: '#/a' }, inline: { value: 1 } },
       in: 'query',
       name: 'inline',
       schema: { $ref: '#/a' },
@@ -148,12 +148,55 @@ export function readResponse(
   return [responses[status], responses[`${status}`]]
 }
 
+export const numericStatusCode = {
+  // @ts-expect-error: A numeric status code key is checked like a quoted one.
+  200: { descripton: 'misspelled' },
+} satisfies OpenAPIV3_0.ResponsesObject | OpenAPIV3_1.ResponsesObject | OpenAPIV3_2.ResponsesObject
+
+export const invalidStatusCodeRange = {
+  // @ts-expect-error: Only the 1XX-5XX ranges are allowed as response keys.
+  '6XX': { description: 'not a valid range' },
+} satisfies OpenAPIV3_0.ResponsesObject | OpenAPIV3_1.ResponsesObject | OpenAPIV3_2.ResponsesObject
+
 /** Each form of Callback Object key: a runtime expression, one in braces, and a path or URL. */
 export const callbackKeys = {
   '$url': {},
   '/hook': {},
-  '{callbackUrl}': {},
+  '{callbackUrl}': { post: { responses: { 200: { description: 'OK' } } } },
+  'x-internal': true,
 } satisfies OpenAPIV3_0.CallbackObject satisfies OpenAPIV3_1.CallbackObject satisfies OpenAPIV3_2.CallbackObject
+
+export const callbackKeyIsExpression = {
+  // @ts-expect-error: A Callback Object key is a runtime expression or a URL.
+  onEvent: {},
+} satisfies OpenAPIV3_0.CallbackObject | OpenAPIV3_1.CallbackObject | OpenAPIV3_2.CallbackObject
+
+// Fields that carry data follow the Schema Object's type parameter.
+export function readTypedSchema(
+  schema:
+    | OpenAPIV3_0.SchemaObject<string>
+    | Exclude<OpenAPIV3_1.SchemaObject<string>, boolean>
+    | Exclude<OpenAPIV3_2.SchemaObject<string>, boolean>,
+): (string | undefined)[] {
+  return [schema.default, schema.example, ...(schema.enum ?? [])]
+}
+
+export function readTypedConst(
+  schema:
+    | Exclude<OpenAPIV3_1.SchemaObject<string>, boolean>
+    | Exclude<OpenAPIV3_2.SchemaObject<string>, boolean>,
+): (string | undefined)[] {
+  return [schema.const, ...(schema.examples ?? [])]
+}
+
+// Fields that suggest well-known values accept any string.
+export const customFormat = {
+  format: 'slug',
+} satisfies OpenAPIV3_0.SchemaObject satisfies OpenAPIV3_1.SchemaObject satisfies OpenAPIV3_2.SchemaObject
+
+export const customEncoding = {
+  contentEncoding: 'quoted-printable',
+} satisfies OpenAPIV3_1.SchemaObject satisfies OpenAPIV3_2.SchemaObject
 
 export const customScheme = {
   scheme: 'digest',

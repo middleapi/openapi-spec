@@ -9,11 +9,8 @@ export interface RouterMatch<T> {
 interface Route<T> {
   readonly data: T
   readonly params: readonly RouteParam[] | undefined
-  /**
-   * Each segment after the catch-all param, if the route has one: literal text,
-   * a template, or `undefined` for a param.
-   */
-  readonly tail: readonly (string | Template | undefined)[] | undefined
+  /** Each segment after the catch-all param, if the route has one. */
+  readonly tail: readonly Pattern[] | undefined
 }
 
 interface RouteParam {
@@ -39,9 +36,12 @@ interface Template {
   readonly key: string
 }
 
+/** What a segment must match: literal text, a template, or `undefined` for any non-empty text. */
+type Pattern = string | Template | undefined
+
 /** A route with a catch-all param. */
 interface CatchAll<T> extends Route<T> {
-  readonly tail: readonly (string | Template | undefined)[]
+  readonly tail: readonly Pattern[]
   /**
    * Sorts the more specific of two catch-alls at a node first. For each
    * segment after the param, from the last: `0` for a literal, `1` and its key
@@ -328,7 +328,7 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   if (UNUSUAL_BRACE.test(prefix)) {
     rejectParams(prefix)
   }
-  const head: (string | Template | undefined)[] = []
+  const head: Pattern[] = []
   // `text` is the prefix's first `literals` segments, up to one that is not
   // literal, is empty, or has `/` or `%` once decoded, so a path that starts
   // with it has nothing there to decode. A loop, unlike a new callback, adds no
@@ -373,15 +373,11 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
 }
 
 /**
- * Whether `pathname` has the segments in `head` from `start` on: literal text,
- * a template, or `undefined` for a param. Kept out of the prefix matcher, so a
- * cold start compiles it only when comparing text is not enough.
+ * Whether the segments of `pathname` from `start` on match those in `head`.
+ * Kept out of the prefix matcher, so a cold start compiles it only when
+ * comparing text is not enough.
  */
-function matchesHead(
-  head: readonly (string | Template | undefined)[],
-  pathname: string,
-  start: number,
-): boolean {
+function matchesHead(head: readonly Pattern[], pathname: string, start: number): boolean {
   for (const expected of head) {
     // At the end, or at a trailing slash, the path has no more segments.
     if (start >= pathname.length) {
@@ -518,7 +514,7 @@ function addCatchAll<T>(
   params: RouteParam[],
   template: Template | undefined,
 ): void {
-  const tail: (string | Template | undefined)[] = []
+  const tail: Pattern[] = []
   let order = template === undefined ? '31' : `30${template.key}`
   for (let i = index + 1; i < parts.length; i++) {
     const after = toSegment(parts[i]!, i - parts.length)
@@ -626,11 +622,8 @@ function matchesTemplate({ before, after }: Template, segment: string): boolean 
   )
 }
 
-/**
- * Whether a decoded segment matches literal text, a template, or, for
- * `undefined`, a param, which needs a non-empty segment.
- */
-function matchesPart(expected: string | Template | undefined, segment: string): boolean {
+/** Whether a decoded segment matches `expected`. */
+function matchesPart(expected: Pattern, segment: string): boolean {
   return expected === undefined
     ? segment !== ''
     : typeof expected === 'string'
@@ -659,27 +652,23 @@ function trimTrailingSlash(path: string): string {
  * interned, unlike request paths.
  */
 function split(path: string, encoded: boolean): string[] {
-  // Every path but the root's, which is empty, starts with a slash, so the
-  // first segment needs no search.
   const segments = ['']
-  if (path === '') {
-    return segments
-  }
 
+  // Every path but the root's, which is empty, starts with a slash.
   let start = 1
+  while (start <= path.length) {
+    let end = path.indexOf('/', start)
+    if (end === -1) {
+      end = path.length
+    }
 
-  // Each value is ready before `segments.push` is read: V8 inlines the push
-  // only when no call, such as to `decode`, runs between the two.
-  for (let end = path.indexOf('/', start); end !== -1; end = path.indexOf('/', start)) {
+    // Each value is ready before `segments.push` is read: V8 inlines the push
+    // only when no call, such as to `decode`, runs between the two.
     const segment = path.slice(start, end)
     const value = encoded ? decode(segment) : segment
     segments.push(value)
     start = end + 1
   }
-
-  const segment = path.slice(start)
-  const value = encoded ? decode(segment) : segment
-  segments.push(value)
 
   return segments
 }

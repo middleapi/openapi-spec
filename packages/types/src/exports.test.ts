@@ -25,15 +25,14 @@ function getExportedTypes(file: string) {
   })
 }
 
-// An object's required fields and key patterns, or the members of a union.
+// An object's fields and key patterns, or the members of a union.
 function summarize(type: ts.Type) {
   const names = type.isUnion()
     ? type.types.map((member) => checker.typeToString(member))
     : [
         ...type
           .getProperties()
-          .filter((field) => !(field.flags & ts.SymbolFlags.Optional))
-          .map((field) => field.name),
+          .map((field) => (field.flags & ts.SymbolFlags.Optional ? `${field.name}?` : field.name)),
         ...checker
           .getIndexInfosOfType(type)
           .map((index) => `[${checker.typeToString(index.keyType)}]`),
@@ -51,7 +50,7 @@ function acceptsUndefined(field: ts.Symbol) {
 describe.each(files.map((file) => [file.slice(-7), file]))('%s', (_, file) => {
   const types = getExportedTypes(file)
 
-  it('keeps the exported types, with their required fields, key patterns and union members', () => {
+  it('keeps the exported types, with their fields, key patterns and union members', () => {
     expect(
       types.map(({ name, type }) => `${name}: ${summarize(type)}`).toSorted(),
     ).toMatchSnapshot()
