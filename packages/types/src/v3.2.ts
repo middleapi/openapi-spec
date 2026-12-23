@@ -129,9 +129,10 @@ export interface ServerObject extends SpecificationExtensions {
    * REQUIRED. A URL to the target host. This URL supports Server Variables
    * and MAY be relative, to indicate that the host location is relative to
    * the location where the document containing the Server Object is being
-   * served. Query and fragment MUST NOT be part of this URL. Variable
-   * substitutions will be made when a variable is named in `{braces}`. Each
-   * server variable MUST NOT appear more than once in the URL template.
+   * served, whatever its `$self` says. Query and fragment MUST NOT be part of
+   * this URL. Variable substitutions will be made when a variable is named in
+   * `{braces}`. Each server variable MUST NOT appear more than once in the URL
+   * template.
    */
   url: string
   /**
@@ -233,6 +234,9 @@ export interface PathsObject extends SpecificationExtensions {
    * identical. In case of ambiguous matching, it is up to the tooling to
    * decide which one to use. Each template expression MUST NOT appear more
    * than once in a single path template.
+   *
+   * Values of path parameters MUST NOT contain an unescaped `/`, `?` or `#`,
+   * so `/files/{path}` does not match `/files/a/b`.
    */
   [path: `/${string}`]: PathItemObject
 }
@@ -1480,7 +1484,7 @@ export interface SchemaObjectFields<T = unknown> {
    * data). Redundant if the media type is already set as the Media Type
    * Object's key or in an Encoding Object's `contentType`, and SHALL be
    * ignored if it contradicts them. Treated as an annotation rather than
-   * validated directly. Use together with an Encoding Object is NOT
+   * validated directly. Using it with an Encoding Object is NOT
    * RECOMMENDED, because the default `contentType` does not take it into
    * account.
    */
@@ -1597,7 +1601,8 @@ export interface DiscriminatorObject extends SpecificationExtensions {
  * - `"element"` (1) — the schema represents an element and describes its
  *   contents.
  * - `"attribute"` (2) — the schema represents an attribute and its value.
- * - `"text"` (3) — the schema represents a text node (parsed character data).
+ * - `"text"` (3) — the schema represents a text node (parsed character data);
+ *   needed when an element has both attributes and content.
  * - `"cdata"` (4) — the schema represents a CDATA section.
  * - `"none"` — no corresponding node; nodes from subschemas are included
  *   directly under the parent schema's node.
@@ -1620,7 +1625,8 @@ export interface XMLObject extends SpecificationExtensions {
    * `"none"` if `$ref`, `$dynamicRef`, or `type: "array"` is present in the
    * Schema Object containing the XML Object, and `"element"` otherwise; set
    * an explicit `nodeType: "element"` on an array schema to produce a
-   * wrapping element.
+   * wrapping element, with a `name` on it or on its items, which otherwise
+   * both get the name of the property.
    */
   nodeType?: XMLNodeType | undefined
   /**
