@@ -3815,6 +3815,40 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('reads an allOf of a $ref and only a nullable type as a nullable $ref, as zod-to-openapi writes it', () => {
+    const user = { $ref: '#/components/schemas/User' }
+    const none = { type: 'boolean', nullable: true, enum: [null] }
+    const convertOne = (schema: unknown): unknown =>
+      convert({ components: { schemas: { User: { type: 'object' }, Schema: schema } as any } })
+        .components?.schemas?.Schema
+    expect(convertOne({ allOf: [user, { type: ['object', 'null'], description: 'd' }] })).toEqual({
+      oneOf: [user, none],
+      description: 'd',
+    })
+    expect(
+      convertOne({
+        description: 'outer',
+        allOf: [user, { nullable: true, description: 'inner', default: null }],
+      }),
+    ).toEqual({ oneOf: [user, none], description: 'outer', default: null })
+    // What does not match null may not be negated, as it matches more now.
+    expect(convertOne({ not: { allOf: [user, { type: ['object', 'null'] }] } })).toEqual({})
+    // Another keyword, or a third member, may say more than null.
+    const more = { type: 'object', nullable: true, minProperties: 1 }
+    expect(convertOne({ allOf: [user, { type: ['object', 'null'], minProperties: 1 }] })).toEqual({
+      allOf: [user, more],
+    })
+    expect(convertOne({ allOf: [user, { type: ['object', 'null'] }, user] })).toEqual({
+      allOf: [user, { type: 'object', nullable: true }, user],
+    })
+    expect(convertOne({ allOf: [{ type: 'object' }, { type: ['object', 'null'] }] })).toEqual({
+      allOf: [{ type: 'object' }, { type: 'object', nullable: true }],
+    })
+    expect(convertOne({ allOf: [user, { type: 'object' }] })).toEqual({
+      allOf: [user, { type: 'object' }],
+    })
+  })
+
   it('writes a $ref to a null-only component in a union as null, as drf-spectacular writes NullEnum', () => {
     const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
     const none = { type: 'boolean', nullable: true, enum: [null] }
