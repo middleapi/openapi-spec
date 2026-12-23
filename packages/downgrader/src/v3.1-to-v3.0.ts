@@ -1228,11 +1228,11 @@ function mergeNullable(
     // Null matches both, which a `oneOf` rejects.
     !(key === 'oneOf' && other.nullable === true) &&
     !NOT_NULLABLE_KEYWORDS.some((name) => name !== 'enum' && Object.hasOwn(other, name)) &&
-    // An `enum` around the pair would reject the null that this one gains.
-    !(Object.hasOwn(other, 'enum') && Object.hasOwn(out, 'enum')) &&
-    // A `type` beside the pair rejects the null that `nullable` would admit.
+    // A `type` or `enum` beside the pair rejects the null that this one admits.
     names.every(
-      (name) => !Object.hasOwn(out, name) || (name !== 'type' && repeats(out, other, name)),
+      (name) =>
+        !Object.hasOwn(out, name) ||
+        (name !== 'type' && name !== 'enum' && repeats(out, other, name)),
     ) &&
     // `additionalProperties` reads the `properties` beside it.
     !(Object.hasOwn(other, 'additionalProperties') && Object.hasOwn(out, 'properties')) &&
