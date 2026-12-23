@@ -8,11 +8,13 @@ it('accepts the shared values without exactOptionalPropertyTypes', () => {
   const program = ts.createProgram(
     [fileURLToPath(new URL('./shared.test-d.ts', import.meta.url))],
     {
+      lib: ['lib.es2022.d.ts'],
       module: ts.ModuleKind.ESNext,
       moduleResolution: ts.ModuleResolutionKind.Bundler,
       noEmit: true,
+      skipLibCheck: true,
       strict: true,
-      target: ts.ScriptTarget.ES2022,
+      types: [],
     },
   )
 
