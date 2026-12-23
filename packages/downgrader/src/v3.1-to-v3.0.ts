@@ -648,15 +648,16 @@ function convertTuple(
     return closed && all.every(acceptsAll)
   }
   // Equal item schemas convert alike, which their outputs, compared while a
-  // cycle is still being converted, need not show.
+  // cycle is still being converted, need not show. What describes one place of
+  // the tuple, as in `[price, quantity]`, says nothing about the others.
   const variants = new Map<unknown, unknown>()
   for (const item of all) {
-    const key = jsonKey(item)
-    if (!variants.has(key)) {
-      variants.set(key, convertSchema(item, ctx))
-    }
+    const bare = withoutAnnotations(item)
+    const key = jsonKey(bare)
+    const known = variants.get(key)
+    variants.set(key, known === undefined || jsonKey(known) === jsonKey(item) ? item : bare)
   }
-  const [first, ...rest] = variants.values()
+  const [first, ...rest] = Array.from(variants.values(), (item) => convertSchema(item, ctx))
   if (rest.length === 0) {
     out.items = first
   } else {
@@ -666,6 +667,12 @@ function convertTuple(
     out.items = union
   }
   return closed && rest.length === 0 && !isLoose(first)
+}
+
+function withoutAnnotations(schema: unknown): unknown {
+  return isRecord(schema) && Object.keys(schema).some(isInputAnnotation)
+    ? Object.fromEntries(Object.entries(schema).filter(([key]) => !isInputAnnotation(key)))
+    : schema
 }
 
 function acceptsAll(schema: unknown): boolean {

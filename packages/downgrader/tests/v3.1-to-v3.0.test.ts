@@ -2597,6 +2597,21 @@ describe('downgradeSchemaV31ToV30', () => {
         items: false,
       }),
     ).toEqual({ type: 'array', items: { type: 'number' }, maxItems: 2 })
+    // As of a `[price, quantity]` pair, each described on its own.
+    const price = { type: 'string' as const, description: 'price' }
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'array',
+        prefixItems: [price, { type: 'string', description: 'quantity' }, price],
+        items: { type: 'integer', description: 'time' },
+      }),
+    ).toEqual({
+      type: 'array',
+      items: { oneOf: [{ type: 'string' }, { type: 'integer', description: 'time' }] },
+    })
+    expect(
+      downgradeSchemaV31ToV30({ type: 'array', prefixItems: [price, price], items: false }),
+    ).toEqual({ type: 'array', items: price, maxItems: 2 })
   })
 
   it('reads the array of items draft-07 writes a tuple as', () => {
