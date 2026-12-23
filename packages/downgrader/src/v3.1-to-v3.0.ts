@@ -1218,18 +1218,18 @@ function isSameBranch(a: unknown, b: unknown): boolean {
 // branch equal to the one before it matches the same values, so it goes too,
 // except in a `oneOf`, which rejects a value that two branches match.
 // Comparing only neighbors, as oRPC writes them, keeps the cost linear. A
-// lone branch left takes the place of the union when the schema around it
-// holds only annotations that the branch lacks or repeats. A `$ref`, whose
-// siblings 3.0 ignores, moves to an `allOf` beside them. NSwag and oapi-codegen
-// then read a file upload, and `mergeNullable` a nullable one as a pair.
-// Returns whether several branches are left.
+// lone branch, as Valibot also writes a union of one, takes the place of the
+// union when the schema around it holds only annotations that the branch lacks
+// or repeats. A `$ref`, whose siblings 3.0 ignores, moves to an `allOf` beside
+// them. NSwag and oapi-codegen then read a file upload, and `mergeNullable` a
+// nullable one as a pair. Returns whether several branches are left.
 function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boolean {
   const branches = out[key] as unknown[]
   const matching = branches.filter((branch) => !matchesNothing(branch))
   const kept = matching.filter(
     (branch, index) => index === 0 || key === 'oneOf' || !isSameBranch(matching[index - 1], branch),
   )
-  if (kept.length === branches.length || kept.length === 0) {
+  if ((kept.length === branches.length && kept.length > 1) || kept.length === 0) {
     return true
   }
   out[key] = kept
@@ -1735,10 +1735,10 @@ function finishSchema(
     }
   }
   // Two named reads, as reading `out[key]` in a loop here costs a few percent of a conversion.
-  if (Array.isArray(out.anyOf) && out.anyOf.length > 1) {
+  if (Array.isArray(out.anyOf) && out.anyOf.length > 0) {
     nullableUnions.push([out, schema, 'anyOf'])
   }
-  if (Array.isArray(out.oneOf) && out.oneOf.length > 1) {
+  if (Array.isArray(out.oneOf) && out.oneOf.length > 0) {
     nullableUnions.push([out, schema, 'oneOf'])
   }
   if (loose) {
