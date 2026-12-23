@@ -143,6 +143,7 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 
 - `java` with `native` or `jersey3` coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`.
 - `java` and `go` (7.28) do not compile a `default` beside a union of several types, such as `z.union([z.string(), z.number()]).default("a")`.
+- `go` (7.28) does not compile a `default` on a nullable enum, such as `z.enum(["a"]).nullable().default("a")`.
 - `csharp` (7.28) does not compile a union with an `enum` in a branch.
 - `java` (7.28) does not compile an `anyOf` with a map in a branch, such as `extra` in the 400 response of a Litestar API.
 - `java` with `native` or `jersey3` rejects null in a tuple with a nullable member.
