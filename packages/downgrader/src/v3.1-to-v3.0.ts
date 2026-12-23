@@ -1271,7 +1271,7 @@ function isSameBranch(a: unknown, b: unknown): boolean {
       !Object.hasOwn(b, name) ||
       // Each `{ type: "null" }` becomes its own `enum: [null]`, as Effect
       // writes null twice for a nullish union.
-      (a[name] !== b[name] && !(name === 'enum' && isOnlyNull(a[name]) && isOnlyNull(b[name])))
+      (a[name] !== b[name] && !(isOnlyNull(a[name]) && isOnlyNull(b[name])))
     ) {
       return false
     }
@@ -1498,16 +1498,14 @@ function valueType(value: unknown): string {
   if (Array.isArray(value)) {
     return 'array'
   }
-  switch (typeof value) {
-    case 'boolean':
-    case 'string':
-      return typeof value
-    case 'number':
-      return Number.isInteger(value) ? 'integer' : 'number'
-    default:
-      // A `Date`, as js-yaml reads a date, becomes a string in JSON.
-      return isRecord(value) ? 'object' : 'string'
+  if (typeof value === 'boolean') {
+    return 'boolean'
   }
+  if (typeof value === 'number') {
+    return Number.isInteger(value) ? 'integer' : 'number'
+  }
+  // A `Date`, as js-yaml reads a date, becomes a string in JSON.
+  return isRecord(value) ? 'object' : 'string'
 }
 
 // The `type` of a union whose branches are all enums of that one `type`, or
@@ -1554,7 +1552,6 @@ function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void 
   for (const branch of branches) {
     if (
       !isRecord(branch) ||
-      typeof branch.type !== 'string' ||
       !Array.isArray(branch.enum) ||
       branch.nullable === true ||
       !(out.type === undefined || out.type === branch.type) ||
@@ -2069,8 +2066,7 @@ function convertContent(value: unknown, ctx: Context): unknown {
 const BINARY_MEDIA_TYPE =
   /^(?:(?:audio|font|image|video)\/|application\/(?:octet-stream|pdf|zip|vnd\.openxmlformats))/i
 
-// The parts of a form that name a media type other than JSON. 3.1 ignores the
-// media type beside a `style`.
+// The parts of a form that name a media type other than JSON.
 function fileParts(form: unknown): string[] {
   const encoding = isRecord(form) ? form.encoding : undefined
   return Object.entries(isRecord(encoding) ? encoding : {})
@@ -2079,7 +2075,7 @@ function fileParts(form: unknown): string[] {
         isRecord(part) &&
         typeof part.contentType === 'string' &&
         !part.contentType.includes('json') &&
-        !['style', 'explode', 'allowReserved'].some((key) => part[key] !== undefined),
+        !ignoresMediaType(part),
     )
     .map(([name]) => name)
 }
@@ -2150,15 +2146,21 @@ function collectNames(value: unknown, seen: Set<unknown>, names: Set<string>): v
 }
 
 // 3.1 ignores `contentType`, also its default, where `style`, `explode`, or
-// `allowReserved` is set, and 3.0 ignores those in `multipart` instead, so
-// the part takes any type. A lone `style: "form"`, as Swashbuckle writes for each
-// form field, is the default and says nothing; ogen cannot read `*/*`.
+// `allowReserved` is set. A lone `style: "form"`, as Swashbuckle writes for each
+// form field, is the default and says nothing.
+function ignoresMediaType(encoding: Record<string, unknown>): boolean {
+  return (
+    (encoding.style !== undefined &&
+      (encoding.style !== 'form' || encoding.contentType !== undefined)) ||
+    encoding.explode !== undefined ||
+    encoding.allowReserved !== undefined
+  )
+}
+
+// 3.0 ignores `style` and the others in `multipart` instead, so the part takes
+// any type. ogen cannot read `*/*`, so it is only written where needed.
 function finishEncoding(out: Record<string, unknown>, source: Record<string, unknown>): void {
-  if (
-    (source.style !== undefined && (source.style !== 'form' || source.contentType !== undefined)) ||
-    source.explode !== undefined ||
-    source.allowReserved !== undefined
-  ) {
+  if (ignoresMediaType(source)) {
     out.contentType = '*/*'
   }
 }
