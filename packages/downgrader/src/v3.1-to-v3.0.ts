@@ -1798,10 +1798,11 @@ const BINARY_MEDIA_TYPE =
 
 // 3.1 ignores `contentType`, also its default, where `style`, `explode`, or
 // `allowReserved` is set, and 3.0 ignores those in `multipart` instead, so
-// the part takes any type.
+// the part takes any type. A lone `style: "form"`, as Swashbuckle writes for each
+// form field, is the default and says nothing; ogen cannot read `*/*`.
 function finishEncoding(out: Record<string, unknown>, source: Record<string, unknown>): void {
   if (
-    source.style !== undefined ||
+    (source.style !== undefined && (source.style !== 'form' || source.contentType !== undefined)) ||
     source.explode !== undefined ||
     source.allowReserved !== undefined
   ) {

@@ -564,7 +564,9 @@ describe('downgradeSpecV31ToV30', () => {
     // others in multipart instead.
     const encoding = {
       id: { contentType: 'text/plain', explode: true },
-      tag: { style: 'form' },
+      tag: { style: 'spaceDelimited' },
+      name: { contentType: 'text/html', style: 'form' },
+      note: { style: 'form' },
       key: { contentType: 'application/json', allowReserved: false },
       photo: { contentType: 'image/png', headers: { 'X-Size': { schema: { type: 'integer' } } } },
     } as const
@@ -582,7 +584,9 @@ describe('downgradeSpecV31ToV30', () => {
           schema,
           encoding: {
             id: { contentType: '*/*', explode: true },
-            tag: { contentType: '*/*', style: 'form' },
+            tag: { contentType: '*/*', style: 'spaceDelimited' },
+            name: { contentType: '*/*', style: 'form' },
+            note: encoding.note,
             key: { contentType: '*/*', allowReserved: false },
             photo: encoding.photo,
           },
