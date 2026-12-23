@@ -1847,10 +1847,20 @@ function convertSecurity(value: unknown, ctx: Context): unknown {
   })
 }
 
-function finishDocument(out: Record<string, unknown>): void {
+function finishDocument(
+  out: Record<string, unknown>,
+  document: Record<string, unknown>,
+  ctx: Context,
+): void {
   out.openapi = '3.0.4'
   out.paths ??= {}
+  // Documentation tools, such as Redoc, read webhooks from it in 3.0.
+  if (document.webhooks !== undefined) {
+    out['x-webhooks'] ??= convertWebhooks(document.webhooks, ctx)
+  }
 }
+
+const convertWebhooks = map(convertPathItem)
 
 function convertDocument(value: unknown, ctx: Context): unknown {
   return convertObject(value, ctx, DOCUMENT_FIELDS, finishDocument)

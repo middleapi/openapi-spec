@@ -103,13 +103,34 @@ describe('downgradeSpecV31ToV30', () => {
     await expectValidDowngrade(doc, downgradeSpecV31ToV30, '3.1', '3.0')
   })
 
-  it('sets the version, drops jsonSchemaDialect and webhooks, and adds the paths 3.0 requires', () => {
-    expect(
-      convert({
-        jsonSchemaDialect: 'https://example.com/dialect',
-        webhooks: { hook: { post: { responses } } },
-      }),
-    ).toEqual({ openapi: '3.0.4', info, paths: {} })
+  it('sets the version, drops jsonSchemaDialect, and adds the paths 3.0 requires', () => {
+    expect(convert({ jsonSchemaDialect: 'https://example.com/dialect' })).toEqual({
+      openapi: '3.0.4',
+      info,
+      paths: {},
+    })
+  })
+
+  it('moves webhooks to x-webhooks, unless the document has it already', () => {
+    const webhooks = {
+      hook: { $ref: '#/components/pathItems/Hook' },
+      other: {
+        post: {
+          parameters: [{ name: 'a', in: 'query', schema: { type: ['string', 'null'] } }],
+          responses,
+        },
+      },
+    } as const
+    const components = { pathItems: { Hook: { put: { responses } } } }
+    expect(convert({ webhooks, components } as any)).toMatchObject({
+      'x-webhooks': {
+        hook: { put: { responses } },
+        other: { post: { parameters: [{ schema: { type: 'string', nullable: true } }] } },
+      },
+    })
+    expect(convert({ webhooks, components, 'x-webhooks': {} } as any)).toMatchObject({
+      'x-webhooks': {},
+    })
   })
 
   it('drops Info summary and License identifier, and lets the summary stand in for a missing description', () => {
