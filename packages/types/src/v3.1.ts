@@ -1539,7 +1539,9 @@ export interface SchemaObjectFields<T = unknown> {
    * This MAY be used only on property schemas; it has no effect on root
    * schemas. Adds additional metadata to describe the XML representation of
    * this property. Without a `name`, the root schema of a component is named
-   * after the component, and other schemas after their parent property.
+   * after the component, and other schemas after their parent property. An
+   * attribute can't represent `null`, so it is RECOMMENDED to make attribute
+   * properties optional instead.
    */
   xml?: XMLObject | undefined
   /**
