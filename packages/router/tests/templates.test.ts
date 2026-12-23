@@ -10,6 +10,7 @@ describe('params with text around them in a segment', () => {
       '/v{version}/ping',
       '/reports/getEmailActivityCounts(period={period})',
       '/x{id}x',
+      '/abb{id}',
     )
 
     expectMatches(router, {
@@ -36,6 +37,8 @@ describe('params with text around them in a segment', () => {
       '/xxx': ['/x{id}x', { id: 'x' }],
       '/xx': undefined,
       '/x': undefined,
+      // starts like `abb`, and has it further on
+      '/axb-abb1': undefined,
     })
   })
 
