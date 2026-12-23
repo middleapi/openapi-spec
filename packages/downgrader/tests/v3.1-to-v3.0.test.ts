@@ -727,6 +727,8 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgradeSchemaV31ToV30({ type: ['integer', ...type], default: null })).toEqual({
         default: null,
       })
+      // YAML reads an unquoted null as the value.
+      expect(downgradeSchemaV31ToV30({ type: [...type.slice(0, 5), null] } as never)).toEqual({})
       // The `items` still apply to an array alone.
       expect(
         downgradeSchemaV31ToV30({ type: [...type], items: { type: 'string' } }),

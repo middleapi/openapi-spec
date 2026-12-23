@@ -996,7 +996,7 @@ function listsEveryType(schema: Record<string, unknown>): boolean {
   const { type } = schema
   return (
     Array.isArray(type) &&
-    EVERY_TYPE.every((item) => type.includes(item)) &&
+    EVERY_TYPE.every((item) => hasType(type, item)) &&
     hasOnly(schema, (key) => key === 'type' || isInputAnnotation(key))
   )
 }
