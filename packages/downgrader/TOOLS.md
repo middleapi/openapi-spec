@@ -2,10 +2,11 @@
 
 `downgradeSpecV31ToV30` writes valid 3.0, but some tools misread parts of it. This page lists the cases we know, by tool, with the version we tried. Unless an entry says "3.0 only", the tool reads 3.1 too, without that problem, so give it the 3.1 document if you can.
 
-Three shapes come up often:
+Four shapes come up often:
 
 - **The null branch** is `{ type: "string", nullable: true, enum: [null] }`, which only null matches. 3.0 has no `"null"` type, so `{ type: "null" }`, such as `z.null()`, becomes it.
 - **A nullable `$ref`**, such as Zod's `.nullable()` on a schema with its own id, becomes a `oneOf` of the `$ref` and the null branch. A nullable union becomes a `oneOf` or `anyOf` with it.
+- **A nullable enum**, such as `z.enum(["a"]).nullable()`, becomes `{ type: "string", nullable: true, enum: ["a", null] }`. 3.0 needs the null in both places.
 - **Exclusive bounds**, such as `z.number().positive()`, become `minimum: 0, exclusiveMinimum: true`, as 3.0 has no numeric `exclusiveMinimum`.
 
 ## Code generators
@@ -16,12 +17,13 @@ Three shapes come up often:
 
 ### `@alt-stack/zod-openapi` 1.9
 
-- Reads the null branch as the string `"null"` or null, but types it as `null`, so a component that holds one, or refers to one that does, does not compile.
+- Reads the null of a null branch or a nullable string enum as the string `"null"` too, but types it as `null`, so a component that holds one, or refers to one that does, does not compile.
 - Leaves null out of the type of a component that is a nullable object, with the same result.
 
-### clientele 2.3
+### clientele 3.0
 
 - Reads the null branch as a nullable string, so a nullable `$ref`, or a nullable union, also takes any string.
+- Stops at a component that is a nullable enum. In a map value, it types one as `Any`.
 
 ### CreateAPI 0.2 (3.0 only)
 
@@ -33,7 +35,7 @@ Three shapes come up often:
 - Writes the null branch of a property as a model named after the property, which renames a component of that name that comes later, such as `Company` to `Company1`.
 - Makes a discriminator's tag required when the tag has a `default`, such as Pydantic's `Literal["a"] = "a"`. With `msgspec.Struct` output, it writes `const` values as `Enum`s, which msgspec refuses for a number or boolean, in a union with another string or integer, or as the tag of a union of structs. Pass `--enum-field-as-literal one` to avoid all of these.
 
-### dtsgenerator 3.19, and `typegen` of openapi-client-axios
+### dtsgenerator 4.0, and `typegen` of openapi-client-axios
 
 - Types an `enum` beside an `anyOf`, as a `type` list with an `enum` becomes, such as Valibot's `picklist(["a", 1])`, as code that does not compile.
 
@@ -64,7 +66,7 @@ Three shapes come up often:
 
 ### `@himenon/openapi-typescript-code-generator` 2.0 (3.0 only)
 
-- Types the null branch as `string | null`, so a nullable `$ref` or union also takes any string.
+- Types the null branch as `string | null`, so a nullable `$ref` or union also takes any string. It types a nullable enum as `string | null` or `number | null` too.
 
 ### Jane
 
@@ -87,9 +89,9 @@ Three shapes come up often:
 
 ### Modelina 5
 
-- Ignores `nullable`, and in most languages reads the null branch as the string `"null"`. In 3.1 it accepts only `openapi: 3.1.0`, and in 3.0 only versions up to `3.0.3`.
+- Ignores `nullable`, and in most languages reads the null of a null branch or a nullable enum as the string `"null"`. In 3.1 it accepts only `openapi: 3.1.0`, and in 3.0 only versions up to `3.0.3`.
 
-### `@nahkies/openapi-code-generator` 0.26
+### `@nahkies/openapi-code-generator` 0.27
 
 - Reads the null branch as a string, so a nullable `$ref` or union also takes any string, in its types and its Zod schemas.
 
@@ -110,18 +112,17 @@ Three shapes come up often:
 - Cannot send null for an optional property that is a nullable `$ref` or union, such as `.nullable().optional()`, as it drops it, or writes the string `"<nil>"`.
 - Up to 2.8, it also stops on a nullable number, integer or boolean enum in a parameter or an inline object, and cannot read a parameter that is a nullable `$ref`.
 
-### oapi-codegen-dd 3.76
+### oapi-codegen-dd 3.77
 
 - Reads null as `0` or `false` in a required nullable number, integer or boolean.
 - Types a nullable `$ref` as a union wrapper, which panics when it writes null.
 
-### ogen
+### ogen 1.27
 
 - Reads the null branch as a second string, so it fails on a nullable union of scalars with a string, or a nullable `$ref` to a string enum. `ignore_not_implemented` skips the operation instead.
-- Reads `format: byte`, such as `z.base64()`, as bytes. It checks the `pattern` against the decoded bytes, writes an unset optional one as null, and fails on a union with one.
-- Names the `oneOf` of a nullable `$ref` after its object and property, so `Agent`'s `status` conflicts with a component `AgentStatus`.
+- Reads `format: byte`, such as `z.base64()`, as bytes. It writes an unset optional one as null, and fails on a union with one.
 - Fails on a `$ref` with a sibling `default` or validation keyword to a schema with a `multipleOf`.
-- In 3.1, it reads none of numeric `exclusiveMinimum` and `type` lists.
+- In 3.1, it fails on a `type` list with two types besides `"null"`.
 
 ### OpenAPI Generator
 
@@ -171,7 +172,7 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 **Others:**
 
 - `java` with `native` or `jersey3` coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`.
-- `java` rejects null in a tuple with a nullable member.
+- `java` with `native` or `jersey3` rejects null in a tuple with a nullable member.
 - `php` throws on an array whose items are a `$ref` with siblings, and `rust-server` (7.28) writes no code for one.
 - `csharp` breaks on a string `const` with a `format`.
 
@@ -182,18 +183,14 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 
 ### openapi-generator-plus 2.33
 
-- Its TypeScript clients read the null branch as the string `"null"`.
+- Its TypeScript clients read the null branch as the string `"null"`, and give a nullable enum a `Null = 'null'` member.
 - Rejects `openapi: 3.0.4`, so set `3.0.3`. In 3.1, it stops on a `const` with no `type`, as Valibot and ArkType write a literal.
 
 ### openapi-python-client 0.30
 
-- Drops a model, and the operations that use it, with a `default` other than null beside a `$ref`, such as `.default()` on a schema with an id.
+- Drops a model or an operation that holds a `default` other than null beside a `$ref`, such as `.default()` on a schema with an id.
 - Drops a model with a nullable boolean literal, such as `z.literal(true).nullable()`, and writes three equal classes for any other nullable enum.
 - Reads a boolean `const` as any boolean, so it can read a value of a union tagged with `true` and `false` as the wrong object.
-
-### openapi-to-rust 0.23
-
-- Reads the null branch as the string `"null"`, so a nullable `$ref` or union also takes that string.
 
 ### openapi-zod-client 1.18
 
@@ -207,7 +204,7 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 
 ### `@sap-cloud-sdk/openapi-generator` 4.10
 
-- Fails on the null branch.
+- Fails on the null branch, and on a nullable enum.
 - Reads `nullable: true` only on a property or a component, so any other nullable schema leaves out null.
 
 ### space_gen 1.6
@@ -250,7 +247,7 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 
 ### `@umijs/openapi` 1.14
 
-- Types the null branch as `any`, so a nullable `$ref` or union becomes `any`. In 3.1, it types a `type` list as `any`.
+- Types null in an enum as `any`, so a nullable enum, `$ref` or union becomes `any`. In 3.1, it types a `type` list as `any`.
 
 ## Validators and gateways
 
@@ -273,7 +270,7 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 ### kin-openapi (`openapi3filter`)
 
 - Reads a parameter or form field with every branch of a `oneOf` and keeps the last that reads it. The null branch reads anything as a string, so a parameter that is a nullable `$ref` to a number rejects every value.
-- In a `multipart/form-data` body, rejects every value of a part whose schema is a union of scalars.
+- In a `multipart/form-data` body, rejects every value of a part whose schema is a union of scalars without null.
 
 ### Tools that reject null for `{}`
 
@@ -297,7 +294,7 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 ### MockServer 9.2
 
-- Rejects null for every nullable schema, also in 3.1, except that 3.1 lets a nullable `$ref` or union take it.
+- Rejects null for every nullable schema, also in 3.1, except that 3.1 lets a nullable `$ref` or union take it. In 3.0, a property that is the null branch alone, such as `z.null()`, rejects every value.
 
 ## Test generators and fuzzers
 
