@@ -577,9 +577,9 @@ export interface ParameterObject extends SpecificationExtensions {
    * Example of the parameter's potential value. The `example` field is
    * mutually exclusive of the `examples` field.
    *
-   * Safe for JSON, and for strings that need no escaping. Tools can read
-   * other values differently, so `examples` with `dataValue` or
-   * `serializedValue` SHOULD be used for them.
+   * Safe for `application/json` and `+json` media types, and for a string
+   * that needs no escaping. Tools can read other values differently, so
+   * `examples` with `dataValue` or `serializedValue` SHOULD be used for them.
    */
   example?: unknown
   /**
@@ -665,9 +665,9 @@ export interface MediaTypeObject extends SpecificationExtensions {
    * encoding. The `example` field is mutually exclusive of the `examples`
    * field.
    *
-   * Safe for JSON, and for strings that need no escaping. Tools can read
-   * other values differently, so `examples` with `dataValue` or
-   * `serializedValue` SHOULD be used for them.
+   * Safe for `application/json` and `+json` media types, and for a string
+   * that needs no escaping. Tools can read other values differently, so
+   * `examples` with `dataValue` or `serializedValue` SHOULD be used for them.
    */
   example?: unknown
   /**
@@ -1090,9 +1090,9 @@ export interface HeaderObject extends SpecificationExtensions {
    * Example of the header's potential value. The `example` field is mutually
    * exclusive of the `examples` field.
    *
-   * Safe for JSON, and for strings that need no escaping. Tools can read
-   * other values differently, so `examples` with `dataValue` or
-   * `serializedValue` SHOULD be used for them.
+   * Safe for `application/json` and `+json` media types, and for a string
+   * that needs no escaping. Tools can read other values differently, so
+   * `examples` with `dataValue` or `serializedValue` SHOULD be used for them.
    */
   example?: unknown
   /**
