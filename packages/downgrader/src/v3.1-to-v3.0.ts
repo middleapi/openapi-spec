@@ -246,7 +246,7 @@ const ENCODING_FIELDS = defineFields({
 const MEDIA_TYPE_FIELDS = defineFields({
   encoding: map((item, ctx) => convertObject(item, ctx, ENCODING_FIELDS, finishEncoding)),
   examples: map(convertReference),
-  schema: convertSchema,
+  schema: convertBody,
 })
 
 const REQUEST_BODY_FIELDS = defineFields({
@@ -1689,6 +1689,19 @@ function convertSchema(value: unknown, ctx: Context): unknown {
     return convertSchemaRef(ref, ctx, value)
   }
   return convertObject(value, ctx, SCHEMA_FIELDS, finishSchema, revisitSchema)
+}
+
+// TypeSpec writes a file as a body whose schema only names its media type. Its
+// raw bytes are no JSON value that a `type` could reject, and code generators
+// read a file only from a string.
+function convertBody(value: unknown, ctx: Context): unknown {
+  const out = convertSchema(value, ctx)
+  return isRecord(value) &&
+    typeof value.contentMediaType === 'string' &&
+    !value.contentMediaType.includes('json') &&
+    hasOnly(value, (key) => key === 'contentMediaType' || isInputAnnotation(key))
+    ? { type: 'string', ...(out as object) }
+    : out
 }
 
 function convertParameter(value: unknown, ctx: Context): unknown {

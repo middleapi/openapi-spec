@@ -457,6 +457,27 @@ describe('downgradeSpecV31ToV30', () => {
     })
   })
 
+  it('types a body whose schema only names its media type, as TypeSpec writes a file, as a binary string', () => {
+    const body = (schema: OpenAPIV3_1.SchemaObject): unknown =>
+      downgradeSpecV31ToV30({
+        openapi: '3.1.1',
+        info: { title: 't', version: '1' },
+        components: { requestBodies: { B: { content: { '*/*': { schema } } } } },
+      }).components?.requestBodies?.B
+    const content = (schema: object): object => ({ content: { '*/*': { schema } } })
+    const file = { type: 'string', format: 'binary' }
+    expect(body({ contentMediaType: 'image/png' })).toEqual(content(file))
+    expect(body({ contentMediaType: 'image/png', description: 'd' })).toEqual(
+      content({ ...file, description: 'd' }),
+    )
+    // JSON of any type, and one that may hold more than bytes, keep taking every value.
+    expect(body({ contentMediaType: 'application/json' })).toEqual(content({ format: 'binary' }))
+    expect(body({ contentMediaType: 'image/png', minimum: 1 })).toEqual(
+      content({ format: 'binary', minimum: 1 }),
+    )
+    expect(body({ minimum: 1 })).toEqual(content({ minimum: 1 }))
+  })
+
   it('writes */* as the contentType of an Encoding Object that sets style, explode, or allowReserved', () => {
     // 3.1 ignores contentType there, also its default, and 3.0 ignores the
     // others in multipart instead.
