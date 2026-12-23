@@ -1110,6 +1110,39 @@ export type SchemaObjectType =
   | 'string'
 
 /**
+ * The well-known values of the Schema Object's `format` field, so that editors
+ * can suggest them. Any other string is allowed too.
+ *
+ * @see {@link https://spec.openapis.org/oas/v3.1.2.html#data-type-format}
+ */
+export type SchemaObjectFormat =
+  | 'date'
+  | 'date-time'
+  | 'double'
+  | 'duration'
+  | 'email'
+  | 'float'
+  | 'hostname'
+  | 'idn-email'
+  | 'idn-hostname'
+  | 'int32'
+  | 'int64'
+  | 'ipv4'
+  | 'ipv6'
+  | 'iri'
+  | 'iri-reference'
+  | 'json-pointer'
+  | 'password'
+  | 'regex'
+  | 'relative-json-pointer'
+  | 'time'
+  | 'uri'
+  | 'uri-reference'
+  | 'uri-template'
+  | 'uuid'
+  | (string & {})
+
+/**
  * The object form of the Schema Object: every JSON Schema Draft 2020-12
  * keyword, plus the OAS base vocabulary (`discriminator`, `xml`,
  * `externalDocs`, `example`).
@@ -1439,7 +1472,7 @@ export interface SchemaObjectFields<T = unknown> {
    * recognize a format MAY default back to `type` alone. Support for any
    * format registered in the OpenAPI Format Registry is strictly OPTIONAL.
    */
-  format?: string | undefined
+  format?: SchemaObjectFormat | undefined
 
   /**
    * The encoding (e.g. `base64`, `base64url`) used to represent binary data
@@ -1448,7 +1481,7 @@ export interface SchemaObjectFields<T = unknown> {
    * by omitting `type` and `contentEncoding` and using `contentMediaType`.
    * Treated as an annotation rather than validated directly.
    */
-  contentEncoding?: string | undefined
+  contentEncoding?: 'base64' | 'base64url' | (string & {}) | undefined
   /**
    * The media type of the content of a string instance. Redundant if the
    * media type is already set as the Media Type Object's key or in an

@@ -55,6 +55,8 @@ const REMOVED_KEYWORDS = [
   'contentSchema',
   // The draft-07 name of `$defs`, which 2020-12 still reads.
   'definitions',
+  // Draft-07 writes the items after a tuple in it.
+  'additionalItems',
   // Rewritten by `finishSchema`.
   '$ref',
   'const',
@@ -215,9 +217,9 @@ const SCHEMA_FIELDS = defineFields({
     Array.isArray(item) && item.some(isMediaTypeOnly) ? DROP : convertBranches(item, ctx, schema),
   // An empty one rejects every value, which `finishSchema` keeps another way.
   enum: (item) => (Array.isArray(item) && item.length === 0 ? DROP : clone(item)),
-  // `finishSchema` builds it from `prefixItems`.
+  // `finishSchema` builds it from a tuple.
   items: (item, ctx, schema) =>
-    schema.prefixItems === undefined ? convertSchema(item, ctx) : DROP,
+    schema.prefixItems === undefined && !Array.isArray(item) ? convertSchema(item, ctx) : DROP,
   not: convertSchema,
   oneOf: convertBranches,
   properties: map(convertSchema),
@@ -303,9 +305,10 @@ const DOCUMENT_FIELDS = defineFields({
   webhooks: DROP,
 })
 
-// A `$ref` into a removed part, `$defs`, or `definitions`, or into any `items`
-// or `additionalProperties`, which the conversion can replace with another
-// schema, is replaced by its target, unless it already dangles. So is one
+// A `$ref` into a removed part, `$defs`, or `definitions`, or into any `items`,
+// `additionalItems`, or `additionalProperties`, which the conversion can
+// replace with another schema, is replaced by its target, unless it already
+// dangles. So is one
 // that percent-encodes a character, which `find` decodes, as it can hide
 // those segments, such as `#/%24defs/Pet`. The segment after
 // `#/components/<type>/` is a name, so a component named `items` is not one.
@@ -340,7 +343,7 @@ function isInlined(ref: string, ctx: Context): boolean {
   )
 }
 
-const INTO_REPLACED = /\/(?:items|additionalProperties)(?:\/|$)/
+const INTO_REPLACED = /\/(?:items|additionalItems|additionalProperties)(?:\/|$)/
 
 /** Whether the first key of `path`, which starts with `/`, is one no keyword names, so a schema renames it to an extension. */
 function becomesExtension(path: string): boolean {
@@ -534,10 +537,10 @@ function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
 function convertTuple(
   out: Record<string, unknown>,
   prefixItems: unknown[],
-  schema: Record<string, unknown>,
+  items: unknown,
+  maxItems: unknown,
   ctx: Context,
 ): boolean {
-  const { items, maxItems } = schema
   if (items === false && !(typeof maxItems === 'number' && maxItems <= prefixItems.length)) {
     out.maxItems = prefixItems.length
   }
@@ -1526,8 +1529,13 @@ function finishSchema(
   if (Array.isArray(schema.enum) && schema.enum.length === 0) {
     addAllOf(out, { not: {} })
   }
+  // Draft-07 writes a tuple as an array of `items`, which 2020-12 gives no
+  // meaning, as TypeBox, aide, and oRPC 1.x with Valibot do in 3.1.
+  const isDraft07Tuple = schema.prefixItems === undefined && Array.isArray(schema.items)
+  const prefixItems = isDraft07Tuple ? schema.items : schema.prefixItems
+  const rest = isDraft07Tuple ? schema.additionalItems : schema.items
   const exactTuple =
-    Array.isArray(schema.prefixItems) && convertTuple(out, schema.prefixItems, schema, ctx)
+    Array.isArray(prefixItems) && convertTuple(out, prefixItems, rest, schema.maxItems, ctx)
   if (isUnevaluatedAdditional(schema)) {
     const additional = convertAdditional(schema.unevaluatedProperties, ctx)
     // Code generators read `{ not: {} }` there as a map of any value, but `false` as closed.
@@ -1550,6 +1558,7 @@ function finishSchema(
   let loose =
     loosen(out, schema, exactTuple, ctx) ||
     constOutsideEnum ||
+    (isDraft07Tuple && !exactTuple) ||
     schema.readOnly === true ||
     schema.writeOnly === true
   if (Array.isArray(out.allOf)) {
