@@ -444,6 +444,9 @@ export type ParameterLocation = 'cookie' | 'header' | 'path' | 'query' | 'querys
  *   but with name-value pairs separated by `; ` and without percent-encoding
  *   or other escaping applied (`cookie`); new in OpenAPI 3.2.
  *
+ * `"spaceDelimited"` and `"pipeDelimited"` are undefined with `explode: true`
+ * and for values other than arrays and objects.
+ *
  * With `"spaceDelimited"`, `"pipeDelimited"` and `"deepObject"`, names and
  * values that contain the delimiter need an extra escape convention of your
  * own. It is RECOMMENDED to document that convention or to avoid these
@@ -924,6 +927,10 @@ export interface ExampleObject extends SpecificationExtensions {
    * serialization of the given data. This field SHOULD NOT be used if the
    * serialization format is JSON, as the data form is easier to work with. If
    * this field is present, `value` and `externalValue` MUST be absent.
+   *
+   * For a parameter with `style: "form"`, the leading `?` or `&` MUST NOT be
+   * included, e.g. `color=blue`, or `R=100&G=200` for an exploded object. For
+   * a header, the header name MUST NOT be included.
    */
   serializedValue?: string | undefined
   /**
@@ -1561,8 +1568,10 @@ export type SchemaObject<T = unknown> = boolean | SchemaObjectFields<T>
  *
  * The Discriminator Object is legal only when using one of the composite
  * keywords `oneOf`, `anyOf`, `allOf`. When it is adjacent to `oneOf` or
- * `anyOf`, all possible schemas MUST be listed explicitly. Note that
- * `discriminator` MUST NOT change the validation outcome of the schema.
+ * `anyOf`, all possible schemas MUST be listed explicitly. Inline schemas
+ * have no name, so a schema name never matches them. Note that
+ * `discriminator` MUST NOT change the validation outcome of the schema: a
+ * parent schema does not check the child schemas that include it in `allOf`.
  *
  * @see {@link https://spec.openapis.org/oas/v3.2.1.html#discriminator-object}
  */
