@@ -205,24 +205,41 @@ export const customScheme = {
 
 // The values editors suggest for a field that also accepts any other string.
 type Suggested<T> = T extends string ? (string extends T ? never : T) : never
+type AllSuggested<T> = Record<Suggested<T>, true>
 
 export const suggested = {
-  $schema: 'https://json-schema.org/draft/2020-12/schema' satisfies Suggested<
-    OpenAPIV3_1.SchemaObjectFields['$schema']
-  > satisfies Suggested<OpenAPIV3_2.SchemaObjectFields['$schema']>,
-  contentEncoding: 'base64' satisfies Suggested<
+  $schemaV31: {
+    'https://json-schema.org/draft/2020-12/schema': true,
+    'https://spec.openapis.org/oas/3.1/dialect/base': true,
+  } satisfies AllSuggested<OpenAPIV3_1.SchemaObjectFields['$schema']> satisfies AllSuggested<
+    OpenAPIV3_1.OpenAPIObject['jsonSchemaDialect']
+  >,
+  $schemaV32: {
+    'https://json-schema.org/draft/2020-12/schema': true,
+  } satisfies AllSuggested<OpenAPIV3_2.SchemaObjectFields['$schema']> satisfies AllSuggested<
+    OpenAPIV3_2.OpenAPIObject['jsonSchemaDialect']
+  >,
+  contentEncoding: {
+    base64: true,
+    base64url: true,
+  } satisfies AllSuggested<
     OpenAPIV3_1.SchemaObjectFields['contentEncoding']
-  > satisfies Suggested<OpenAPIV3_2.SchemaObjectFields['contentEncoding']>,
+  > satisfies AllSuggested<OpenAPIV3_2.SchemaObjectFields['contentEncoding']>,
+  // The snapshot in `exports.test.ts` lists every format
   format: 'uuid' satisfies Suggested<OpenAPIV3_0.SchemaObject['format']> satisfies Suggested<
     OpenAPIV3_1.SchemaObjectFields['format']
   > satisfies Suggested<OpenAPIV3_2.SchemaObjectFields['format']>,
-  jsonSchemaDialect: 'https://json-schema.org/draft/2020-12/schema' satisfies Suggested<
-    OpenAPIV3_1.OpenAPIObject['jsonSchemaDialect']
-  > satisfies Suggested<OpenAPIV3_2.OpenAPIObject['jsonSchemaDialect']>,
-  kind: 'nav' satisfies Suggested<OpenAPIV3_2.TagObject['kind']>,
-  scheme: 'bearer' satisfies Suggested<
-    OpenAPIV3_0.HttpSecuritySchemeObject['scheme']
-  > satisfies Suggested<OpenAPIV3_2.HttpSecuritySchemeObject['scheme']>,
+  kind: {
+    audience: true,
+    badge: true,
+    nav: true,
+  } satisfies AllSuggested<OpenAPIV3_2.TagObject['kind']>,
+  scheme: {
+    basic: true,
+    bearer: true,
+  } satisfies AllSuggested<OpenAPIV3_0.HttpSecuritySchemeObject['scheme']> satisfies AllSuggested<
+    OpenAPIV3_2.HttpSecuritySchemeObject['scheme']
+  >,
 }
 
 export const pathItem = {
