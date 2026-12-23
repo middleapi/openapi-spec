@@ -1203,8 +1203,8 @@ export interface SchemaObject<T = unknown> extends SpecificationExtensions {
    */
   required?: string[] | undefined
   /**
-   * The instance is valid only if its value equals one of the elements in
-   * this array.
+   * The instance is valid only if its value equals one of the elements in this
+   * array. The array SHOULD NOT be empty, and its elements SHOULD be unique.
    */
   enum?: T[] | undefined
   /**
@@ -1216,20 +1216,23 @@ export interface SchemaObject<T = unknown> extends SpecificationExtensions {
   type?: SchemaObjectType | undefined
   /**
    * An instance is valid against this keyword if it is valid against all
-   * schemas in this array. The inline or referenced schema MUST be of a
-   * Schema Object and not a standard JSON Schema.
+   * schemas in this array. The array MUST NOT be empty. The inline or
+   * referenced schema MUST be of a Schema Object and not a standard JSON
+   * Schema.
    */
   allOf?: (SchemaObject | ReferenceObject)[] | undefined
   /**
    * An instance is valid against this keyword if it is valid against exactly
-   * one schema in this array. The inline or referenced schema MUST be of a
-   * Schema Object and not a standard JSON Schema.
+   * one schema in this array. The array MUST NOT be empty. The inline or
+   * referenced schema MUST be of a Schema Object and not a standard JSON
+   * Schema.
    */
   oneOf?: (SchemaObject | ReferenceObject)[] | undefined
   /**
    * An instance is valid against this keyword if it is valid against at least
-   * one schema in this array. The inline or referenced schema MUST be of a
-   * Schema Object and not a standard JSON Schema.
+   * one schema in this array. The array MUST NOT be empty. The inline or
+   * referenced schema MUST be of a Schema Object and not a standard JSON
+   * Schema.
    */
   anyOf?: (SchemaObject | ReferenceObject)[] | undefined
   /**

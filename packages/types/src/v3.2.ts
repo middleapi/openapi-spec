@@ -1233,19 +1233,20 @@ export interface SchemaObjectFields<T = unknown> {
 
   /**
    * An instance is valid against this keyword if it is valid against all
-   * subschemas in this array. `allOf` offers model composition; with
-   * `discriminator`, polymorphism. When inspecting schemas for serialization
-   * purposes, implementations MUST follow `$ref` and `allOf`.
+   * subschemas in this array. The array MUST NOT be empty. `allOf` offers
+   * model composition; with `discriminator`, polymorphism. When inspecting
+   * schemas for serialization purposes, implementations MUST follow `$ref` and
+   * `allOf`.
    */
   allOf?: SchemaObject[] | undefined
   /**
    * An instance is valid against this keyword if it is valid against exactly
-   * one subschema in this array.
+   * one subschema in this array. The array MUST NOT be empty.
    */
   oneOf?: SchemaObject[] | undefined
   /**
    * An instance is valid against this keyword if it is valid against at least
-   * one subschema in this array.
+   * one subschema in this array. The array MUST NOT be empty.
    */
   anyOf?: SchemaObject[] | undefined
   /**
@@ -1274,9 +1275,10 @@ export interface SchemaObjectFields<T = unknown> {
    */
   dependentSchemas?: Record<string, SchemaObject> | undefined
   /**
-   * An array of subschemas applied positionally to the first items of an
-   * array instance (tuple validation). Also used to control XML node ordering
-   * and to correlate with `prefixEncoding` for positional multipart encoding.
+   * An array of subschemas applied positionally to the first items of an array
+   * instance (tuple validation). Also used to control XML node ordering and to
+   * correlate with `prefixEncoding` for positional multipart encoding. The
+   * array MUST NOT be empty.
    */
   prefixItems?: SchemaObject[] | undefined
   /**
@@ -1335,11 +1337,11 @@ export interface SchemaObjectFields<T = unknown> {
    */
   type?: SchemaObjectType | SchemaObjectType[] | undefined
   /**
-   * The instance is valid only if its value equals one of the elements in
-   * this array. `enum` cannot carry per-value annotations; implementations
-   * MAY recognize a `oneOf`/`anyOf` whose subschemas each consist of `const`
-   * plus annotations (e.g. `title`, `description`) as an annotated
-   * enumeration.
+   * The instance is valid only if its value equals one of the elements in this
+   * array. `enum` cannot carry per-value annotations; implementations MAY
+   * recognize a `oneOf`/`anyOf` whose subschemas each consist of `const` plus
+   * annotations (e.g. `title`, `description`) as an annotated enumeration. The
+   * array SHOULD NOT be empty, and its elements SHOULD be unique.
    */
   enum?: T[] | undefined
   /**
