@@ -335,52 +335,58 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
     rejectParams(prefix)
   }
   const head: (string | Template | undefined)[] = []
-  // `text` is the prefix's leading literal segments, up to one that is empty
-  // or has `/` or `%` once decoded, so a path that starts with it has nothing
-  // there to decode. `whole` is whether that is all of it, as for most
-  // prefixes. A loop, unlike a new callback, adds no function for a cold start
-  // to compile.
+  // `text` is the prefix's first `literals` segments, up to one that is not
+  // literal, is empty, or has `/` or `%` once decoded, so a path that starts
+  // with it has nothing there to decode. A loop, unlike a new callback, adds no
+  // function for a cold start to compile.
   let text = ''
-  let whole = true
+  let literals = 0
 
   for (const segment of trimTrailingSlash(prefix).split('/').slice(1).map(toSegment)) {
     if (typeof segment === 'string') {
-      head.push(segment)
-      if (segment === '' || segment.includes('/') || segment.includes('%')) {
-        whole = false
-      } else if (whole) {
+      if (
+        literals === head.length &&
+        segment !== '' &&
+        !segment.includes('/') &&
+        !segment.includes('%')
+      ) {
         text += '/' + segment
+        literals++
       }
+      head.push(segment)
     } else if (segment.catchAll) {
       break
     } else {
       head.push(segment.template)
-      whole = false
     }
   }
+
+  // The segments after `text`, none for most prefixes.
+  const rest = head.slice(literals)
 
   // oRPC tests each pending lazy router's prefix on every request, so the
   // literal start is compared as text first. The char that must follow it is
   // checked before `startsWith`, as it rules out most paths more cheaply. A
-  // path is read segment by segment only if it starts with the text while the
-  // prefix goes on past it, or has `%` with only the start of the text before
-  // it, which could decode to the rest.
+  // path is read segment by segment only past the text, or if it has `%` with
+  // only the start of the text before it, which could decode to the rest.
   return (pathname) =>
     (pathname[text.length] ?? '/') === '/' && pathname.startsWith(text)
-      ? whole || matchesHead(head, pathname)
+      ? rest.length === 0 || matchesHead(rest, pathname, text.length + 1)
       : pathname.includes('%') &&
         text.startsWith(pathname.slice(0, pathname.indexOf('%'))) &&
-        matchesHead(head, pathname)
+        matchesHead(head, pathname, 1)
 }
 
 /**
- * Whether `pathname` starts with the segments in `head`: literal text, a
- * template, or `undefined` for a param. Kept out of the prefix matcher, so a
+ * Whether `pathname` has the segments in `head` from `start` on: literal text,
+ * a template, or `undefined` for a param. Kept out of the prefix matcher, so a
  * cold start compiles it only when comparing text is not enough.
  */
-function matchesHead(head: readonly (string | Template | undefined)[], pathname: string): boolean {
-  let start = 1
-
+function matchesHead(
+  head: readonly (string | Template | undefined)[],
+  pathname: string,
+  start: number,
+): boolean {
   for (const expected of head) {
     // At the end, or at a trailing slash, the path has no more segments.
     if (start >= pathname.length) {
