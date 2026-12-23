@@ -90,7 +90,7 @@ Schema Objects inside the document convert as in [Schema](#schema-downgradeschem
 | Example [`dataValue`][3.2-example-data-value] and [`serializedValue`][3.2-example-serialized-value]                                                                                                             | Removed. Without `value` or `externalValue`, `dataValue`, or else `serializedValue`, fills `value`.     |
 | OAuth [`deviceAuthorization`][3.2-oauth-flows-device-authorization] flow                                                                                                                                        | Removed.                                                                                                |
 | Security Scheme [`oauth2MetadataUrl`][3.2-security-scheme-oauth2-metadata-url] and [`deprecated`][3.2-security-scheme-deprecated]                                                                               | Removed.                                                                                                |
-| [Security requirement][3.2-security-requirement] names other than a component name, such as a URI reference to a scheme                                                                                         | Removed, which asks for less.                                                                           |
+| [Security requirement][3.2-security-requirement] names that are a URI reference                                                                                                                                 | The component name, or removed when it points outside `components`.                                     |
 
 [3.2-self]: https://spec.openapis.org/oas/v3.2.1.html#oas-self
 [3.2-json-schema-dialect]: https://spec.openapis.org/oas/v3.2.1.html#oas-json-schema-dialect
@@ -123,7 +123,7 @@ Schema Objects inside the document convert as in [Schema](#schema-downgradeschem
 
 - Other `$ref`s into a removed part, such as a schema `$ref` into `components.mediaTypes`, or into an `itemSchema` that moves into `schema.items`, and Links or discriminator `mapping` values that point at a removed operation, are left as written and dangle. A `$ref` by index to a parameter that comes after a removed `querystring` parameter in its list, such as `#/paths/~1a/get/parameters/1/schema`, resolves to the next parameter, or dangles when none follows.
 - A `content` `$ref` that does not resolve, such as an external one or one through `$self`, becomes `{}`, which takes any payload.
-- A security requirement that names its scheme by URI reference loses it, so 3.1 tools can read the operation as needing no credentials for it.
+- A security requirement that names a scheme in another document loses it, so 3.1 tools can read the operation as needing no credentials for it.
 - `$self`-relative references pass through unchanged.
 
 ### Schema (`downgradeSchemaV32ToV31`)

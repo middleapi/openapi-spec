@@ -184,7 +184,7 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 
 ### `@sap-cloud-sdk/openapi-generator` 4.10
 
-- † Fails on the null branch, and on a nullable enum.
+- Fails on the null branch, and on a nullable enum.
 - Reads `nullable: true` only on a property or a component, so any other nullable schema leaves out null.
 
 ### space_gen 1.6

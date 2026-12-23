@@ -438,45 +438,33 @@ describe('downgradeSpecV32ToV31', () => {
     })
   })
 
-  it('leaves out security requirement names that are not a component name', () => {
+  it('names security schemes by component name, and leaves out other references to one', () => {
     const key = { type: 'apiKey', in: 'header', name: 'X-Key' } as const
     const out = convert({
-      security: [{ '#/components/securitySchemes/key': [] }],
+      security: [{ '#/components/securitySchemes/key': ['read'] }],
       paths: {
         '/a': {
           get: {
             security: [
-              { '#/components/securitySchemes/key': [], 'key': [] },
-              // A component name is read as one, whatever it looks like.
-              { '#/components/securitySchemes/other': ['read'] },
-              { 'https://example.com/openapi.json#/components/securitySchemes/key': [] },
+              { 'key': [], 'https://example.com/openapi.json#/components/securitySchemes/key': [] },
+              { './other': [] },
+              // A name with no scheme stays, as it does in 3.0.
+              { missing: [] },
             ],
           },
         },
       },
-      components: { securitySchemes: { 'key': key, '#/components/securitySchemes/other': key } },
+      components: { securitySchemes: { key } },
     })
-    expect(out.security).toEqual([{}])
-    expect(out.paths?.['/a']?.get?.security).toEqual([
-      { key: [] },
-      { '#/components/securitySchemes/other': ['read'] },
-      {},
-    ])
-    // A scheme or a requirement name holding undefined is missing, as the
-    // output leaves it out.
-    const unset = convert({
-      security: [{ key: [], unset: [] }, { key: undefined }],
-      components: { securitySchemes: { key, unset: undefined } },
-    } as any)
-    expect(unset.security).toStrictEqual([{ key: [] }, {}])
-    expect(unset.components?.securitySchemes).toStrictEqual({ key })
-    // Without any schemes, every name is left out, and malformed values stay.
+    expect(out.security).toEqual([{ key: ['read'] }])
+    expect(out.paths?.['/a']?.get?.security).toEqual([{ key: [] }, {}, { missing: [] }])
+    // A name holding undefined is missing, and malformed values stay.
     const malformed = convert({
       security: 'all',
-      paths: { '/a': { get: { security: [null, { key: [] }] } } },
+      paths: { '/a': { get: { security: [null, { key: undefined }] } } },
     } as any)
     expect(malformed.security).toBe('all')
-    expect(malformed.paths?.['/a']?.get?.security).toEqual([null, {}])
+    expect(malformed.paths?.['/a']?.get?.security).toStrictEqual([null, {}])
   })
 
   it('converts schemas everywhere in the document', () => {
