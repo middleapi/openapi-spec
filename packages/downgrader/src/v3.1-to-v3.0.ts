@@ -607,7 +607,10 @@ function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
       }
     }
     const target = resolvePointer(ref, ctx)
-    hasInnerRef ||= !ref.startsWith('#') || (target === undefined && DEFS_REF.test(ref))
+    hasInnerRef ||=
+      !ref.startsWith('#') ||
+      (ref === '#' && schemaRoot === undefined) ||
+      (target === undefined && DEFS_REF.test(ref))
     refTargets.add(target)
     const out = { $ref: ref }
     return losesInTarget(ref, target, ctx) ? loosened(out) : out
@@ -2428,17 +2431,16 @@ function idPointers(schemas: unknown, pointer: string): [id: unknown, pointer: s
 // Stands for the `$id` of the target of a `$recursiveRef`.
 const RECURSIVE = Symbol('$recursiveAnchor')
 
-// Stands for the `$id` of the outermost schema that holds definitions.
-const DEFS = Symbol('$defs')
 const DEFS_REF = /^#\/(?:\$defs|definitions)\//
+const WHOLE_SCHEMA = /^#\/components\/schemas\/[^/]+$|\/schema$/
 
 // TypeBox writes a recursive schema, also in an Elysia document, with a `$ref`
 // to the `$id` of a schema around it or in the `$defs` around it. 3.0 has no
 // `$id`, so each such `$ref`, or one to the `$id` of a component, becomes a
 // JSON Pointer here, in place, and so does each `$recursiveRef: "#"` where
 // `outer` holds its target. A schema that Zod or Pydantic wrote on its own, put
-// into a document as it is, reads `#/$defs/Pet` from itself, not from the
-// document. Returns whether any `$ref` changed.
+// into a document as it is, means itself by `#`, not the document. Returns
+// whether any `$ref` changed.
 function pointInnerRefs(
   value: unknown,
   pointer: string,
@@ -2454,14 +2456,14 @@ function pointInnerRefs(
   if (typeof node.$id === 'string') {
     inner.push([node.$id, pointer])
   }
-  if (!outer.has(DEFS) && (isRecord(node.$defs) || isRecord(node.definitions))) {
-    inner.push([DEFS, pointer])
+  if (!outer.has('#') && WHOLE_SCHEMA.test(pointer)) {
+    inner.push(['#', pointer])
   }
   const pointers = inner.length === 0 ? outer : new Map([...outer, ...inner])
   const { $ref } = node
   const target =
-    typeof $ref === 'string' && DEFS_REF.test($ref) && pointers.has(DEFS)
-      ? `${pointers.get(DEFS)}${$ref.slice(1)}`
+    typeof $ref === 'string' && DEFS_REF.test($ref) && pointers.has('#')
+      ? `${pointers.get('#')}${$ref.slice(1)}`
       : pointers.get(node.$recursiveRef === '#' ? RECURSIVE : $ref)
   if (target !== undefined) {
     node.$ref = target
@@ -2512,6 +2514,9 @@ function downgradeV30(input: unknown, convert: Convert): unknown {
   const copy = clone(root)
   const components = isRecord(copy) && isRecord(copy.components) ? copy.components : {}
   const ids = new Map(idPointers(components.schemas, '#/components/schemas'))
+  if (convert === convertSchema || (isRecord(copy) && (copy.$defs ?? copy.definitions))) {
+    ids.set('#', '#')
+  }
   return pointInnerRefs(copy, '#', ids, new Set()) ? convertRoot(copy, convert) : out
 }
 

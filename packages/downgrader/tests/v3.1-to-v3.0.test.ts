@@ -3587,28 +3587,60 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
-    it('reads a $ref into $defs from the schema around it that Zod or Pydantic wrote on its own', () => {
+    it('reads # as the schema that Zod or Pydantic wrote on its own, when the document has nothing there', () => {
       const pet = { type: 'object' as const, properties: { name: { type: 'string' as const } } }
-      const schemas = {
-        // Only the outermost `$defs` counts, as `#` is the schema it was written for.
-        Zod: {
-          properties: {
-            pet: { $ref: '#/$defs/__schema0' },
-            inner: { items: { $ref: '#/$defs/__schema0/properties/name' }, $defs: {} },
+      const tree = (ref: string) => ({ type: 'array' as const, items: { $ref: ref } })
+      const response = (schema: object) => ({
+        '/trees': {
+          get: {
+            responses: { 200: { description: 'OK', content: { 'application/json': { schema } } } },
           },
-          $defs: { __schema0: pet },
         },
-        // As zod-to-json-schema writes a schema with a name.
-        Named: { $ref: '#/definitions/Named', definitions: { Named: pet } },
-        Lost: { $ref: '#/$defs/Pet' },
-      }
-      const input = structuredClone(schemas)
-      expect(convert({ components: { schemas: input } }).components?.schemas).toEqual({
-        Zod: { properties: { pet, inner: { items: { type: 'string' } } } },
-        Named: pet,
-        Lost: { $ref: '#/$defs/Pet' },
       })
-      expect(input).toEqual(schemas)
+      const input = {
+        paths: response(tree('#')),
+        components: {
+          schemas: {
+            Tree: tree('#'),
+            Zod: {
+              properties: {
+                pet: { $ref: '#/$defs/__schema0' },
+                schema: { items: { $ref: '#/$defs/__schema0/properties/name' } },
+              },
+              $defs: { __schema0: pet },
+            },
+            // As zod-to-json-schema writes a schema with a name.
+            Named: { $ref: '#/definitions/Named', definitions: { Named: pet } },
+            Lost: { $ref: '#/$defs/Pet' },
+          },
+        },
+      }
+      const copy = structuredClone(input)
+      const { paths, components } = convert(input as never)
+      expect(paths).toEqual(
+        response(tree('#/paths/~1trees/get/responses/200/content/application~1json/schema')),
+      )
+      expect(components?.schemas).toEqual({
+        Tree: tree('#/components/schemas/Tree'),
+        Zod: { properties: { pet, schema: { items: { type: 'string' } } } },
+        Named: pet,
+        Lost: { $ref: '#/components/schemas/Lost/$defs/Pet' },
+      })
+      expect(input).toEqual(copy)
+      // Definitions of the document or schema itself come first.
+      const definitions = { Pet: pet }
+      const list = { type: 'array' as const, items: { $ref: 'Pet' } }
+      expect(
+        convert({
+          definitions,
+          components: {
+            schemas: { Pet: { $id: 'Pet' }, list, Own: { $ref: '#/definitions/Pet' } },
+          },
+        } as never).components?.schemas,
+      ).toMatchObject({ list: { items: { $ref: '#/components/schemas/Pet' } }, Own: pet })
+      expect(
+        downgradeSchemaV31ToV30({ $id: 'Pet', properties: { list, schema: tree('#') } }),
+      ).toEqual({ properties: { list: { ...list, items: { $ref: '#' } }, schema: tree('#') } })
     })
 
     it('points a $ref to the $id of a component at that component', () => {
