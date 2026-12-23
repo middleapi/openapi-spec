@@ -153,6 +153,9 @@ declare module '@openapi-spec/types/v3.2' {
   interface SpecificationExtensions {
     'x-augmented'?: boolean
   }
+  interface SchemaObjectFields {
+    'x-augmented'?: boolean
+  }
 }
 
 export const augmentedExtension = {
@@ -162,6 +165,11 @@ export const augmentedExtension = {
   | Partial<OpenAPIV3_0.OperationObject>
   | OpenAPIV3_1.OperationObject
   | OpenAPIV3_2.OperationObject
+
+export const augmentedSchemaExtension = {
+  // @ts-expect-error: The schema keyword is declared as a boolean.
+  'x-augmented': 'yes',
+} satisfies OpenAPIV3_2.SchemaObject
 
 /** A response left out with `undefined`, for example by a condition. */
 export const undefinedResponses = {
