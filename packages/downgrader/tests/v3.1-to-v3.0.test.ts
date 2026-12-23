@@ -2233,6 +2233,14 @@ describe('downgradeSchemaV31ToV30', () => {
         contentMediaType: 'image/png',
       }),
     ).toEqual({ type: 'string' })
+    // Nor are listed values, such as the last event that TypeSpec writes for a stream.
+    expect(downgradeSchemaV31ToV30({ contentMediaType: 'text/plain', const: '[done]' })).toEqual({
+      type: 'string',
+      enum: ['[done]'],
+    })
+    expect(
+      downgradeSchemaV31ToV30({ type: 'string', contentMediaType: 'text/plain', enum: ['a', 'b'] }),
+    ).toEqual({ type: 'string', enum: ['a', 'b'] })
     // A string with a contentSchema holds structured text, such as JSON in a server-sent event.
     expect(
       downgradeSchemaV31ToV30({
