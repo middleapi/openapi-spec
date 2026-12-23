@@ -27,6 +27,17 @@ describe('Router', () => {
       expectMatches(router, { '/planet/create': undefined }, 'post')
     })
 
+    it('matches only paths that start with a slash', () => {
+      expectMatches(routerOf('/users', '/users/{id}', '/files/{+path}'), {
+        '*': undefined,
+        '*users': undefined,
+        '*users/1': undefined,
+        '*files/a/b': undefined,
+        'users/1': undefined,
+        'http://host/users/1': undefined,
+      })
+    })
+
     it('matches a route whose data is `undefined`', () => {
       const router = new Router<string | undefined>()
       router.add('GET', '/a', undefined)
