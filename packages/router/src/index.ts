@@ -96,12 +96,11 @@ interface MethodRoutes<T> {
    */
   readonly statics: Map<string, T>
   /**
-   * Marks the slot of each path in `statics`, so that most request paths for
-   * routes with params skip hashing to look there. Building it costs more
-   * than a cold start gains back, so it waits for the tree to serve
-   * `FILTER_AFTER` requests.
+   * The `shapeOf` each path in `statics`, so that most request paths for routes
+   * with params skip hashing to look there. Building it costs more than a cold
+   * start gains back, so it waits for the tree to serve `FILTER_AFTER` requests.
    */
-  filter: Uint8Array | undefined
+  filter: Set<number> | undefined
   /** The requests the tree has served without `filter`. */
   unfiltered: number
 }
@@ -206,9 +205,7 @@ export class Router<T> {
       routes.statics.set(key, data)
       // Rebuilding the filter instead would cost a pass over every static path
       // for each route added between requests, as lazy routers do.
-      if (routes.filter !== undefined) {
-        routes.filter[slot(key)] = 1
-      }
+      routes.filter?.add(shapeOf(key))
     }
   }
 
@@ -224,13 +221,13 @@ export class Router<T> {
     }
 
     const path = trimTrailingSlash(pathname)
-    // Read once: a smaller `match` leaves V8 room to inline `slot` on misses.
+    // Read once: a smaller `match` leaves V8 room to inline `shapeOf` on misses.
     const statics = routes.statics
 
     // No static path holds `%`, so a path with it never matches here, and
-    // neither does one whose slot the filter leaves unmarked.
+    // neither does one whose shape the filter lacks.
     const filter = routes.filter
-    if (filter === undefined || filter[slot(path)] === 1) {
+    if (filter === undefined || filter.has(shapeOf(path))) {
       const data = statics.get(path)
       // A route's data can be `undefined` too.
       if (data !== undefined || statics.has(path)) {
@@ -242,7 +239,7 @@ export class Router<T> {
     // into its decoded segments. A path with `%2F` or a malformed escape stays
     // as it is, and its segments decode one at a time. A regex finds `%2F` in
     // one pass, where `includes` costs more with each `%` in the path. The
-    // filter is not used here: hashing decoded strings as well slows `slot`
+    // filter is not used here: hashing decoded strings as well slows `shapeOf`
     // for every request.
     const encoded = path.includes('%')
     const decoded = encoded && !/%2f/i.test(path) ? decode(path) : path
@@ -261,7 +258,7 @@ export class Router<T> {
     }
 
     if (filter === undefined && ++routes.unfiltered >= FILTER_AFTER) {
-      routes.filter = filterOf(statics)
+      routes.filter = new Set([...statics.keys()].map(shapeOf))
     }
 
     const segments = split(decoded, encoded && decoded === path)
@@ -410,14 +407,6 @@ function matchesHead(head: readonly Pattern[], pathname: string, start: number):
   }
 
   return true
-}
-
-function filterOf(statics: Map<string, unknown>): Uint8Array {
-  const filter = new Uint8Array(1024)
-  for (const path of statics.keys()) {
-    filter[slot(path)] = 1
-  }
-  return filter
 }
 
 /**
@@ -605,13 +594,12 @@ function matchesPart(expected: Pattern, segment: string): boolean {
 }
 
 /**
- * Spreads paths over 1024 slots by length and last char. With 128 in place of
- * 127, paths 8 chars apart that end alike, as in many real APIs, would share
- * one. The root's empty path gets slot 0 without reading past its end, which
- * would slow `match` for good.
+ * A number for the length and last char of a path, which few paths share. The
+ * root's empty path gets 0 without reading past its end, which would slow
+ * `match` for good.
  */
-function slot(path: string): number {
-  return path.length && (path.length * 127 + path.charCodeAt(path.length - 1)) & 1023
+function shapeOf(path: string): number {
+  return path.length && path.length * 128 + path.charCodeAt(path.length - 1)
 }
 
 function trimTrailingSlash(path: string): string {
