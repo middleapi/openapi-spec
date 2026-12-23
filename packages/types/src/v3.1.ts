@@ -1281,7 +1281,7 @@ export interface SchemaObjectFields<T = unknown> {
   dependentSchemas?: Record<string, SchemaObject> | undefined
   /**
    * An array of subschemas applied positionally to the first items of an array
-   * instance (tuple validation). The array MUST NOT be empty.
+   * instance (tuple validation). `prefixItems` itself MUST NOT be empty.
    */
   prefixItems?: SchemaObject[] | undefined
   /**
@@ -1332,10 +1332,11 @@ export interface SchemaObjectFields<T = unknown> {
   unevaluatedProperties?: SchemaObject | undefined
 
   /**
-   * The data type of the schema: a string or an array of unique strings.
-   * `"null"` is a first-class type value (replacing OpenAPI 3.0's `nullable`
-   * keyword, e.g. `type: ["string", "null"]`). Note that keywords and formats
-   * do not implicitly require the expected type; use `type` to constrain it.
+   * The data type of the schema: a string or a non-empty array of unique
+   * strings. `"null"` is a first-class type value (replacing OpenAPI 3.0's
+   * `nullable` keyword, e.g. `type: ["string", "null"]`). Note that keywords
+   * and formats do not implicitly require the expected type; use `type` to
+   * constrain it.
    */
   type?: SchemaObjectType | SchemaObjectType[] | undefined
   /**

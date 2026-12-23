@@ -1277,8 +1277,8 @@ export interface SchemaObjectFields<T = unknown> {
   /**
    * An array of subschemas applied positionally to the first items of an array
    * instance (tuple validation). Also used to control XML node ordering and to
-   * correlate with `prefixEncoding` for positional multipart encoding. The
-   * array MUST NOT be empty.
+   * correlate with `prefixEncoding` for positional multipart encoding.
+   * `prefixItems` itself MUST NOT be empty.
    */
   prefixItems?: SchemaObject[] | undefined
   /**
@@ -1327,13 +1327,13 @@ export interface SchemaObjectFields<T = unknown> {
   unevaluatedProperties?: SchemaObject | undefined
 
   /**
-   * The data type of the schema: a string or an array of unique strings.
-   * `"null"` is a first-class type value (replacing OpenAPI 3.0's `nullable`
-   * keyword, e.g. `type: ["string", "null"]`). Note that keywords and formats
-   * do not implicitly require the expected type; use `type` to constrain it.
-   * Schema Objects that do not contain `type` MUST be considered to allow all
-   * types during schema inspection: raw binary content omits `type`, while
-   * encoded binary uses `type: "string"` with `contentEncoding`.
+   * The data type of the schema: a string or a non-empty array of unique
+   * strings. `"null"` is a first-class type value (replacing OpenAPI 3.0's
+   * `nullable` keyword, e.g. `type: ["string", "null"]`). Note that keywords
+   * and formats do not implicitly require the expected type; use `type` to
+   * constrain it. Schema Objects that do not contain `type` MUST be considered
+   * to allow all types during schema inspection: raw binary content omits
+   * `type`, while encoded binary uses `type: "string"` with `contentEncoding`.
    */
   type?: SchemaObjectType | SchemaObjectType[] | undefined
   /**
