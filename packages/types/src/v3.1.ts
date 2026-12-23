@@ -1241,11 +1241,13 @@ export interface SchemaObjectFields<T = unknown> {
    */
   if?: SchemaObject | undefined
   /**
-   * Applied when the instance validates against `if`.
+   * Applied when the instance validates against `if`. Has no effect without
+   * `if`.
    */
   then?: SchemaObject | undefined
   /**
-   * Applied when the instance fails validation against `if`.
+   * Applied when the instance fails validation against `if`. Has no effect
+   * without `if`.
    */
   else?: SchemaObject | undefined
   /**
@@ -1276,12 +1278,15 @@ export interface SchemaObjectFields<T = unknown> {
   properties?: Record<string, SchemaObject> | undefined
   /**
    * A map of ECMA-262 regular expressions to subschemas validating the values
-   * of all properties whose names match each expression.
+   * of all properties whose names match each expression. The expressions are
+   * not anchored.
    */
   patternProperties?: Record<string, SchemaObject> | undefined
   /**
    * A subschema applied to the values of all object properties not covered by
-   * `properties` or `patternProperties`.
+   * `properties` or `patternProperties` in the same schema. Properties declared
+   * elsewhere, such as in `allOf`, count as additional; use
+   * `unevaluatedProperties` to take them into account.
    */
   additionalProperties?: SchemaObject | undefined
   /**
@@ -1357,6 +1362,7 @@ export interface SchemaObjectFields<T = unknown> {
   minLength?: number | undefined
   /**
    * A string instance is valid if the ECMA-262 regular expression matches it.
+   * It is not anchored: use `^` and `$` to match the whole string.
    */
   pattern?: string | undefined
   /**
@@ -1379,12 +1385,12 @@ export interface SchemaObjectFields<T = unknown> {
   uniqueItems?: boolean | undefined
   /**
    * The maximum number of items matching `contains`. MUST be a non-negative
-   * integer.
+   * integer. Has no effect without `contains`.
    */
   maxContains?: number | undefined
   /**
    * The minimum number of items matching `contains`. MUST be a non-negative
-   * integer.
+   * integer. Has no effect without `contains`.
    *
    * @default 1
    */
@@ -1487,7 +1493,8 @@ export interface SchemaObjectFields<T = unknown> {
   contentMediaType?: string | undefined
   /**
    * A subschema describing the structure of the string's decoded content.
-   * Treated as an annotation rather than validated directly.
+   * SHOULD be ignored if `contentMediaType` is not present. Treated as an
+   * annotation rather than validated directly.
    */
   contentSchema?: SchemaObject | undefined
 
