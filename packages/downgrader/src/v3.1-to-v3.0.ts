@@ -1466,7 +1466,8 @@ function isMediaTypeOnly(value: unknown): boolean {
 }
 
 // 3.0 marks encoded and raw binary strings with `format` instead. A string
-// with a `contentSchema` holds structured text, not bytes.
+// with a `contentSchema` holds structured text, not bytes, and so does one
+// with listed values, as TypeSpec writes the last event of a stream.
 function binaryFormat(schema: Record<string, unknown>): string | undefined {
   if (schema.contentEncoding === 'base64') {
     return 'byte'
@@ -1476,7 +1477,9 @@ function binaryFormat(schema: Record<string, unknown>): string | undefined {
   }
   return schema.contentEncoding === undefined &&
     schema.contentMediaType !== undefined &&
-    schema.contentSchema === undefined
+    schema.contentSchema === undefined &&
+    schema.const === undefined &&
+    schema.enum === undefined
     ? 'binary'
     : undefined
 }

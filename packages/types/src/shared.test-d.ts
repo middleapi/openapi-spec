@@ -23,13 +23,13 @@ export const references = {
   examples: { byRef: { $ref: '#/a' } },
   headers: {
     byRef: { $ref: '#/a' },
-    inline: { examples: { byRef: { $ref: '#/a' } }, schema: { $ref: '#/a' } },
+    inline: { examples: { byRef: { $ref: '#/a' }, inline: { value: 1 } }, schema: { $ref: '#/a' } },
   },
   links: { byRef: { $ref: '#/a' } },
   parameters: {
     byRef: { $ref: '#/a' },
     inline: {
-      examples: { byRef: { $ref: '#/a' } },
+      examples: { byRef: { $ref: '#/a' }, inline: { value: 1 } },
       in: 'query',
       name: 'inline',
       schema: { $ref: '#/a' },
