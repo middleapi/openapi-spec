@@ -327,6 +327,7 @@ export const referenceAsSchema = {
 } satisfies SchemaObject
 
 export const callbackExtensions = {
+  '{callbackUrl}': {},
   '{$request.body#/callbackUrl}': {
     post: { responses: { 200: { description: 'OK' } } },
   },
