@@ -831,7 +831,10 @@ describe('downgradeSchemaV31ToV30', () => {
             { description: 'd', anyOf: effectNumber },
           ],
         }),
-      ).toEqual({ description: 'd', oneOf: [{ type: 'boolean' }, ...effectNumber] })
+      ).toEqual({
+        description: 'd',
+        oneOf: [{ description: 'd', type: 'boolean' }, ...effectNumber],
+      })
       expect(
         downgradeSchemaV31ToV30({
           anyOf: [{ type: 'string', minLength: 1 }, { type: 'null' }, { type: 'boolean' }],
@@ -872,7 +875,7 @@ describe('downgradeSchemaV31ToV30', () => {
         },
         {
           anyOf: [
-            { description: 'a', oneOf: [{ type: 'boolean' }] },
+            { description: 'a', oneOf: [{ type: 'boolean' }, { type: 'array', items: {} }] },
             { description: 'b', anyOf: effectNumber },
           ],
         },
@@ -967,10 +970,6 @@ describe('downgradeSchemaV31ToV30', () => {
           anyOf: [{ type: ['string', 'null'], enum: ['a'] }, { type: 'null' }],
         }),
       ).toEqual({ type: 'string', enum: ['a', null], nullable: true })
-      // One branch holds no null to merge, as Valibot writes a union of one schema.
-      expect(downgradeSchemaV31ToV30({ anyOf: [{ type: 'string' }] })).toEqual({
-        anyOf: [{ type: 'string' }],
-      })
       expect(
         downgradeSchemaV31ToV30({
           anyOf: [{ type: 'null' }, { type: 'string', not: { const: 'a' } }, { type: 'null' }],
@@ -1786,7 +1785,6 @@ describe('downgradeSchemaV31ToV30', () => {
       ],
     })
     const unions: OpenAPIV3_1.SchemaObject[][] = [
-      [{ const: 'a' }],
       [{ const: 'a' }, { const: 1 }],
       [{ const: 'a' }, { type: 'string' }],
       [{ const: 'a' }, {}],
@@ -2493,6 +2491,26 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({ anyOf: [ref, nullableA, nullableA] })
     // A `oneOf` rejects a value that two branches match.
     expect(downgradeSchemaV31ToV30({ oneOf: file.anyOf })).toEqual({ oneOf: [binary, binary] })
+  })
+
+  it('replaces a union of one member with it, as oRPC 1.x, Valibot, and NetBird write one', () => {
+    const ref = { $ref: '#/components/schemas/A' }
+    for (const key of ['anyOf', 'oneOf'] as const) {
+      expect(downgradeSchemaV31ToV30({ [key]: [{ type: 'string' }] })).toEqual({ type: 'string' })
+      expect(downgradeSchemaV31ToV30({ [key]: [{ const: 'a' }], title: 'T' })).toEqual({
+        title: 'T',
+        type: 'string',
+        enum: ['a'],
+      })
+      expect(downgradeSchemaV31ToV30({ [key]: [ref] })).toEqual(ref)
+      expect(downgradeSchemaV31ToV30({ [key]: [ref], description: 'd' })).toEqual({
+        allOf: [ref],
+        description: 'd',
+      })
+      // Code generators read the tag from the union.
+      const tagged = { [key]: [ref], discriminator: { propertyName: 'kind' } }
+      expect(downgradeSchemaV31ToV30(tagged)).toEqual(tagged)
+    }
   })
 
   it('drops a union branch that matches nothing, as oRPC 1.x and Zod write undefined', () => {
@@ -4018,10 +4036,6 @@ describe('downgradeSchemaV31ToV30', () => {
           'anyOf',
         )
       }
-      // As NetBird writes a union of one member so far.
-      expect(downgradeSchemaV31ToV30({ oneOf: [metadata] })).toEqual({
-        oneOf: [{ type: 'object' }],
-      })
     })
 
     it('reads the values of a property through a $ref beside only annotations', () => {
