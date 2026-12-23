@@ -295,7 +295,7 @@ describe('downgradeSpecV31ToV30', () => {
       ])
       // A 3.0 reader would ignore `const`, so null would match both branches.
       expect(out.components?.schemas).toEqual({
-        Tag: { oneOf: [{ type: 'string', enum: ['a'] }, onlyNull] },
+        Tag: { type: 'string', enum: ['a', null], nullable: true },
         Loop: { type: 'object', properties: { next: {} } },
         Kind: { type: 'string', enum: ['b'] },
       })
@@ -848,24 +848,26 @@ describe('downgradeSchemaV31ToV30', () => {
         downgradeSchemaV31ToV30({
           anyOf: [{ type: ['string', 'null'], enum: ['a'] }, { type: 'null' }],
         }),
-      ).toEqual({ anyOf: [{ type: 'string', enum: ['a'], nullable: true }, onlyNull] })
+      ).toEqual({ type: 'string', enum: ['a', null], nullable: true })
       // One branch holds no null to merge, as Valibot writes a union of one schema.
       expect(downgradeSchemaV31ToV30({ anyOf: [{ type: 'string' }] })).toEqual({
         anyOf: [{ type: 'string' }],
       })
       expect(
         downgradeSchemaV31ToV30({
-          anyOf: [{ type: 'null' }, { type: 'string', enum: ['a'] }, { type: 'null' }],
+          anyOf: [{ type: 'null' }, { type: 'string', not: { const: 'a' } }, { type: 'null' }],
         }),
       ).toEqual({
-        oneOf: [onlyNull, { type: 'string', enum: ['a'] }],
+        oneOf: [onlyNull, { type: 'string', not: { type: 'string', enum: ['a'] } }],
       })
       // One null object twice still gives null once, or the oneOf rejects it.
       const nullType: OpenAPIV3_1.SchemaObject = { type: 'null' }
       expect(
-        downgradeSchemaV31ToV30({ anyOf: [{ type: 'string', enum: ['a'] }, nullType, nullType] }),
+        downgradeSchemaV31ToV30({
+          anyOf: [{ type: 'string', not: { const: 'a' } }, nullType, nullType],
+        }),
       ).toEqual({
-        oneOf: [{ type: 'string', enum: ['a'] }, onlyNull],
+        oneOf: [{ type: 'string', not: { type: 'string', enum: ['a'] } }, onlyNull],
       })
       expect(
         downgradeSchemaV31ToV30({
@@ -959,13 +961,7 @@ describe('downgradeSchemaV31ToV30', () => {
             { type: 'null', description: 'd' },
           ],
         }),
-      ).toEqual({
-        description: 'd',
-        oneOf: [
-          { type: 'string', enum: ['a', 'b'] },
-          { description: 'd', type: 'string', nullable: true, enum: [null] },
-        ],
-      })
+      ).toEqual({ description: 'd', type: 'string', enum: ['a', 'b', null], nullable: true })
       // A keyword with another value beside it still keeps the pair.
       const kept: OpenAPIV3_1.SchemaObject[] = [
         { description: 'd', anyOf: [{ type: 'string', description: 'e' }, { type: 'null' }] },
@@ -1017,11 +1013,14 @@ describe('downgradeSchemaV31ToV30', () => {
       // A null branch that stays keeps them.
       expect(
         downgradeSchemaV31ToV30({
-          anyOf: [{ const: 'a' }, { const: 'b' }, { type: 'null', description: 'n' }],
+          anyOf: [
+            { type: 'string', allOf: [{}] },
+            { type: 'null', description: 'n' },
+          ],
         }),
       ).toEqual({
         oneOf: [
-          { type: 'string', enum: ['a', 'b'] },
+          { type: 'string' },
           { type: 'string', nullable: true, enum: [null], description: 'n' },
         ],
       })
@@ -1061,7 +1060,7 @@ describe('downgradeSchemaV31ToV30', () => {
       // A branch that takes null too, or that nullable would not let null through, stays.
       for (const branch of [
         { type: ['string', 'null'] },
-        { type: 'string', enum: ['a'] },
+        { type: ['string', 'null'], enum: ['a'] },
         { $ref: '#/components/schemas/Pet' },
       ] as OpenAPIV3_1.SchemaObject[]) {
         expect(downgradeSchemaV31ToV30({ oneOf: [branch, { type: 'null' }] })).toEqual({
@@ -1084,10 +1083,32 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
+    it('adds null to the enum of a nullable enum, as Zod writes z.enum().nullable()', () => {
+      const nullType: OpenAPIV3_1.SchemaObject = { type: 'null' }
+      const nullable = { type: 'string', enum: ['a', 'b', null], nullable: true }
+      const pair: OpenAPIV3_1.SchemaObject[] = [{ type: 'string', enum: ['a', 'b'] }, nullType]
+      expect(downgradeSchemaV31ToV30({ anyOf: pair })).toEqual(nullable)
+      expect(downgradeSchemaV31ToV30({ oneOf: pair })).toEqual(nullable)
+      expect(downgradeSchemaV31ToV30({ anyOf: [nullType, ...pair] })).toEqual(nullable)
+      // Zod writes `.nullable()` twice as a pair in a pair, where null is in the enum already.
+      expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: pair }, nullType] })).toEqual(nullable)
+      expect(downgradeSchemaV31ToV30({ anyOf: [{ const: 1 }, nullType] })).toEqual({
+        type: 'integer',
+        enum: [1, null],
+        nullable: true,
+      })
+      // An `enum` around the pair may reject null.
+      const around = downgradeSchemaV31ToV30({ enum: ['a', 'b'], anyOf: pair })
+      expect(around).toEqual({
+        type: 'string',
+        enum: ['a', 'b'],
+        oneOf: [{ type: 'string', enum: ['a', 'b'] }, onlyNull],
+      })
+    })
+
     it('keeps an anyOf with null whose other branch null would not pass, or shares a key', () => {
       // Null matches only the null branch here, so it becomes a oneOf.
       const typed: OpenAPIV3_1.SchemaObject[] = [
-        { type: 'string', enum: ['a', 'b'] },
         { type: 'object', allOf: [{ required: ['a'] }] },
         { type: 'integer', not: { const: 0 } },
         { type: 'string', oneOf: [{ minLength: 1 }, { maxLength: 0 }] },
@@ -1125,11 +1146,11 @@ describe('downgradeSchemaV31ToV30', () => {
       ).toEqual({ additionalProperties: false, oneOf: [open, onlyNull] })
       expect(
         downgradeSchemaV31ToV30({
-          anyOf: [{ type: 'string', enum: ['a'] }, { type: 'null' }],
+          anyOf: [{ type: 'string', not: { minLength: 9 } }, { type: 'null' }],
           oneOf: [{ minLength: 1 }, { maxLength: 0 }],
         }),
       ).toEqual({
-        anyOf: [{ type: 'string', enum: ['a'] }, onlyNull],
+        anyOf: [{ type: 'string', not: { minLength: 9 } }, onlyNull],
         oneOf: [{ minLength: 1 }, { maxLength: 0 }],
       })
       // A null branch with a keyword that says something of null itself is not only null.
@@ -1669,14 +1690,10 @@ describe('downgradeSchemaV31ToV30', () => {
     // ArkType writes a nullable union of literals with null beside the `const`s.
     expect(
       downgradeSchemaV31ToV30({ anyOf: [{ const: 'a' }, { const: 'b' }, { type: 'null' }] }),
-    ).toEqual({
-      oneOf: [{ type: 'string', enum: ['a', 'b'] }, onlyNull],
-    })
+    ).toEqual({ type: 'string', enum: ['a', 'b', null], nullable: true })
     expect(
       downgradeSchemaV31ToV30({ oneOf: [{ type: 'null' }, { const: 'a' }, { const: 'b' }] }),
-    ).toEqual({
-      oneOf: [onlyNull, { type: 'string', enum: ['a', 'b'] }],
-    })
+    ).toEqual({ type: 'string', enum: ['a', 'b', null], nullable: true })
     // Beside other types, as Zod writes `'a' | 'b' | number`, the enums of each
     // type become one, and a union of scalars then becomes a `oneOf`.
     expect(

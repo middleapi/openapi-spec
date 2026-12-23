@@ -1162,11 +1162,12 @@ function dropEqualBranches(out: Record<string, unknown>): boolean {
 // `{ type: "null" }`. Code generators read that pair in 3.0 as a union or an
 // empty class, so the branch takes its place with `nullable: true`, as 3.0
 // writes it, when the schema around it has none of its keywords with another
-// value. A branch that stays, such as a `$ref` or an `enum`, makes the pair a
-// `oneOf` when it rejects null, as null then matches one branch only. NSwag
-// reads that `oneOf` as nullable, and the `anyOf` as an empty class. typia
-// and Litestar write the pair as a `oneOf`, which means the same when the
-// other branch takes `nullable`, and oapi-codegen reads it as a union.
+// value. An `enum` takes null as one more value, which 3.0 needs beside
+// `nullable`. A branch that stays, such as a `$ref`, makes the pair a `oneOf`
+// when it rejects null, as null then matches one branch only. NSwag reads that
+// `oneOf` as nullable, and the `anyOf` as an empty class. typia and Litestar
+// write the pair as a `oneOf`, which means the same when the other branch takes
+// `nullable`, and oapi-codegen reads it as a union.
 function mergeNullable(
   out: Record<string, unknown>,
   ctx: Context,
@@ -1200,7 +1201,9 @@ function mergeNullable(
     // Zod writes a nullable nullish value as a nullable branch beside null.
     // Null matches both, which a `oneOf` rejects.
     !(key === 'oneOf' && other.nullable === true) &&
-    !NOT_NULLABLE_KEYWORDS.some((name) => Object.hasOwn(other, name)) &&
+    !NOT_NULLABLE_KEYWORDS.some((name) => name !== 'enum' && Object.hasOwn(other, name)) &&
+    // Nor would an `enum` there take the null that this one gains.
+    !(Object.hasOwn(other, 'enum') && Object.hasOwn(out, 'enum')) &&
     // A `type` beside the pair rejects the null that `nullable` would admit.
     names.every(
       (name) => !Object.hasOwn(out, name) || (name !== 'type' && repeats(out, other, name)),
@@ -1211,6 +1214,9 @@ function mergeNullable(
   ) {
     delete out[key]
     Object.assign(out, other, { nullable: true })
+    if (Array.isArray(other.enum) && !other.enum.includes(null)) {
+      out.enum = [...other.enum, null]
+    }
   } else if (key === 'anyOf' && out.oneOf === undefined) {
     // A `$ref` kept as written rejects null when its target does, with or
     // without a `type`, an inline union when each of its branches does, and an
