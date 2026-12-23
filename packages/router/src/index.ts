@@ -129,8 +129,11 @@ const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?:\/|$|[^/{]+(?:\/|$)))|\{\+[^]*\{\+/
 const ENCODED =
   /^[^%]*(?:%(?:[0-7][\da-f]|(?:(?!c[01])[cd][\da-f]|(?:(?!e0%[89]|ed%[ab])e[\da-f]|(?!f0%8|f4%[9ab])f[0-4]%[89ab][\da-f])%[89ab][\da-f])%[89ab][\da-f])[^%]*)*$/i
 
-/** The param in a segment, once `rejectParams` has ruled out unsupported names. */
-const PARAM = /\{\+?[\w-]+\}/
+/**
+ * The param in a segment, once `rejectParams` has ruled out unsupported names,
+ * with groups for its `+`, if any, and its name.
+ */
+const PARAM = /\{(\+?)([\w-]+)\}/
 
 const FILTER_AFTER = 1024
 
@@ -559,9 +562,9 @@ function literalChild<T>(node: Node<T>, segment: string): Node<T> {
 
 function toSegment(text: string, index: number): Segment {
   // `add` and `createPrefixMatcher` reject a segment with two params, so
-  // splitting on a pattern with groups gives just the text, or the text before
-  // a param, its `+` if any, its name, and the text after it.
-  const parts = text.split(/\{(\+?)([\w-]+)\}/)
+  // splitting on `PARAM` gives just the text, or the text before a param, its
+  // `+` or an empty string, its name, and the text after it.
+  const parts = text.split(PARAM)
   const before = decode(parts[0]!)
   if (parts.length === 1) {
     return before
