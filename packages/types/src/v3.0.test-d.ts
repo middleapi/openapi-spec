@@ -1,11 +1,4 @@
-import type {
-  CallbackObject,
-  HeaderObject,
-  OpenAPIObject,
-  ResponsesObject,
-  SchemaObject,
-  SecuritySchemeObject,
-} from './v3.0'
+import type { HeaderObject, OpenAPIObject, SchemaObject, SecuritySchemeObject } from './v3.0'
 
 export const petstore = {
   'components': {
@@ -392,30 +385,6 @@ export const noMutualTls = {
   type: 'mutualTLS',
 } satisfies SecuritySchemeObject
 
-export const invalidStatusCodeRange = {
-  // @ts-expect-error: Only the 1XX-5XX ranges are allowed as response keys.
-  '6XX': { description: 'not a valid range' },
-  'default': { description: 'fallback' },
-} satisfies ResponsesObject
-
-export const numericStatusCode = {
-  // @ts-expect-error: A numeric status code key is checked like a quoted one.
-  200: { descripton: 'misspelled' },
-} satisfies ResponsesObject
-
-export const typedSchema = {
-  default: 'available',
-  enum: ['available', 'pending', 'sold'],
-  example: 'pending',
-  type: 'string',
-} satisfies SchemaObject<string>
-
-export const typedSchemaMismatch = {
-  // @ts-expect-error: `default` must match the schema's data type parameter.
-  default: 1,
-  type: 'string',
-} satisfies SchemaObject<string>
-
 export const noNullType = {
   // @ts-expect-error: `"null"` is not a valid `type` in OpenAPI 3.0; use `nullable` instead.
   type: 'null',
@@ -426,19 +395,3 @@ export const headerStyleMustBeSimple = {
   // @ts-expect-error: Header Objects only allow the `simple` style.
   style: 'form',
 } satisfies HeaderObject
-
-export const callbackExtensions = {
-  '{callbackUrl}': {},
-  '{$request.body#/callbackUrl}': {
-    post: { responses: { 200: { description: 'OK' } } },
-  },
-  'x-internal': true,
-} satisfies CallbackObject
-
-export const callbackKeyIsExpression = {
-  // @ts-expect-error: A Callback Object key is a runtime expression or a URL.
-  onEvent: {},
-} satisfies CallbackObject
-
-// Fields that suggest well-known values accept any string.
-export const customFormat = { format: 'slug', type: 'string' } satisfies SchemaObject

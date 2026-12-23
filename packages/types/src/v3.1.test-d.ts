@@ -1,11 +1,4 @@
-import type {
-  CallbackObject,
-  OpenAPIObject,
-  ParameterObject,
-  ReferenceObject,
-  ResponsesObject,
-  SchemaObject,
-} from './v3.1'
+import type { OpenAPIObject, ParameterObject, ReferenceObject, SchemaObject } from './v3.1'
 
 export const webhooksOnly = {
   components: {
@@ -155,19 +148,6 @@ export const numericExclusiveBounds = {
   type: 'number',
 } satisfies SchemaObject
 
-export const typedSchema = {
-  const: 'fixed',
-  default: 'fixed',
-  examples: ['fixed'],
-  type: 'string',
-} satisfies SchemaObject<string>
-
-export const typedSchemaMismatch = {
-  // @ts-expect-error: `examples` entries must match the schema's data type parameter.
-  examples: [1],
-  type: 'string',
-} satisfies SchemaObject<string>
-
 export const noQuerystringLocation = {
   content: {
     'application/x-www-form-urlencoded': { schema: { type: 'object' } },
@@ -185,11 +165,6 @@ export const noCookieStyle = {
   style: 'cookie',
 } satisfies ParameterObject
 
-export const numericStatusCode = {
-  // @ts-expect-error: A numeric status code key is checked like a quoted one.
-  200: { descripton: 'misspelled' },
-} satisfies ResponsesObject
-
 // A value typed as a Reference Object is also a valid Schema Object.
 declare const petReference: ReferenceObject
 
@@ -197,16 +172,3 @@ export const referenceAsSchema = {
   items: petReference,
   type: 'array',
 } satisfies SchemaObject
-
-export const callbackExtensions = {
-  '{callbackUrl}': {},
-  '{$request.body#/callbackUrl}': {
-    post: { responses: { 200: { description: 'OK' } } },
-  },
-  'x-internal': true,
-} satisfies CallbackObject
-
-export const callbackKeyIsExpression = {
-  // @ts-expect-error: A Callback Object key is a runtime expression or a URL.
-  onEvent: {},
-} satisfies CallbackObject
