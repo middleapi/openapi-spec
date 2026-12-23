@@ -224,10 +224,12 @@ export interface PathsObject extends SpecificationExtensions {
    * A relative path to an individual endpoint. The field name MUST begin with
    * a forward slash (`/`). The URL from the Server Object's `url` field,
    * resolved and with template variables substituted, has the path appended
-   * (no relative URL resolution) to construct the full URL. Path templating
-   * is allowed. When matching URLs, concrete (non-templated) paths would be
-   * matched before their templated counterparts. Templated paths with the
-   * same hierarchy but different templated names MUST NOT exist as they are
+   * (no relative URL resolution) to construct the full URL. Path templating is
+   * allowed. Each template expression MUST correspond to a path parameter in
+   * the Path Item itself or in each of its Operations, unless the Path Item is
+   * empty. When matching URLs, concrete (non-templated) paths would be matched
+   * before their templated counterparts. Templated paths with the same
+   * hierarchy but different templated names MUST NOT exist as they are
    * identical. In case of ambiguous matching, it is up to the tooling to
    * decide which one to use. Each template expression MUST NOT appear more
    * than once in a single path template.
@@ -1523,8 +1525,9 @@ export type SchemaObject<T = unknown> = boolean | SchemaObjectFields<T>
  * deserialization, and validation.
  *
  * The Discriminator Object is legal only when using one of the composite
- * keywords `oneOf`, `anyOf`, `allOf`. Note that `discriminator` MUST NOT
- * change the validation outcome of the schema.
+ * keywords `oneOf`, `anyOf`, `allOf`. When it is adjacent to `oneOf` or
+ * `anyOf`, all possible schemas MUST be listed explicitly. Note that
+ * `discriminator` MUST NOT change the validation outcome of the schema.
  *
  * @see {@link https://spec.openapis.org/oas/v3.2.1.html#discriminator-object}
  */
