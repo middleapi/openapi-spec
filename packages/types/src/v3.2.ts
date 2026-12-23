@@ -674,16 +674,20 @@ export interface MediaTypeObject extends SpecificationExtensions {
    * under Encoding By Name. The key, being the property name, MUST exist in
    * the data instance as a property (entries with no corresponding property
    * SHALL be ignored). The `encoding` field SHALL only apply when the media
-   * type is `multipart` or `application/x-www-form-urlencoded`. This field
-   * MUST NOT be present if `prefixEncoding` or `itemEncoding` are present.
+   * type is `multipart` or `application/x-www-form-urlencoded`. If no
+   * Encoding Object is provided for a property, the behavior is determined by
+   * the default values documented for the Encoding Object. This field MUST NOT
+   * be present if `prefixEncoding` or `itemEncoding` are present.
    */
   encoding?: Record<string, EncodingObject> | undefined
   /**
    * An array of positional encoding information, as defined under Encoding By
    * Position (analogous to `prefixItems`): each Encoding Object applies to
    * the value at the same position in the data array. The `prefixEncoding`
-   * field SHALL only apply when the media type is `multipart`. This field
-   * MUST NOT be present if `encoding` is present.
+   * field SHALL only apply when the media type is `multipart`. If no Encoding
+   * Object is provided for an item, the behavior is determined by the default
+   * values documented for the Encoding Object. This field MUST NOT be present
+   * if `encoding` is present.
    */
   prefixEncoding?: EncodingObject[] | undefined
   /**
@@ -692,7 +696,9 @@ export interface MediaTypeObject extends SpecificationExtensions {
    * `items`): it applies to all items not covered by `prefixEncoding`, and
    * can also be used with `itemSchema` to support streaming multipart
    * content. The `itemEncoding` field SHALL only apply when the media type is
-   * `multipart`. This field MUST NOT be present if `encoding` is present.
+   * `multipart`. If no Encoding Object is provided for an item, the behavior
+   * is determined by the default values documented for the Encoding Object.
+   * This field MUST NOT be present if `encoding` is present.
    */
   itemEncoding?: EncodingObject | undefined
 }
