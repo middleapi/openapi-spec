@@ -9,8 +9,6 @@ export interface RouterMatch<T> {
 interface Route<T> {
   readonly data: T
   readonly params: readonly RouteParam[] | undefined
-  /** Each segment after the catch-all param, if the route has one. */
-  readonly tail: readonly Pattern[] | undefined
 }
 
 interface RouteParam {
@@ -41,6 +39,7 @@ type Pattern = string | Template | undefined
 
 /** A route with a catch-all param. */
 interface CatchAll<T> extends Route<T> {
+  /** What each segment after the catch-all param must match. */
   readonly tail: readonly Pattern[]
   /**
    * Tells catch-alls at a node apart, and sorts the more specific of two first.
@@ -241,7 +240,7 @@ export class Router<T> {
     // every request.
     const encoded = path.includes('%')
     const decoded = encoded && !/%2f/i.test(path) ? decode(path) : path
-    if (decoded !== path && statics.has(decoded)) {
+    if (encoded && statics.has(decoded)) {
       return { data: statics.get(decoded) as T, params: undefined }
     }
 
@@ -458,7 +457,7 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
     }
 
     // A copy is exact-size, where the array pushed to reserves room for 17.
-    child.route ??= { data, params: params?.slice(), tail: undefined }
+    child.route ??= { data, params: params?.slice() }
   }
 }
 
@@ -725,7 +724,7 @@ function toParams<T>(route: Route<T>, segments: readonly string[]): Record<strin
     // Faster than `segments.slice(index, end).join('/')`. A template literal
     // would call `ToString` on each segment, which is already a string.
     if (catchAll) {
-      const end = segments.length - route.tail!.length
+      const end = segments.length - (route as CatchAll<T>).tail.length
       for (let i = index + 1; i < end; i++) {
         value += '/' + segments[i]
       }
