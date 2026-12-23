@@ -3552,6 +3552,29 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
+    it('points a $recursiveRef to the component with $recursiveAnchor around it, as OpenAI writes a recursive filter', () => {
+      const filter = (ref: object): object => ({
+        type: 'object',
+        properties: { filters: { type: 'array', items: { oneOf: [{ type: 'string' }, ref] } } },
+      })
+      const schemas = {
+        Filter: { $recursiveAnchor: true, ...filter({ $recursiveRef: '#' }) },
+        Other: { $id: 'Other', items: { $recursiveRef: '#' }, not: { $ref: 'Other' } },
+      }
+      const input = structuredClone(schemas)
+      expect(convert({ components: { schemas: input } }).components?.schemas).toEqual({
+        Filter: {
+          ...filter({ $ref: '#/components/schemas/Filter' }),
+          'x-$recursiveAnchor': true,
+        },
+        Other: {
+          items: { 'x-$recursiveRef': '#' },
+          not: { $ref: '#/components/schemas/Other' },
+        },
+      })
+      expect(input).toEqual(schemas)
+    })
+
     it('leaves a $ref that names no $id around it as written', () => {
       expect(
         downgradeSchemaV31ToV30({

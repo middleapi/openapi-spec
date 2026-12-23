@@ -2346,10 +2346,14 @@ function idPointers(schemas: unknown, pointer: string): [id: unknown, pointer: s
     : []
 }
 
+// Stands for the `$id` of the target of a `$recursiveRef`.
+const RECURSIVE = Symbol('$recursiveAnchor')
+
 // TypeBox writes a recursive schema, also in an Elysia document, with a `$ref`
 // to the `$id` of a schema around it or in the `$defs` around it. 3.0 has no
 // `$id`, so each such `$ref`, or one to the `$id` of a component, becomes a
-// JSON Pointer here, in place. Returns whether any did.
+// JSON Pointer here, in place, and so does each `$recursiveRef: "#"` where
+// `outer` holds its target. Returns whether any did.
 function pointIdRefs(
   value: unknown,
   pointer: string,
@@ -2366,9 +2370,10 @@ function pointIdRefs(
     inner.push([node.$id, pointer])
   }
   const pointers = inner.length === 0 ? outer : new Map([...outer, ...inner])
-  const target = pointers.get(node.$ref)
+  const target = pointers.get(node.$recursiveRef === '#' ? RECURSIVE : node.$ref)
   if (target !== undefined) {
     node.$ref = target
+    delete node.$recursiveRef
   }
   let changed = target !== undefined
   for (const key of Object.keys(node)) {
@@ -2377,7 +2382,36 @@ function pointIdRefs(
   return changed
 }
 
-function downgradeV30(root: unknown, convert: Convert): unknown {
+function isRecursive(schema: unknown): boolean {
+  return isRecord(schema) && schema.$recursiveAnchor === true
+}
+
+// OpenAI writes a recursive filter as a component with the `$recursiveRef` of
+// 2019-09, which validators still follow. Only such components are copied, as
+// converting its whole document twice, as below, takes over 100 ms.
+function pointRecursiveRefs(root: unknown): unknown {
+  const components = isRecord(root) ? root.components : undefined
+  const schemas = isRecord(components) ? components.schemas : undefined
+  if (!isRecord(schemas) || !Object.values(schemas).some(isRecursive)) {
+    return root
+  }
+  const copies = Object.entries(schemas).map(([name, schema]) => {
+    if (!isRecursive(schema)) {
+      return [name, schema]
+    }
+    const copy = clone(schema)
+    const pointer = pointTo('#/components/schemas', name)
+    pointIdRefs(copy, pointer, new Map([[RECURSIVE, pointer]]), new Set())
+    return [name, copy]
+  })
+  return {
+    ...(root as object),
+    components: { ...(components as object), schemas: Object.fromEntries(copies) },
+  }
+}
+
+function downgradeV30(input: unknown, convert: Convert): unknown {
+  const root = pointRecursiveRefs(input)
   const out = convertRoot(root, convert)
   if (!hasNamedRef) {
     return out
