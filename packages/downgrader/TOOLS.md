@@ -143,6 +143,8 @@ We tried 7.28.
 - `rust` does not compile a `oneOf` with an array whose `title` has a space.
 - `java` does not compile an `anyOf` with a map in a branch, such as `extra` in the 400 response of a Litestar API.
 - `java` with `native` or `jersey3` rejects null in a tuple with a nullable member.
+- `php` reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one.
+- `ruby` rejects a whole number in a union with a number, such as `1` for `z.union([z.string(), z.number()])`.
 - `php` throws on an array whose items are a `$ref` with siblings, and `rust-server` writes no code for one.
 - `csharp` breaks on a string `const` with a `format`.
 - `typescript-fetch` does not compile an array item or map value that is a nullable discriminated union. It reads one in a property.
