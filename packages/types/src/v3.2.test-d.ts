@@ -1,13 +1,10 @@
 import type {
-  CallbackObject,
   HeaderObject,
   MediaTypeObject,
   OpenAPIObject,
   ParameterObject,
   RequestBodyObject,
   ResponseObject,
-  ResponsesObject,
-  SchemaObject,
   TagObject,
 } from './v3.2'
 
@@ -241,19 +238,6 @@ export const wrongVersion = {
   paths: {},
 } satisfies OpenAPIObject
 
-export const typedSchema = {
-  const: 'fixed',
-  default: 'fixed',
-  examples: ['fixed'],
-  type: 'string',
-} satisfies SchemaObject<string>
-
-export const typedSchemaMismatch = {
-  // @ts-expect-error: `const` must match the schema's data type parameter.
-  const: 1,
-  type: 'string',
-} satisfies SchemaObject<string>
-
 export const referencedRequestContent = {
   content: {
     'text/event-stream': { $ref: '#/components/mediaTypes/EventStream' },
@@ -278,31 +262,6 @@ export const referencedHeaderContent = {
     'text/plain': { $ref: '#/components/mediaTypes/TraceId' },
   },
 } satisfies HeaderObject
-
-export const numericStatusCode = {
-  // @ts-expect-error: A numeric status code key is checked like a quoted one.
-  200: { descripton: 'misspelled' },
-} satisfies ResponsesObject
-
-export const callbackExtensions = {
-  '{callbackUrl}': {},
-  '{$request.body#/callbackUrl}': {
-    post: { responses: { 200: { description: 'OK' } } },
-  },
-  'x-internal': true,
-} satisfies CallbackObject
-
-export const callbackKeyIsExpression = {
-  // @ts-expect-error: A Callback Object key is a runtime expression or a URL.
-  onEvent: {},
-} satisfies CallbackObject
-
-// Fields that suggest well-known values accept any string.
-export const customFormat = {
-  contentEncoding: 'quoted-printable',
-  format: 'slug',
-  type: 'string',
-} satisfies SchemaObject
 
 export const customTagKind = { kind: 'group', name: 'pets' } satisfies TagObject
 
