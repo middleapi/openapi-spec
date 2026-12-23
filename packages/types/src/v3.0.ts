@@ -900,9 +900,8 @@ export interface LinkObject extends SpecificationExtensions {
    * A URI reference to an OAS operation. This field is mutually exclusive of
    * the `operationId` field, and MUST point to an Operation Object. Relative
    * `operationRef` values MAY be used to locate an existing Operation Object
-   * in the OpenAPI Description. In a JSON Pointer, write the `/` of a path as
-   * `~1` and `{` and `}` as `%7B` and `%7D`, e.g.
-   * `#/paths/~1users~1%7Bid%7D/get`.
+   * in the OpenAPI Description. After `#`, write the `/` of a path as `~1`
+   * and `{` and `}` as `%7B` and `%7D`, e.g. `#/paths/~1users~1%7Bid%7D/get`.
    */
   operationRef?: string | undefined
   /**
