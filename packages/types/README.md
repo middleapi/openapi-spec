@@ -66,10 +66,13 @@ const tags = [{ name: 'pets' }] as const satisfies TagObject[]
 // Schemas from other libraries, such as Zod, or passed to them often need a cast
 const user = z.toJSONSchema(z.object({ id: z.string() })) as SchemaObject
 
-// Looping over `paths` or `responses` gives `any` without a cast, since they take
-// only certain keys, `x-` extensions among them
+// Looping over `paths`, a path item or `responses` gives `any` without a cast, since they
+// take only certain keys, `x-` extensions among them. Naming the methods needs no cast
 for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, PathItemObject>)) {
-  if (path.startsWith('/')) console.log(path, item.summary)
+  if (!path.startsWith('/')) continue
+  for (const method of ['get', 'put', 'post', 'delete', 'patch'] as const) {
+    console.log(method, path, item[method]?.summary)
+  }
 }
 
 // Tools that take `Record<string, unknown>` reject `doc` itself but accept a copy
