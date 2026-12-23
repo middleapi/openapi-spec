@@ -82,6 +82,7 @@ const record: Record<string, unknown> = { ...doc }
 - Fields the specification marks as deprecated carry an `@deprecated` tag.
 - From 3.1 on a schema can be `true` or `false`, so check `typeof schema === 'object'` before reading its keywords. `SchemaObjectFields` is the type of the object form.
 - From 3.1 on a schema accepts any keyword, as the specification allows, so typos and keywords removed since 3.0 compile. The one seen most is `nullable: true`, which no longer has an effect: write `type: ['string', 'null']` instead.
+- From 3.1 on `Omit<SchemaObject, 'title'>` loses every field, because a schema can be a boolean and accepts any keyword. `Except` from [type-fest](https://github.com/sindresorhus/type-fest) keeps them.
 - An imported `openapi.json` needs a cast, `json as OpenAPIObject`, because TypeScript reads its values as plain `string`. So does a document typed by another library, such as NestJS or `openapi-types`. If the cast fails too, write `doc as unknown as OpenAPIObject`.
 - Open-ended fields with well-known values, like `format`, suggest them in your editor and accept any other string.
 - Rules the type system can express are enforced: allowed fields, value shapes, and version-specific literals such as `style` values. Rules it cannot express, like mutually exclusive fields or "at least one of", are stated in the JSDoc instead.
