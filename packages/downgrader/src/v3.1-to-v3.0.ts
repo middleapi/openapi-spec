@@ -171,8 +171,8 @@ let schemaRoot: unknown
 // Whether a schema holds a `$ref` that is no JSON Pointer, for `pointIdRefs`.
 let hasNamedRef = false
 
-// Converted properties and components that are only null, or a union that may
-// become that.
+// Converted properties, components, array items, and map values that are only
+// null, or a union that may become that.
 const maybeOnlyNull: Record<string, unknown>[] = []
 
 // Converted schemas with a `default`, whose `type` a union may still give.
@@ -254,10 +254,10 @@ const SCHEMA_FIELDS = defineFields({
   enum: (item) => (Array.isArray(item) && item.length === 0 ? DROP : clone(item)),
   // `finishSchema` builds it from a tuple.
   items: (item, ctx, schema) =>
-    schema.prefixItems === undefined && !Array.isArray(item) ? convertSchema(item, ctx) : DROP,
+    schema.prefixItems === undefined && !Array.isArray(item) ? convertStandalone(item, ctx) : DROP,
   not: convertSchema,
   oneOf: convertBranches,
-  properties: map(convertNamedSchema),
+  properties: map(convertStandalone),
   // 3.0 requires at least one entry. Some write `required: true` on a property,
   // which means nothing in 3.1, and stops ogen and OpenAPI Generator.
   required: (item) => (Array.isArray(item) && item.length > 0 ? clone(item) : DROP),
@@ -317,7 +317,7 @@ const COMPONENTS_FIELDS = defineFields({
   pathItems: DROP,
   requestBodies: map(refOr(convertRequestBody)),
   responses: map(refOr(convertResponse)),
-  schemas: map(convertNamedSchema),
+  schemas: map(convertStandalone),
   securitySchemes: map((item, ctx) =>
     schemeType(item, ctx) === 'mutualTLS' ? DROP : convertReference(item, ctx),
   ),
@@ -679,7 +679,7 @@ function addAnyOf(out: Record<string, unknown>, variants: unknown[]): void {
 
 // 3.0 allows a boolean `additionalProperties`, unlike other subschemas.
 function convertAdditional(value: unknown, ctx: Context): unknown {
-  return typeof value === 'boolean' ? value : convertSchema(value, ctx)
+  return typeof value === 'boolean' ? value : convertStandalone(value, ctx)
 }
 
 // 3.0 lacks `patternProperties`. With no other names allowed, as schemars
@@ -2037,7 +2037,8 @@ function hasNullBranch(branches: unknown): boolean {
   )
 }
 
-function convertNamedSchema(value: unknown, ctx: Context): unknown {
+// For a schema that is no branch of a union: see `maybeOnlyNull`.
+function convertStandalone(value: unknown, ctx: Context): unknown {
   const out = convertSchema(value, ctx)
   if (
     isRecord(out) &&
