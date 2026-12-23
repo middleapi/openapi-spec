@@ -491,6 +491,8 @@ export interface ParameterObject extends SpecificationExtensions {
    * - If `in` is `"header"` and the `name` field is `"Accept"`,
    *   `"Content-Type"` or `"Authorization"`, the parameter definition SHALL
    *   be ignored.
+   * - The effect of `"Cookie"` with `in: "header"` is undefined; use
+   *   `in: "cookie"` instead.
    * - If `in` is `"querystring"`, or for certain combinations of `style` and
    *   `explode`, the value of `name` is not used in the parameter
    *   serialization.
@@ -1011,7 +1013,8 @@ export interface LinkObject extends SpecificationExtensions {
    * `$request.` or `$response.`, e.g. `$request.path.id` or
    * `$response.body#/uuid`. They can be embedded into a string value with
    * `{}`. Request parameters and headers that they read MUST be declared in
-   * the `parameters` of the operation that has this link.
+   * the `parameters` of the operation that has this link. A parameter whose
+   * expression can't be evaluated is not passed.
    */
   parameters?: Record<string, unknown> | undefined
   /**
