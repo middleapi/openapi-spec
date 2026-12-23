@@ -367,6 +367,15 @@ function matchesHead(head: readonly Pattern[], pathname: string, start: number):
       return false
     }
 
+    // The first char rules out most literals without slicing the path.
+    if (
+      typeof expected === 'string' &&
+      pathname[start] !== (expected[0] ?? '/') &&
+      pathname[start] !== '%'
+    ) {
+      return false
+    }
+
     let end = pathname.indexOf('/', start)
     if (end === -1) {
       end = pathname.length
