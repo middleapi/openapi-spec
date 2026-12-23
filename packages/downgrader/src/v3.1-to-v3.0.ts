@@ -950,6 +950,26 @@ function singleType(type: unknown): string | undefined {
   return rest.length === 1 ? rest[0] : undefined
 }
 
+// Whether a nullable `type` only repeats those of the union beside it, as
+// SmallRye writes a described nullable `$ref`. ogen cannot read both.
+function repeatsType(schema: Record<string, unknown>, ctx: Context): boolean {
+  const { type } = schema
+  const branches = schema.anyOf ?? schema.oneOf
+  return (
+    Array.isArray(type) &&
+    type.includes('null') &&
+    Array.isArray(branches) &&
+    hasOnly(
+      schema,
+      (key) => key === 'type' || key === 'anyOf' || key === 'oneOf' || isInputAnnotation(key),
+    ) &&
+    branches.every((branch) => {
+      const target = follow(branch, ctx)
+      return isRecord(target) && [target.type].flat().every((item) => type.includes(item))
+    })
+  )
+}
+
 // 3.0 takes one type, which `SCHEMA_FIELDS` keeps, and marks null with
 // `nullable` instead.
 function convertType(out: Record<string, unknown>, type: unknown): void {
@@ -1623,7 +1643,11 @@ function finishSchema(
   if (exclusiveMaximum === true && typeof maximum === 'number') {
     out.exclusiveMaximum = true
   }
-  convertType(out, schema.type)
+  if (repeatsType(schema, ctx)) {
+    delete out.type
+  } else {
+    convertType(out, schema.type)
+  }
   // Written 3.0-style in a 3.1 document, it can only mean what it means in 3.0.
   if (schema.nullable === true && typeof out.type === 'string' && out.nullable !== true) {
     out.nullable = true
