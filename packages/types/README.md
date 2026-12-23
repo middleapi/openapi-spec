@@ -66,7 +66,7 @@ const tags = [{ name: 'pets' }] as const satisfies TagObject[]
 // Types of schemas from other libraries, such as Zod, often need a cast
 const user = z.toJSONSchema(z.object({ id: z.string() })) as SchemaObject
 
-// Looping over `paths` gives `any` without a cast, since it can also hold `x-` extensions
+// Looping over `paths` or `responses` gives `any` without a cast, since they can also hold `x-` extensions
 for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, PathItemObject>)) {
   if (path.startsWith('/')) console.log(path, item.summary)
 }
