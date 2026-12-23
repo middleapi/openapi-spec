@@ -9,8 +9,11 @@ export interface RouterMatch<T> {
 interface Route<T> {
   readonly data: T
   readonly params: readonly RouteParam[] | undefined
-  /** The number of segments after the catch-all param. */
-  readonly tail: number
+  /**
+   * Each segment after the catch-all param, if the route has one: literal text,
+   * a template, or `undefined` for a param.
+   */
+  readonly tail: readonly (string | Template | undefined)[] | undefined
 }
 
 interface RouteParam {
@@ -36,8 +39,8 @@ interface Template {
   readonly key: string
 }
 
-interface CatchAll<T> {
-  /** Each segment after the catch-all: literal text, a template, or `undefined` for a param. */
+/** A route with a catch-all param. */
+interface CatchAll<T> extends Route<T> {
   readonly tail: readonly (string | Template | undefined)[]
   /**
    * Sorts the more specific of two catch-alls at a node first. For each
@@ -48,7 +51,6 @@ interface CatchAll<T> {
   readonly key: string
   /** The literal text around the catch-all param in its segments, as in `x{+path}.json`. */
   readonly template: Template | undefined
-  readonly route: Route<T>
 }
 
 /** A template at a node, with the child it leads to. */
@@ -496,7 +498,7 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
     }
 
     // A copy is exact-size, where the array pushed to reserves room for 17.
-    child.route ??= { data, params: params?.slice(), tail: 0 }
+    child.route ??= { data, params: params?.slice(), tail: undefined }
   }
 }
 
@@ -529,12 +531,7 @@ function addCatchAll<T>(
   // A stable sort keeps a route with the same segments as an earlier one
   // after it, where it never matches.
   const catchAlls = (node.catchAlls ??= [])
-  catchAlls.push({
-    tail,
-    key: order,
-    template,
-    route: { data, params: params.slice(), tail: tail.length },
-  })
+  catchAlls.push({ data, params: params.slice(), tail, key: order, template })
   catchAlls.sort(byKey)
 }
 
@@ -741,7 +738,7 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
   if (catchAlls !== undefined) {
     for (let i = 0; i < catchAlls.length; i++) {
       if (matchesCatchAll(catchAlls[i]!, segments, index)) {
-        return catchAlls[i]!.route
+        return catchAlls[i]
       }
     }
   }
@@ -805,7 +802,6 @@ function matchesCatchAll<T>(
 
 function toParams<T>(route: Route<T>, segments: readonly string[]): Record<string, string> {
   let params: Record<string, string> = {}
-  const end = segments.length - route.tail
 
   for (const { name, index, catchAll, template } of route.params!) {
     let value = segments[index < 0 ? segments.length + index : index]!
@@ -813,6 +809,7 @@ function toParams<T>(route: Route<T>, segments: readonly string[]): Record<strin
     // Faster than `segments.slice(index, end).join('/')`. A template literal
     // would call `ToString` on each segment, which is already a string.
     if (catchAll) {
+      const end = segments.length - route.tail!.length
       for (let i = index + 1; i < end; i++) {
         value += '/' + segments[i]
       }
