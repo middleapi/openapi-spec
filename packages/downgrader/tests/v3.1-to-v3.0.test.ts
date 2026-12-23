@@ -3462,6 +3462,39 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('reads type null beside a $ref, an allOf, or a union as a nullable one, as Java and .NET write it', () => {
+    const user = { $ref: '#/components/schemas/User' }
+    const none = { type: 'boolean', nullable: true, enum: [null] }
+    const convertAll = (schemas: Record<string, unknown>): unknown =>
+      convert({
+        components: {
+          schemas: { User: { type: 'object' }, Id: { type: 'string' }, ...schemas } as any,
+        },
+      }).components?.schemas
+    const id = { $ref: '#/components/schemas/Id' }
+    expect(
+      convertAll({
+        Ref: { ...user, type: 'null', description: 'd' },
+        All: { type: 'null', allOf: [user] },
+        Union: { type: 'null', oneOf: [user, id] },
+        Any: { type: 'null', anyOf: [user, id] },
+        // What does not match null may not be negated, as it matches more now.
+        Not: { not: { ...user, type: 'null' } },
+        // Null alone still means null alone.
+        Null: { type: 'null', description: 'd' },
+      }),
+    ).toEqual({
+      User: { type: 'object' },
+      Id: { type: 'string' },
+      Ref: { oneOf: [user, none], description: 'd' },
+      All: { oneOf: [{ allOf: [user] }, none] },
+      Union: { oneOf: [{ oneOf: [user, id] }, none] },
+      Any: { oneOf: [{ anyOf: [user, id] }, none] },
+      Not: {},
+      Null: { ...none, description: 'd' },
+    })
+  })
+
   it('replaces a $ref into a removed keyword with its target', () => {
     // As json-schema-ref-parser bundles files, pointing at the first copy.
     const target = { type: ['string', 'null'] }
@@ -4540,9 +4573,11 @@ describe('unusual input', () => {
       ],
       anyOf: [{ maxLength: 3 }, { maximum: 3 }],
     })
-    expect(
-      downgradeSchemaV31ToV30({ type: 'null', enum: ['a'], allOf: [{ minLength: 1 }] }),
-    ).toEqual({ allOf: [{ minLength: 1 }, { not: {} }], type: 'string', enum: ['a'] })
+    expect(downgradeSchemaV31ToV30({ type: 'null', enum: ['a'] })).toEqual({
+      allOf: [{ not: {} }],
+      type: 'string',
+      enum: ['a'],
+    })
     expect(downgradeSchemaV31ToV30({ enum: [], allOf: [{ minimum: 0 }] })).toEqual({
       allOf: [{ minimum: 0 }, { not: {} }],
     })

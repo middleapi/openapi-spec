@@ -227,6 +227,7 @@ An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as
 | Anything else, such as a `$ref`, an `allOf`, or a union | Both branches stay, as a `oneOf` when the other one is known to reject null. |
 
 - Both branches also stay when the schema around the pair has a `type` or an `enum` that the other branch has too, or another keyword with a different value.
+- `type: "null"` beside a `$ref`, an `allOf`, or a union, as swagger-core and Swashbuckle write a nullable one, matches at most null. It is read as such a pair.
 - A null branch may carry a `title`, `description`, `example`, or extensions. They describe only null, so they are dropped when the branches merge.
 - An `anyOf` does not become a `oneOf` where [NSwag](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/TOOLS.md#nswag) would write a type it never defines: over a `$ref` to a `oneOf` of objects, and over a union written inline in a schema that a `$ref` points to.
 
