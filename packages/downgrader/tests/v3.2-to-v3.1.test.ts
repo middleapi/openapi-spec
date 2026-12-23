@@ -54,7 +54,6 @@ describe('downgradeSpecV32ToV31', () => {
                 summary: 'The pets',
                 content: {
                   'application/jsonl': {
-                    description: 'One pet per line',
                     itemSchema: { $ref: '#/components/schemas/Pet' },
                   },
                   'application/json': { $ref: '#/components/mediaTypes/Pets' },
