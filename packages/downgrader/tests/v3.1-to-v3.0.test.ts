@@ -719,6 +719,24 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
+    it('drops a list of every type, as Payload writes a JSON field', () => {
+      const type = ['object', 'array', 'string', 'number', 'boolean', 'null'] as const
+      expect(downgradeSchemaV31ToV30({ type: [...type], description: 'Any JSON' })).toEqual({
+        description: 'Any JSON',
+      })
+      expect(downgradeSchemaV31ToV30({ type: ['integer', ...type], default: null })).toEqual({
+        default: null,
+      })
+      // YAML reads an unquoted null as the value.
+      expect(downgradeSchemaV31ToV30({ type: [...type.slice(0, 5), null] } as never)).toEqual({})
+      // The `items` still apply to an array alone.
+      expect(
+        downgradeSchemaV31ToV30({ type: [...type], items: { type: 'string' } }),
+      ).toHaveProperty('anyOf')
+      // Null is rejected here.
+      expect(downgradeSchemaV31ToV30({ type: type.slice(0, 5) })).toHaveProperty('anyOf')
+    })
+
     it('moves the object keywords into the object branch, as WordPress writes a theme feature', () => {
       const properties = { 'default-image': { type: 'string' } } as const
       expect(

@@ -186,6 +186,8 @@ const TYPE_KEYWORDS = new Map([
   ['string', ['maxLength', 'minLength', 'pattern']],
 ])
 
+const EVERY_TYPE = ['array', 'boolean', 'null', 'number', 'object', 'string']
+
 // A branch with these stays, since null can still fail them beside `nullable: true`.
 const NOT_NULLABLE_KEYWORDS = ['$ref', 'allOf', 'anyOf', 'enum', 'not', 'oneOf']
 
@@ -984,6 +986,16 @@ function repeatsType(schema: Record<string, unknown>, ctx: Context): boolean {
       const target = follow(branch, ctx)
       return isRecord(target) && [target.type].flat().every((item) => type.includes(item))
     })
+  )
+}
+
+// Whether it takes any value because its `type` lists every type, as Payload
+// writes a JSON field. ogen stops at a union of them all, and other generators
+// write a class for it.
+function listsEveryType(schema: Record<string, unknown>): boolean {
+  return (
+    EVERY_TYPE.every((item) => hasType(schema.type, item)) &&
+    hasOnly(schema, (key) => key === 'type' || isInputAnnotation(key))
   )
 }
 
@@ -1792,7 +1804,11 @@ function finishSchema(
     out.enum = [...out.enum, null]
     loose = true
   }
-  if (repeatsType(schema, ctx) || getAnnotatedRef(schema, ctx) !== undefined) {
+  if (
+    listsEveryType(schema) ||
+    repeatsType(schema, ctx) ||
+    getAnnotatedRef(schema, ctx) !== undefined
+  ) {
     delete out.type
   } else {
     convertType(out, type)
