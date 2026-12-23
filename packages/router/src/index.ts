@@ -656,9 +656,13 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
   }
 
   if (node.templates !== undefined) {
-    const route = findTemplate(node.templates, segments, index)
-    if (route !== undefined) {
-      return route
+    for (const template of node.templates) {
+      if (matchesTemplate(template, segment)) {
+        const route = find(template.node, segments, index + 1)
+        if (route !== undefined) {
+          return route
+        }
+      }
     }
   }
 
@@ -677,27 +681,6 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
     }
   }
 
-  return undefined
-}
-
-/**
- * Tries the templates at a node in turn. Kept out of `find`, so that V8
- * compiles it only for route sets with templates.
- */
-function findTemplate<T>(
-  templates: readonly TemplateChild<T>[],
-  segments: readonly string[],
-  index: number,
-): Route<T> | undefined {
-  const segment = segments[index]!
-  for (const template of templates) {
-    if (matchesTemplate(template, segment)) {
-      const route = find(template.node, segments, index + 1)
-      if (route !== undefined) {
-        return route
-      }
-    }
-  }
   return undefined
 }
 
