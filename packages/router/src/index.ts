@@ -9,8 +9,11 @@ export interface RouterMatch<T> {
 interface Route<T> {
   readonly data: T
   readonly params: readonly RouteParam[] | undefined
-  /** The number of segments after the catch-all param. */
-  readonly tail: number
+  /**
+   * Each segment after the catch-all param, if the route has one: literal text,
+   * a template, or `undefined` for a param.
+   */
+  readonly tail: readonly (string | Template | undefined)[] | undefined
 }
 
 interface RouteParam {
@@ -36,8 +39,8 @@ interface Template {
   readonly key: string
 }
 
-interface CatchAll<T> {
-  /** Each segment after the catch-all: literal text, a template, or `undefined` for a param. */
+/** A route with a catch-all param. */
+interface CatchAll<T> extends Route<T> {
   readonly tail: readonly (string | Template | undefined)[]
   /**
    * Sorts the more specific of two catch-alls at a node first. For each
@@ -48,7 +51,6 @@ interface CatchAll<T> {
   readonly key: string
   /** The literal text around the catch-all param in its segments, as in `x{+path}.json`. */
   readonly template: Template | undefined
-  readonly route: Route<T>
 }
 
 /** A template at a node, with the child it leads to. */
@@ -73,16 +75,17 @@ interface Node<T> {
    * The split path, data, and params so far of each route waiting here, before
    * a part with `{` once decoded, in the order they were added. They go in once
    * a request needs the tree past this node, so a cold start builds only the
-   * params its requests need.
+   * params its requests need. At the root, new routes wait with their path not
+   * split yet. A flat list is cheaper to add to than an object per route.
    */
   pending: unknown[] | undefined
 }
 
 interface MethodRoutes<T> {
   /**
-   * The tree, built by the first request that a static route does not
-   * answer. Without it, as for a method with only static routes, a miss skips
-   * `split` and `find`.
+   * The tree of the routes not in `statics`, which all wait at its root until a
+   * request that no static route answers. Without it, as for a method with
+   * only static routes, a miss skips `split` and `find`.
    */
   root: Node<T> | undefined
   /**
@@ -100,12 +103,6 @@ interface MethodRoutes<T> {
   filter: Uint8Array | undefined
   /** The requests the tree has served without `filter`. */
   unfiltered: number
-  /**
-   * The path, data, and `undefined` params of each other route, in the order
-   * they were added, until a request looks up this method's tree. A flat list
-   * is cheaper to add to than an object per route.
-   */
-  pending: unknown[]
 }
 
 /** A literal segment's decoded text, or a param, with the template around it, if any. */
@@ -193,12 +190,11 @@ export class Router<T> {
         statics: new Map(),
         filter: undefined,
         unfiltered: 0,
-        pending: [],
       }
       this.methods.set(method, routes)
     }
     if (key === undefined) {
-      routes.pending.push(path, data, undefined)
+      ;((routes.root ??= { ...EMPTY_NODE }).pending ??= []).push(path, data, undefined)
     } else if (!routes.statics.has(key)) {
       routes.statics.set(key, data)
       // Rebuilding the filter instead would cost a pass over every static path
@@ -247,16 +243,14 @@ export class Router<T> {
       return { data: statics.get(decoded) as T, params: undefined }
     }
 
-    // Adds the routes in `pending` to the tree, each up to where it waits.
-    if (routes.pending.length > 0) {
-      expand((routes.root ??= { ...EMPTY_NODE }), routes.pending, 1)
-      routes.pending = []
-    }
-
     // A method with only static routes has no tree to look in.
     const root = routes.root
     if (root === undefined) {
       return undefined
+    }
+
+    if (root.pending !== undefined) {
+      expand(root, root.pending, 1)
     }
 
     if (filter === undefined && ++routes.unfiltered >= FILTER_AFTER) {
@@ -335,52 +329,58 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
     rejectParams(prefix)
   }
   const head: (string | Template | undefined)[] = []
-  // `text` is the prefix's leading literal segments, up to one that is empty
-  // or has `/` or `%` once decoded, so a path that starts with it has nothing
-  // there to decode. `whole` is whether that is all of it, as for most
-  // prefixes. A loop, unlike a new callback, adds no function for a cold start
-  // to compile.
+  // `text` is the prefix's first `literals` segments, up to one that is not
+  // literal, is empty, or has `/` or `%` once decoded, so a path that starts
+  // with it has nothing there to decode. A loop, unlike a new callback, adds no
+  // function for a cold start to compile.
   let text = ''
-  let whole = true
+  let literals = 0
 
   for (const segment of trimTrailingSlash(prefix).split('/').slice(1).map(toSegment)) {
     if (typeof segment === 'string') {
-      head.push(segment)
-      if (segment === '' || segment.includes('/') || segment.includes('%')) {
-        whole = false
-      } else if (whole) {
+      if (
+        literals === head.length &&
+        segment !== '' &&
+        !segment.includes('/') &&
+        !segment.includes('%')
+      ) {
         text += '/' + segment
+        literals++
       }
+      head.push(segment)
     } else if (segment.catchAll) {
       break
     } else {
       head.push(segment.template)
-      whole = false
     }
   }
+
+  // The segments after `text`, none for most prefixes.
+  const rest = head.slice(literals)
 
   // oRPC tests each pending lazy router's prefix on every request, so the
   // literal start is compared as text first. The char that must follow it is
   // checked before `startsWith`, as it rules out most paths more cheaply. A
-  // path is read segment by segment only if it starts with the text while the
-  // prefix goes on past it, or has `%` with only the start of the text before
-  // it, which could decode to the rest.
+  // path is read segment by segment only past the text, or if it has `%` with
+  // only the start of the text before it, which could decode to the rest.
   return (pathname) =>
     (pathname[text.length] ?? '/') === '/' && pathname.startsWith(text)
-      ? whole || matchesHead(head, pathname)
+      ? rest.length === 0 || matchesHead(rest, pathname, text.length + 1)
       : pathname.includes('%') &&
         text.startsWith(pathname.slice(0, pathname.indexOf('%'))) &&
-        matchesHead(head, pathname)
+        matchesHead(head, pathname, 1)
 }
 
 /**
- * Whether `pathname` starts with the segments in `head`: literal text, a
- * template, or `undefined` for a param. Kept out of the prefix matcher, so a
+ * Whether `pathname` has the segments in `head` from `start` on: literal text,
+ * a template, or `undefined` for a param. Kept out of the prefix matcher, so a
  * cold start compiles it only when comparing text is not enough.
  */
-function matchesHead(head: readonly (string | Template | undefined)[], pathname: string): boolean {
-  let start = 1
-
+function matchesHead(
+  head: readonly (string | Template | undefined)[],
+  pathname: string,
+  start: number,
+): boolean {
   for (const expected of head) {
     // At the end, or at a trailing slash, the path has no more segments.
     if (start >= pathname.length) {
@@ -498,7 +498,7 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
     }
 
     // A copy is exact-size, where the array pushed to reserves room for 17.
-    child.route ??= { data, params: params?.slice(), tail: 0 }
+    child.route ??= { data, params: params?.slice(), tail: undefined }
   }
 }
 
@@ -531,12 +531,7 @@ function addCatchAll<T>(
   // A stable sort keeps a route with the same segments as an earlier one
   // after it, where it never matches.
   const catchAlls = (node.catchAlls ??= [])
-  catchAlls.push({
-    tail,
-    key: order,
-    template,
-    route: { data, params: params.slice(), tail: tail.length },
-  })
+  catchAlls.push({ data, params: params.slice(), tail, key: order, template })
   catchAlls.sort(byKey)
 }
 
@@ -743,7 +738,7 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
   if (catchAlls !== undefined) {
     for (let i = 0; i < catchAlls.length; i++) {
       if (matchesCatchAll(catchAlls[i]!, segments, index)) {
-        return catchAlls[i]!.route
+        return catchAlls[i]
       }
     }
   }
@@ -807,7 +802,6 @@ function matchesCatchAll<T>(
 
 function toParams<T>(route: Route<T>, segments: readonly string[]): Record<string, string> {
   let params: Record<string, string> = {}
-  const end = segments.length - route.tail
 
   for (const { name, index, catchAll, template } of route.params!) {
     let value = segments[index < 0 ? segments.length + index : index]!
@@ -815,6 +809,7 @@ function toParams<T>(route: Route<T>, segments: readonly string[]): Record<strin
     // Faster than `segments.slice(index, end).join('/')`. A template literal
     // would call `ToString` on each segment, which is already a string.
     if (catchAll) {
+      const end = segments.length - route.tail!.length
       for (let i = index + 1; i < end; i++) {
         value += '/' + segments[i]
       }
