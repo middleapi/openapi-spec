@@ -408,9 +408,9 @@ export const noMutualTls = {
 } satisfies SecuritySchemeObject
 
 export const invalidStatusCodeRange = {
-  // @ts-expect-error: Only 1XX-5XX status codes and ranges are allowed as response keys.
-  600: { description: 'not a valid status code' },
-  default: { description: 'fallback' },
+  // @ts-expect-error: Only the 1XX-5XX ranges are allowed as response keys.
+  '6XX': { description: 'not a valid range' },
+  'default': { description: 'fallback' },
 } satisfies ResponsesObject
 
 export const numericStatusCode = {
