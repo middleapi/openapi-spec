@@ -1334,13 +1334,12 @@ function joinUnions(out: Record<string, unknown>): unknown[] {
   return joined.some((branch) => isNullBranch(branch, out)) ? others : [...others, onlyNull()]
 }
 
-// Whether a converted schema takes null beside other values.
+// Whether a converted schema takes null beside other values. Its `enum` then holds null.
 function takesNull(schema: unknown): schema is Record<string, unknown> {
   return (
     isRecord(schema) &&
     schema.nullable === true &&
     !isOnlyNull(schema.enum) &&
-    (schema.enum === undefined || (Array.isArray(schema.enum) && schema.enum.includes(null))) &&
     !NOT_NULLABLE_KEYWORDS.some((name) => name !== 'enum' && schema[name] !== undefined)
   )
 }
@@ -1816,12 +1815,7 @@ function finishSchema(
   // where it says no more than that schema does.
   if (out.type === undefined && Array.isArray(out.allOf) && out.allOf.length === 2) {
     const [ref, extension] = out.allOf
-    if (
-      getRef(ref) !== undefined &&
-      isRecord(extension) &&
-      extension.nullable === true &&
-      typeof extension.type === 'string'
-    ) {
+    if (getRef(ref) !== undefined && isRecord(extension) && extension.nullable === true) {
       out.type = extension.type
       out.nullable = true
     }
