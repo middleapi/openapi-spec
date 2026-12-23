@@ -1111,13 +1111,15 @@ function rejectsNull(schema: unknown): boolean {
 }
 
 // The schema that `schema` stands for, read through one `$ref`, which keeps
-// nothing where a copy cut it to `{}`.
+// nothing where a copy cut it to `{}`. What `nullPair` reads as nullable tells
+// nothing either.
 function throughRef(schema: unknown, ctx: Context): unknown {
   const ref = getRef(schema)
-  if (ref === undefined) {
-    return schema
+  let target = schema
+  if (ref !== undefined && nullPair(schema) === undefined) {
+    target = cutHolders.has(schema) ? undefined : resolvePointer(ref, ctx)
   }
-  return cutHolders.has(schema) ? undefined : resolvePointer(ref, ctx)
+  return nullPair(target) === undefined ? target : undefined
 }
 
 // A schema that rejects null by its `type`, read through one `$ref`.
@@ -1744,30 +1746,42 @@ function isBareRef(value: Record<string, unknown>): boolean {
 }
 
 // `type: "null"` beside a `$ref`, an `allOf`, or a union, as swagger-core and
-// Swashbuckle write a nullable one, matches at most null, so it is read as the
-// `anyOf` its author meant.
+// Swashbuckle write a nullable one, matches at most null, and a 3.0-style
+// `nullable: true`, as tsoa and OpenAI write it, means nothing in 3.1. Both are
+// read as the `anyOf` their author meant.
 function nullPair(value: unknown): Record<string, unknown> | undefined {
+  if (!isRecord(value) || (value.type !== 'null' && value.nullable !== true)) {
+    return undefined
+  }
+  const { type, nullable: _, ...rest } = value
+  const { $ref, allOf } = rest
+  const branches = rest.anyOf ?? rest.oneOf
   if (
-    !isRecord(value) ||
-    value.type !== 'null' ||
-    (value.$ref === undefined &&
-      value.allOf === undefined &&
-      value.anyOf === undefined &&
-      value.oneOf === undefined)
+    ($ref === undefined && allOf === undefined && branches === undefined) ||
+    (type !== 'null' && (type !== undefined || hasNullBranch(branches)))
   ) {
     return undefined
   }
   let pair = nullPairs.get(value)
   if (pair === undefined) {
-    const { type, ...rest } = value
     const entries = Object.entries(rest)
+    const other = Object.fromEntries(entries.filter(([key]) => !isInputAnnotation(key)))
+    // An `allOf` of one only made room for its siblings.
+    const isWrapper = Array.isArray(allOf) && allOf.length === 1 && Object.keys(other).length === 1
     pair = {
       ...Object.fromEntries(entries.filter(([key]) => isInputAnnotation(key))),
-      anyOf: [Object.fromEntries(entries.filter(([key]) => !isInputAnnotation(key))), { type }],
+      anyOf: [isWrapper ? allOf[0] : other, { type: 'null' }],
     }
     nullPairs.set(value, pair)
   }
   return pair
+}
+
+function hasNullBranch(branches: unknown): boolean {
+  return (
+    Array.isArray(branches) &&
+    branches.some((branch) => isRecord(branch) && hasType(branch.type, 'null'))
+  )
 }
 
 function convertSchema(value: unknown, ctx: Context): unknown {
@@ -2014,6 +2028,11 @@ function convertRoot(root: unknown, convert: Convert): unknown {
     const ctx = createContext(root)
     schemaRoot = convert === convertSchema ? root : undefined
     const out = convert(root, ctx)
+    for (const [schema, pair] of nullPairs) {
+      if (refTargets.has(schema)) {
+        refTargets.add(pair)
+      }
+    }
     for (const [schema, input, key] of nullableUnions) {
       if (!unionTargets.has(input) && (key === 'oneOf' || dropEqualBranches(schema))) {
         const isTarget = refTargets.has(input)

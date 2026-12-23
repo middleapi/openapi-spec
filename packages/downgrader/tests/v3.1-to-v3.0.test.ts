@@ -655,16 +655,10 @@ describe('downgradeSchemaV31ToV30', () => {
           },
         }).components?.schemas?.N,
       ).toEqual({ oneOf: branches })
-      // Beside a `$ref` without a `type`, as aide writes it, the `$ref` stays bare
-      // rather than an `allOf` with nothing beside it.
       const pet = '#/components/schemas/Pet'
-      expect(schema({ $ref: pet, nullable: true })).toStrictEqual({ $ref: pet })
       expect(schema({ $ref: pet, nullable: false })).toStrictEqual({ $ref: pet })
-      expect(schema({ $ref: pet, nullable: true, description: 'd' })).toStrictEqual({
-        description: 'd',
-        allOf: [{ $ref: pet }],
-      })
-      // So do identifiers 3.0 lacks, as zod-to-json-schema writes `definitions` beside one.
+      // Identifiers 3.0 lacks, as zod-to-json-schema writes `definitions` beside a
+      // `$ref`, leave it bare too.
       expect(
         schema({
           $ref: pet,
@@ -676,7 +670,7 @@ describe('downgradeSchemaV31ToV30', () => {
           $vocabulary: {},
           $defs: { A: {} },
           definitions: { B: {} },
-          nullable: true,
+          nullable: false,
         }),
       ).toStrictEqual({ $ref: pet })
       // A discriminator maps only to the `$ref`s among its branches.
@@ -2792,7 +2786,7 @@ describe('downgradeSchemaV31ToV30', () => {
           alias: { type: 'object', allOf: [ref('Alias')] },
           nullableTarget: { type: 'object', allOf: [ref('Nullable')] },
           pet: { description: 'Pet', allOf: [ref('Pet')] },
-          nullableRef: ref('Strategy'),
+          nullableRef: { description: 'd', anyOf: [ref('Strategy'), onlyNull] },
           identified: ref('Strategy'),
           typedNullable: { type: 'object', nullable: true, allOf: [ref('Identification')] },
         },
@@ -3481,6 +3475,49 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('keeps a 3.0-style nullable beside a $ref, an allOf, or a union, as tsoa and OpenAI write it', () => {
+    const user = { $ref: '#/components/schemas/User' }
+    const text = { type: 'string' }
+    const count = { type: 'number' }
+    const onlyNull = { type: 'boolean', nullable: true, enum: [null] }
+    const extra = { type: 'object', properties: { a: text } }
+    expect(
+      convert({
+        components: {
+          schemas: {
+            User: { type: 'object' },
+            Ref: { ...user, nullable: true, description: 'd' },
+            Wrapped: { allOf: [user], nullable: true },
+            All: { allOf: [user, extra], nullable: true },
+            Union: { type: 'object', properties: { a: { anyOf: [text, count], nullable: true } } },
+            // Null is there already.
+            Pair: { anyOf: [user, { type: 'null' }], nullable: true },
+            // A `$ref` to one takes null too, so a `oneOf` with null would reject it.
+            Owner: { anyOf: [{ $ref: '#/components/schemas/Ref' }, { type: 'null' }] },
+            // These overlap now.
+            Both: { oneOf: [{ allOf: [user, extra], nullable: true }, { type: 'null' }] },
+            // NSwag gives a `$ref` to a `oneOf` of objects and null a type it never defines.
+            Target: { anyOf: [{ type: 'object' }, extra], nullable: true },
+            Pointer: { type: 'array', items: { $ref: '#/components/schemas/Target' } },
+            Not: { not: { ...user, nullable: true } },
+          } as any,
+        },
+      }).components?.schemas,
+    ).toEqual({
+      User: { type: 'object' },
+      Ref: { description: 'd', oneOf: [user, onlyNull] },
+      Wrapped: { oneOf: [user, onlyNull] },
+      All: { oneOf: [{ allOf: [user, extra] }, onlyNull] },
+      Union: { type: 'object', properties: { a: { oneOf: [text, count, onlyNull] } } },
+      Pair: { oneOf: [user, onlyNull] },
+      Owner: { anyOf: [{ $ref: '#/components/schemas/Ref' }, onlyNull] },
+      Both: { anyOf: [{ oneOf: [{ allOf: [user, extra] }, onlyNull] }, onlyNull] },
+      Target: { anyOf: [{ anyOf: [{ type: 'object' }, extra] }, onlyNull] },
+      Pointer: { type: 'array', items: { $ref: '#/components/schemas/Target' } },
+      Not: {},
+    })
+  })
+
   it('drops a nullable type that only repeats those of the union beside it, as SmallRye writes it', () => {
     const user = { $ref: '#/components/schemas/User' }
     const none = { type: 'null' }
@@ -3532,7 +3569,7 @@ describe('downgradeSchemaV31ToV30', () => {
       User: { type: 'object' },
       Id: { type: 'string' },
       Ref: { oneOf: [user, none], description: 'd' },
-      All: { oneOf: [{ allOf: [user] }, none] },
+      All: { oneOf: [user, none] },
       Union: { oneOf: [{ oneOf: [user, id] }, none] },
       Any: { oneOf: [{ anyOf: [user, id] }, none] },
       Not: {},
