@@ -134,7 +134,7 @@ export function convertObject(
   ctx: Context,
   fields: Fields,
   finish?: Finish,
-  revisit?: (out: object) => void,
+  revisit?: (out: object, value: object) => void,
 ): unknown {
   if (!isRecord(value)) {
     return clone(value)
@@ -147,7 +147,7 @@ export function convertObject(
   const known = seen.get(value)
   if (known !== undefined) {
     if (revisit !== undefined && ctx.converting.includes(known)) {
-      revisit(known)
+      revisit(known, value)
     }
     return known
   }

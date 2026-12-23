@@ -124,6 +124,12 @@ const IN_PLACE_APPLICATORS = [
 // conversion with many cycles in the time the garbage collector spends on it.
 const LOOSE = new Set<object>()
 
+// Input schemas met again around a cycle, before their conversion was done. Each
+// counts as exact at first. When one turns out to be loose, it goes into
+// `knownLoose`, and the whole input is converted again.
+const metUnfinished = new Set<unknown>()
+const knownLoose = new Set<unknown>()
+
 // Each `oneOf` that `scalarOneOf` wrote, where no value matches two branches.
 const scalarUnions = new Set<unknown>()
 
@@ -537,6 +543,34 @@ function isTagged(schema: Record<string, unknown>, ctx: Context, seen: Set<unkno
   )
 }
 
+// A `$ref` kept as written loses what its target loses. Converting the target
+// here reuses the copy the components get. One behind a long chain of `$ref`s,
+// which would exceed the call stack, counts as loose.
+function losesInTarget(ref: string, target: unknown, ctx: Context): boolean {
+  if (ctx.inlining.has(target)) {
+    return isLooseUnfinished(target)
+  }
+  if (ctx.inlining.size >= 100) {
+    return true
+  }
+  const loose = isLoose(inline(ref, ctx, convertSchema, true))
+  if (loose) {
+    markLoose(target)
+  }
+  return loose
+}
+
+function isLooseUnfinished(schema: unknown): boolean {
+  metUnfinished.add(schema)
+  return knownLoose.has(schema)
+}
+
+function markLoose(schema: unknown): void {
+  if (metUnfinished.has(schema)) {
+    knownLoose.add(schema)
+  }
+}
+
 function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
   if (!isInlined(ref, ctx)) {
     hasNamedRef ||= !ref.startsWith('#')
@@ -550,13 +584,8 @@ function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
     }
     const target = resolvePointer(ref, ctx)
     refTargets.add(target)
-    // A `$ref` kept as written loses what its target loses. Converting the
-    // target here reuses the copy the components get, and stops at a cycle,
-    // where the target is still being converted, so it counts as loose. So does
-    // one behind a long chain of `$ref`s, which would exceed the call stack.
     const out = { $ref: ref }
-    const converted = ctx.inlining.size < 100 ? inline(ref, ctx, convertSchema, true) : DROP
-    return isLoose(converted) || (converted === DROP && target !== undefined) ? loosened(out) : out
+    return losesInTarget(ref, target, ctx) ? loosened(out) : out
   }
   const out = inline(ref, ctx, convertSchema)
   if (out === DROP) {
@@ -1899,13 +1928,14 @@ function finishSchema(
   }
   if (loose) {
     LOOSE.add(out)
+    markLoose(schema)
   }
 }
 
-// Met again before its conversion is done, around a cycle, a schema counts as
-// loose, since what it loses is not known yet.
-function revisitSchema(out: object): void {
-  LOOSE.add(out)
+function revisitSchema(out: object, schema: object): void {
+  if (isLooseUnfinished(schema)) {
+    LOOSE.add(out)
+  }
 }
 
 // Spelled out, not through `hasOnly`, since it runs for every `$ref`.
@@ -2008,7 +2038,7 @@ function convertSchema(value: unknown, ctx: Context): unknown {
   }
   const pair = nullPair(value)
   if (pair !== undefined) {
-    return loosened(convertObject(pair, ctx, SCHEMA_FIELDS, finishSchema, revisitSchema) as object)
+    return loosened(convertObject(pair, ctx, SCHEMA_FIELDS, finishSchema) as object)
   }
   const ref = getRef(value)
   if (
@@ -2330,6 +2360,28 @@ function downgradeV30(root: unknown, convert: Convert): unknown {
 }
 
 function convertRoot(root: unknown, convert: Convert): unknown {
+  try {
+    for (let run = 1; ; run++) {
+      const known = knownLoose.size
+      metUnfinished.clear()
+      const out = convertOnce(root, convert)
+      if (knownLoose.size === known) {
+        return out
+      }
+      // A chain of schemas that refer to each other both ways can take a run for
+      // each, so after three every schema met unfinished counts as loose.
+      if (run === 3) {
+        metUnfinished.forEach(markLoose)
+      }
+    }
+  } finally {
+    // Cleared even when conversion throws, so nothing keeps the input alive.
+    knownLoose.clear()
+    metUnfinished.clear()
+  }
+}
+
+function convertOnce(root: unknown, convert: Convert): unknown {
   hasNamedRef = false
   try {
     const ctx = createContext(root)

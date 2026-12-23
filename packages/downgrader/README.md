@@ -254,7 +254,7 @@ Code generators read a small union better than a large one, and a `oneOf` better
 - A `type` list of all six types, as Payload writes a JSON field, is removed when only annotations sit beside it, since it accepts any value.
 - The branches of a `type` list take the keywords that belong to their type, such as `items` for `"array"` and `pattern` for `"string"`. Zod generators and datamodel-code-generator drop or misread them beside the union. `format` stays beside it.
 
-A `oneOf` with a branch that became looser turns into an `anyOf`, since a value could now match two branches. A branch that refers to a recursive schema counts as looser too. The `oneOf` stays when the branches have different types, or when each is an object that requires a property with its own `const` or `enum` values, as in a tagged union.
+A `oneOf` with a branch that became looser turns into an `anyOf`, since a value could now match two branches. The `oneOf` stays when the branches have different types, or when each is an object that requires a property with its own `const` or `enum` values, as in a tagged union.
 
 #### References
 
@@ -320,7 +320,7 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
 
 ## Performance
 
-Each object is converted once (inside an inlined `$ref` target, once per target), however many `$ref`s or shared references reach it, so the work grows with the size of the document, not with the number of paths through it. A cycle of objects in the input, as a dereferencing parser leaves, becomes the same cycle in the output.
+Each object is converted once (inside an inlined `$ref` target, once per target), however many `$ref`s or shared references reach it, so the work grows with the size of the document, not with the number of paths through it. A cycle of objects in the input, as a dereferencing parser leaves, becomes the same cycle in the output. Where a recursive schema lost a restriction, the whole input is converted again, at most three times, since a `oneOf` that refers to it may have to become an `anyOf`.
 
 Three shapes no generator emits fall outside this. A chain of `$ref`s that point at `$ref`s is followed again from each place that reaches it, so its cost grows with the square of its length. A `oneOf` with a branch that lost a restriction compares its branches pair by pair, so its cost grows with the square of their number, about 100 ms for a thousand. And conversion is recursive, so input nested, or chained through `$ref`s, more than about a thousand levels deep can throw a `RangeError`. If you convert untrusted documents, limit their size and depth first.
 

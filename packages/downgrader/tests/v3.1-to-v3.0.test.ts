@@ -1913,7 +1913,7 @@ describe('downgradeSchemaV31ToV30', () => {
       const nested = { anyOf: [ref('A'), onlyNull] }
       expect(schemas({ A: { anyOf: [pair('A'), { type: 'null' }] } })).toEqual({ A: nested })
       expect(schemas({ A: { anyOf: [{ oneOf: pair('A').anyOf }, { type: 'null' }] } })).toEqual({
-        A: nested,
+        A: { anyOf: [{ oneOf: [ref('A'), onlyNull] }, onlyNull] },
       })
       expect(
         schemas({
@@ -5173,10 +5173,70 @@ describe('downgradeSchemaV31ToV30', () => {
           { type: 'array', items: { type: 'string' } },
         ],
       })
-      // A $ref met again while its target is still being converted counts as loose.
-      expect(schemas?.Cycle).toEqual({
-        anyOf: [{ $ref: '#/components/schemas/A' }, { type: 'string' }],
+    })
+
+    it('keeps the oneOf and not over a recursive schema that loses nothing', () => {
+      const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+      // As Smithy writes a tagged union with a recursive member.
+      const schemas = {
+        Pet: { type: 'object', properties: { parent: ref('Pet'), kind: ref('Kind') } },
+        Kind: {
+          oneOf: [
+            { type: 'object', properties: { pet: ref('Pet') }, required: ['pet'] },
+            { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+          ],
+        },
+        Other: { not: ref('Pet') },
+      }
+      expect(convert({ components: { schemas } } as never).components?.schemas).toEqual(schemas)
+      // The same around a cycle of objects.
+      const node: Record<string, unknown> = { type: 'object', required: ['a'] }
+      node.properties = { a: { oneOf: [node, { type: 'object', required: ['b'] }] } }
+      const out = downgradeSchemaV31ToV30(node) as typeof node
+      expect(Object.keys((out.properties as { a: object }).a)).toEqual(['oneOf'])
+    })
+
+    it('loosens a oneOf over a recursive schema that loses something further on', () => {
+      const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+      const branch = { type: 'object' as const, required: ['z'] }
+      // `Alias` holds only a $ref, and is met again before `Node` is done.
+      expect(
+        convert({
+          components: {
+            schemas: {
+              Alias: ref('Node'),
+              Node: {
+                type: 'object',
+                properties: { a: { oneOf: [ref('Alias'), branch] } },
+                propertyNames: { pattern: '^a' },
+              },
+            },
+          },
+        }).components?.schemas,
+      ).toEqual({
+        Alias: ref('Node'),
+        Node: { type: 'object', properties: { a: { anyOf: [ref('Alias'), branch] } } },
       })
+      // Each schema refers to the one before it and the one after it, so what the
+      // first loses reaches one more in each run. The last ones count as loose.
+      const chain = (count: number, lost: object) =>
+        Object.fromEntries(
+          Array.from({ length: count }, (_, index) => [
+            `S${index}`,
+            {
+              type: 'object',
+              properties: {
+                ...(index > 0 && { back: { oneOf: [ref(`S${index - 1}`), branch] } }),
+                ...(index < count - 1 && { next: ref(`S${index + 1}`) }),
+              },
+              ...(index === 0 && lost),
+            },
+          ]),
+        )
+      const downgrade = (lost: object) =>
+        JSON.stringify(convert({ components: { schemas: chain(9, lost) } } as never))
+      expect(downgrade({}).match(/"oneOf"/g)).toHaveLength(8)
+      expect(downgrade({ propertyNames: { pattern: '^a' } })).not.toContain('"oneOf"')
     })
   })
 
