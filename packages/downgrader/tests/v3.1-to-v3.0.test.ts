@@ -3077,11 +3077,12 @@ describe('downgradeSchemaV31ToV30', () => {
       // Kept over `$ref`s kept as written, or into `$defs` that dangle.
       for (const branches of [
         [{ $ref: '#/components/schemas/Cat' }, { $ref: '#/components/schemas/Dog' }],
-        [{ $ref: '#/$defs/Cat' }, { type: 'object' }],
+        [{ $ref: '#/$defs/Cat' }, { $ref: '#/$defs/Dog' }],
       ]) {
-        expect(
-          downgradeSchemaV31ToV30({ oneOf: branches, discriminator } as OpenAPIV3_1.SchemaObject),
-        ).toEqual({ oneOf: branches, discriminator })
+        expect(downgradeSchemaV31ToV30({ oneOf: branches, discriminator })).toEqual({
+          oneOf: branches,
+          discriminator,
+        })
       }
     })
 
@@ -3124,11 +3125,34 @@ describe('downgradeSchemaV31ToV30', () => {
       for (const kind of [{ type: 'string' }, { const: 1 }, { const: 'cat' }] as const) {
         expect(mapped([cat, dog, other], kind)).toBeUndefined()
       }
-      // A branch that does not stay a bare `$ref`.
-      expect(mapped([cat, tag({ const: 'fox' })], {})).toBeUndefined()
-      expect(mapped([cat, { ...dog, minProperties: 2 }], {})).toBeUndefined()
       expect(mapped([cat, { ...dog, description: 'd' }], {})).toEqual(mapping)
       expect(mapped([], {})).toBeUndefined()
+    })
+
+    it('removes a discriminator over an inline branch, as OpenAI and ImageKit write one', () => {
+      const ref = { $ref: '#/components/schemas/Cat' }
+      const inline = { type: 'object', properties: { kind: { type: 'string' } } } as const
+      const discriminator = { propertyName: 'kind', mapping: { cat: ref.$ref } }
+      for (const branches of [
+        [inline, { ...inline, minProperties: 2 }],
+        [ref, inline],
+        [ref, { ...ref, minProperties: 2 }],
+      ]) {
+        for (const key of ['oneOf', 'anyOf'] as const) {
+          const out = downgradeSchemaV31ToV30({ [key]: branches, discriminator })
+          expect(out).toHaveProperty(key)
+          expect(out).not.toHaveProperty('discriminator')
+        }
+      }
+      // Kept on a base that others extend, whose inline branches only restrict it.
+      const tag: OpenAPIV3_1.SchemaObject = {
+        properties: { kind: { type: 'string', enum: ['cat'] } },
+        required: ['kind'],
+      }
+      for (const anyOf of [[{ required: ['kind'] }], [tag]]) {
+        const base = { ...inline, anyOf, discriminator: { propertyName: 'kind' } }
+        expect(downgradeSchemaV31ToV30(base)).toEqual(base)
+      }
     })
 
     it('removes a discriminator that a $ref or a type list would give an allOf or anyOf to act on', () => {
@@ -3185,19 +3209,11 @@ describe('downgradeSchemaV31ToV30', () => {
                 '$comment': 'A text block',
                 'x-kind': 'a',
               },
-              { $ref: image, type: 'object' },
-              { description: 'Any other block' },
+              { $ref: image },
             ],
             discriminator,
           }),
-        ).toEqual({
-          [key]: [
-            { $ref: text },
-            { type: 'object', allOf: [{ $ref: image }] },
-            { description: 'Any other block' },
-          ],
-          discriminator,
-        })
+        ).toEqual({ [key]: [{ $ref: text }, { $ref: image }], discriminator })
       }
       // Without a discriminator, or beside one 3.0 removes, it is wrapped.
       const branches = [{ $ref: text, description: 'Text' }, { $ref: image }]
@@ -5570,7 +5586,7 @@ describe('unusual input', () => {
       convert({ components: { schemas: { Target: target, Owner: owner } } }).components?.schemas
     const ref = { $ref: '#/components/schemas/Target' }
     const tagged: OpenAPIV3_1.SchemaObject = {
-      oneOf: [{ type: 'object', properties: { kind: { const: 'a' } }, required: ['kind'] }],
+      oneOf: [{ $ref: '#/components/schemas/A' }],
       discriminator: { propertyName: 'kind' },
     }
     expect(schemas(tagged, { ...ref, description: 'A', items: undefined })?.Owner).toEqual(ref)

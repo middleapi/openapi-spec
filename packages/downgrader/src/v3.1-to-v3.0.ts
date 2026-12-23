@@ -402,6 +402,9 @@ function refOr(convert: Convert): Convert {
 // A discriminator picks only among named components, not the targets that
 // replace `$ref`s into `$defs`, as Pydantic and msgspec write a tagged union.
 // Its `mapping` into them would dangle, which validators that follow it reject.
+// Nor does it pick an inline branch, as OpenAI and ImageKit write, where
+// oapi-codegen stops, and OpenAPI Generator leaves the branch out. Inline
+// branches of a base with `properties` only restrict what extends it.
 // Beside none of `oneOf`, `anyOf` and `allOf`, it does nothing, as Pydantic
 // writes one beside the `$ref` of a tagged union with a single member, but 3.0
 // tools would apply it to the `allOf` the `$ref` becomes, or the `anyOf` a
@@ -421,8 +424,8 @@ function keepsDiscriminator(schema: Record<string, unknown>, ctx: Context): bool
       (branches) =>
         Array.isArray(branches) &&
         branches.some((branch) => {
-          const ref = getRef(branch)
-          return ref !== undefined && isInlined(ref, ctx)
+          const ref = getAnnotatedRef(branch, ctx)
+          return ref === undefined ? schema.properties === undefined : isInlined(ref, ctx)
         }),
     )
   )
@@ -939,7 +942,7 @@ function partTags(schema: unknown, ctx: Context): Tags[] {
 function addMapping(discriminator: Record<string, unknown>, branches: unknown, ctx: Context): void {
   const mapping = new Map<unknown, string>()
   for (const branch of Array.isArray(branches) ? branches : []) {
-    const ref = getAnnotatedRef(branch, ctx)
+    const ref = getRef(branch)
     const tags = partTags(branch, ctx).flatMap(
       ({ values }) => values.get(discriminator.propertyName as string)?.values ?? [],
     )
