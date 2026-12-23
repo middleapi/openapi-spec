@@ -19,7 +19,7 @@ interface RouteParam {
   readonly index: number
   readonly catchAll: boolean
   /** The literal text around it, if any. */
-  readonly template?: Template | undefined
+  readonly template: Template | undefined
 }
 
 /**
@@ -110,10 +110,6 @@ interface MethodRoutes<T> {
 
 /** A literal segment's decoded text, or a param, with the template around it, if any. */
 type Segment = string | RouteParam
-
-const PARAM_NAME = /^[\w-]+$/
-
-const TEMPLATE_PARAM = /\{(\+?)([\w-]+)\}/
 
 /**
  * A `{` that does not open `{name}` or `{+name}` as the last `{` of its
@@ -590,35 +586,26 @@ function literalChild<T>(node: Node<T>, segment: string): Node<T> {
 }
 
 function toSegment(text: string, index: number): Segment {
-  if (text.charCodeAt(0) === 123 && text.charCodeAt(text.length - 1) === 125) {
-    const catchAll = text.charCodeAt(1) === 43
-    const name = text.slice(catchAll ? 2 : 1, -1)
-    if (PARAM_NAME.test(name)) {
-      return { name, index, catchAll }
-    }
+  // `add` and `createPrefixMatcher` reject a segment with two params, so
+  // splitting on a pattern with groups gives just the text, or the text before
+  // a param, its `+` if any, its name, and the text after it.
+  const parts = text.split(/\{(\+?)([\w-]+)\}/)
+  const before = decode(parts[0]!)
+  if (parts.length === 1) {
+    return before
   }
 
-  // `add` and `createPrefixMatcher` reject a segment with two params, so
-  // splitting on a pattern with groups gives at most the text before one, its
-  // `+` if any, its name, and the text after it.
-  const parts = text.includes('{') ? text.split(TEMPLATE_PARAM) : undefined
-  if (parts?.length === 4) {
-    const before = decode(parts[0]!)
-    const after = decode(parts[3]!)
+  const after = decode(parts[3]!)
+  let template: Template | undefined
+  if (before || after) {
     // The first character sorts the template with more literal text first,
     // and JSON keeps one key from being the start of another.
     const key =
       String.fromCharCode(Math.max(0, 65535 - before.length - after.length)) +
       JSON.stringify([before, after])
-    return {
-      name: parts[2]!,
-      index,
-      catchAll: parts[1] === '+',
-      template: { before, after, key },
-    }
+    template = { before, after, key }
   }
-
-  return decode(text)
+  return { name: parts[2]!, index, catchAll: parts[1] === '+', template }
 }
 
 /**
