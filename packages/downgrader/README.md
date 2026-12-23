@@ -254,7 +254,7 @@ Code generators read a small union better than a large one, and a `oneOf` better
 - A `type` list of all six types, as Payload writes a JSON field, is removed when only annotations sit beside it, since it accepts any value.
 - The branches of a `type` list take the keywords that belong to their type, such as `items` for `"array"` and `pattern` for `"string"`. Zod generators and datamodel-code-generator drop or misread them beside the union. `format` stays beside it.
 
-A `oneOf` with a branch that became looser turns into an `anyOf`, since a value could now match two branches. A branch that refers to a recursive schema counts as looser too. It stays when the branches have different types, or when each is an object that requires a property with its own `const` or `enum` values, as in a tagged union.
+A `oneOf` with a branch that became looser turns into an `anyOf`, since a value could now match two branches. A branch that refers to a recursive schema counts as looser too. The `oneOf` stays when the branches have different types, or when each is an object that requires a property with its own `const` or `enum` values, as in a tagged union.
 
 #### References
 
