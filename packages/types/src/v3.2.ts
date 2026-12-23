@@ -1519,7 +1519,8 @@ export interface SchemaObjectFields<T = unknown> {
   /**
    * Adds additional metadata to describe the XML representation of this
    * schema. Note that unlike earlier versions, OpenAPI 3.2 does not restrict
-   * `xml` to property schemas.
+   * `xml` to property schemas. An attribute can't represent `null`, so it is
+   * RECOMMENDED to make attribute properties optional instead.
    */
   xml?: XMLObject | undefined
   /**
