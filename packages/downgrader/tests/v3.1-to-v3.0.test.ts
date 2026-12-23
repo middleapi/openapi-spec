@@ -2062,6 +2062,46 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({ type: 'array', items: { type: 'number' }, maxItems: 2 })
   })
 
+  it('reads the array of items draft-07 writes a tuple as', () => {
+    // As TypeBox, aide, and oRPC 1.x with Valibot write one.
+    const convert = (schema: object): unknown =>
+      downgradeSchemaV31ToV30(schema as OpenAPIV3_1.SchemaObject)
+    const items = [{ type: 'string' }, { type: 'integer' }]
+    expect(convert({ type: 'array', items, additionalItems: false, minItems: 2 })).toEqual({
+      type: 'array',
+      items: { oneOf: items },
+      minItems: 2,
+      maxItems: 2,
+    })
+    expect(
+      convert({ type: 'array', items: [{ type: 'string' }], additionalItems: { type: 'number' } }),
+    ).toEqual({ type: 'array', items: { oneOf: [{ type: 'string' }, { type: 'number' }] } })
+    expect(convert({ type: 'array', items: [{ type: 'string' }] })).toEqual({
+      type: 'array',
+      items: {},
+    })
+    // It means nothing beside a single schema.
+    expect(convert({ type: 'array', items: { type: 'string' }, additionalItems: false })).toEqual({
+      type: 'array',
+      items: { type: 'string' },
+    })
+    // Only a tuple that lost its order counts as looser.
+    expect(convert({ not: { type: 'array', items, additionalItems: false } })).toEqual({})
+    expect(
+      convert({ not: { type: 'array', items: [{ type: 'string' }], additionalItems: false } }),
+    ).toEqual({ not: { type: 'array', items: { type: 'string' }, maxItems: 1 } })
+    // A `$ref` into the array, as zod-to-json-schema writes, or into the rest.
+    expect(
+      convert({
+        properties: {
+          pair: { type: 'array', items: [{ type: 'string' }], additionalItems: { type: 'number' } },
+          first: { $ref: '#/properties/pair/items/0' },
+          rest: { $ref: '#/properties/pair/additionalItems' },
+        },
+      }),
+    ).toMatchObject({ properties: { first: { type: 'string' }, rest: { type: 'number' } } })
+  })
+
   it('merges the items of a tuple like any other anyOf', () => {
     expect(
       downgradeSchemaV31ToV30({
