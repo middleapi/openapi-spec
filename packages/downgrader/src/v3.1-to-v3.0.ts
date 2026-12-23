@@ -308,6 +308,20 @@ const PATH_ITEM_FIELDS = defineFields({
 // For a Path Item whose `$ref` `finishMergedPathItem` replaces.
 const MERGED_PATH_ITEM_FIELDS = new Map(PATH_ITEM_FIELDS).set('$ref', DROP)
 
+// Keywords that mean the same in both versions beside a single scalar `type`.
+const PLAIN_KEYWORDS = new Set([
+  'description',
+  'example',
+  'format',
+  'maximum',
+  'maxLength',
+  'minimum',
+  'minLength',
+  'pattern',
+  'title',
+  'type',
+])
+
 const COMPONENTS_FIELDS = defineFields({
   callbacks: map(refOr(convertCallback)),
   examples: map(convertReference),
@@ -1039,6 +1053,7 @@ function repeatsType(schema: Record<string, unknown>, ctx: Context): boolean {
 // write a class for it.
 function listsEveryType(schema: Record<string, unknown>): boolean {
   return (
+    Array.isArray(schema.type) &&
     EVERY_TYPE.every((item) => hasType(schema.type, item)) &&
     hasOnly(schema, (key) => key === 'type' || isInputAnnotation(key))
   )
@@ -1344,22 +1359,23 @@ function isSameBranch(a: unknown, b: unknown): boolean {
 function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boolean {
   const branches = key === 'anyOf' ? joinUnions(out) : (out[key] as unknown[])
   const hasNumber = key === 'anyOf' && branches.some((branch) => isPlain(branch, 'number'))
-  const matching = branches.filter(
-    (branch) => !matchesNothing(branch) && !(hasNumber && isPlain(branch, 'integer')),
-  )
   // Null goes last. Before the others, mock servers and documentation answer with
   // it, and the `unknown` of Hey API's Zod schemas matches first. It is a copy,
   // since a null shared with a property is rewritten there.
-  const ordered = [
-    ...matching.filter((branch) => !isNullBranch(branch, out)),
-    ...matching.filter((branch) => isNullBranch(branch, out)).map((branch) => ({ ...branch })),
-  ]
-  const kept =
-    ordered.length === 0
-      ? branches.slice(0, 1)
-      : ordered.filter(
-          (branch, index) => key === 'oneOf' || !isSameBranch(ordered[index - 1], branch),
-        )
+  const others: unknown[] = []
+  const nulls: unknown[] = []
+  for (const branch of branches) {
+    if (matchesNothing(branch) || (hasNumber && isPlain(branch, 'integer'))) {
+      continue
+    }
+    const isNull = isNullBranch(branch, out)
+    const group = isNull ? nulls : others
+    if (key === 'oneOf' || !isSameBranch(group.at(-1), branch)) {
+      group.push(isNull ? { ...branch } : branch)
+    }
+  }
+  const matching = [...others, ...nulls]
+  const kept = matching.length === 0 ? branches.slice(0, 1) : matching
   out[key] = kept
   if (kept.length > 1) {
     return true
@@ -1751,11 +1767,24 @@ function hasSubschemas(schema: Record<string, unknown>): boolean {
   )
 }
 
+// Whether nothing is left to finish, as in most schemas of a real document.
+function isPlainScalar(schema: Record<string, unknown>): boolean {
+  for (const key in schema) {
+    if (!PLAIN_KEYWORDS.has(key)) {
+      return false
+    }
+  }
+  return schema.type !== 'array' && ONE_OF_TYPES.has(schema.type as string)
+}
+
 function finishSchema(
   out: Record<string, unknown>,
   schema: Record<string, unknown>,
   ctx: Context,
 ): void {
+  if (isPlainScalar(schema)) {
+    return
+  }
   // 3.0 ignores the siblings of a `$ref`, but not the members of an `allOf`.
   if (typeof schema.$ref === 'string') {
     out.allOf = [
@@ -1787,7 +1816,7 @@ function finishSchema(
     // Code generators read `{ not: {} }` there as a map of any value, but `false` as closed.
     out.additionalProperties = jsonKey(additional) === '{"not":{}}' ? false : additional
   }
-  const names = enumNames(schema, ctx)
+  const names = schema.propertyNames === undefined ? undefined : enumNames(schema, ctx)
   if (names !== undefined) {
     const value = isRecord(out.additionalProperties) ? out.additionalProperties : {}
     out.properties = Object.fromEntries(names.map((name) => [name, value]))
