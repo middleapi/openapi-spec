@@ -429,19 +429,15 @@ function convertBranches(item: unknown, ctx: Context, schema: Record<string, unk
 // drf-spectacular writes null in a union as a `$ref` to its `NullEnum`. Code
 // generators tell that the union is nullable only from null written in place.
 function convertBranch(value: unknown, ctx: Context): unknown {
-  const ref = getRef(value)
-  return ref !== undefined &&
-    isAnnotatedRef(value as Record<string, unknown>, ctx) &&
-    isNullSchema(resolvePointer(ref, ctx))
+  const ref = getAnnotatedRef(value, ctx)
+  return ref !== undefined && isNullSchema(resolvePointer(ref, ctx))
     ? onlyNull()
     : convertSchema(value, ctx)
 }
 
 function convertTaggedBranch(value: unknown, ctx: Context): unknown {
-  const ref = getRef(value)
-  return ref !== undefined && isAnnotatedRef(value as Record<string, unknown>, ctx)
-    ? convertSchemaRef(ref, ctx, value)
-    : convertSchema(value, ctx)
+  const ref = getAnnotatedRef(value, ctx)
+  return ref === undefined ? convertSchema(value, ctx) : convertSchemaRef(ref, ctx, value)
 }
 
 // Keywords 3.0 removes that restrict nothing, such as identifiers and the
@@ -490,13 +486,21 @@ function hasOnly(value: Record<string, unknown>, test: (key: string) => boolean)
   return true
 }
 
-// The 3.1 annotations `examples` and `$comment` count too, as the Anthropic
-// API writes `examples` beside a `$ref` to a tagged union.
-function isAnnotatedRef(value: Record<string, unknown>, ctx: Context): boolean {
-  return hasOnly(
-    value,
-    (key) => key === '$ref' || isInputAnnotation(key) || isRemovedBesideRef(value, key, ctx),
-  )
+// The `$ref` of a schema that holds only annotations beside it, or nothing. The
+// 3.1 annotations `examples` and `$comment` count too, as the Anthropic API
+// writes `examples` beside a `$ref` to a tagged union.
+function getAnnotatedRef(value: unknown, ctx: Context): string | undefined {
+  const ref = getRef(value)
+  return ref !== undefined &&
+    hasOnly(
+      value as Record<string, unknown>,
+      (key) =>
+        key === '$ref' ||
+        isInputAnnotation(key) ||
+        isRemovedBesideRef(value as Record<string, unknown>, key, ctx),
+    )
+    ? ref
+    : undefined
 }
 
 // 3.0 reads an `allOf` that holds a `$ref` to a schema with a `discriminator`
@@ -507,14 +511,10 @@ function isAnnotatedRef(value: Record<string, unknown>, ctx: Context): boolean {
 // bare `$ref`, as a branch does. Hey API pins the tag of a subtype too, one
 // whose `allOf` holds a `$ref` to such a schema, as the NPP API describes a
 // GeoJSON point.
-function isTaggedRef(value: Record<string, unknown>, ref: string, ctx: Context): boolean {
-  const target = resolvePointer(ref, ctx)
-  return (
-    isAnnotatedRef(value, ctx) &&
-    isRecord(target) &&
-    isTagged(target, ctx, new Set()) &&
-    !isInlined(ref, ctx)
-  )
+function isTaggedRef(value: unknown, ctx: Context): boolean {
+  const ref = getAnnotatedRef(value, ctx)
+  const target = ref === undefined || isInlined(ref, ctx) ? undefined : resolvePointer(ref, ctx)
+  return isRecord(target) && isTagged(target, ctx, new Set())
 }
 
 function isTagged(schema: Record<string, unknown>, ctx: Context, seen: Set<unknown>): boolean {
@@ -709,12 +709,8 @@ function enumNames(schema: Record<string, unknown>, ctx: Context): string[] | un
   // Followed alone or beside annotations, such as the `description` Zod writes
   // for a described use, since other keywords beside it narrow the names
   // further. A target that is a `$ref` again holds no names here.
-  const ref = getRef(schema.propertyNames)
-  const values = listedValues(
-    ref !== undefined && isAnnotatedRef(schema.propertyNames as Record<string, unknown>, ctx)
-      ? resolvePointer(ref, ctx)
-      : schema.propertyNames,
-  )
+  const ref = getAnnotatedRef(schema.propertyNames, ctx)
+  const values = listedValues(ref === undefined ? schema.propertyNames : resolvePointer(ref, ctx))
   if (
     values === undefined ||
     schema.properties !== undefined ||
@@ -814,10 +810,7 @@ function tagsOf(schema: Record<string, unknown>, ctx: Context): Tags {
       : []
   for (const name of Object.keys(properties)) {
     const value = properties[name]
-    const property =
-      getRef(value) !== undefined && isAnnotatedRef(value as Record<string, unknown>, ctx)
-        ? follow(value, ctx)
-        : value
+    const property = getAnnotatedRef(value, ctx) === undefined ? value : follow(value, ctx)
     const held =
       isRecord(property) && property.nullable !== true && !hasType(property.type, 'null')
         ? property.const === undefined
@@ -1098,6 +1091,20 @@ function repeats(
   )
 }
 
+// Whether `from` holds, besides `key`, only annotations that `to` lacks or
+// repeats, so the two can become one schema.
+function canJoin(
+  from: Record<string, unknown>,
+  to: Record<string, unknown>,
+  key?: 'allOf' | 'anyOf' | 'oneOf',
+): boolean {
+  return hasOnly(
+    from,
+    (name) =>
+      name === key || (isAnnotation(name) && (!Object.hasOwn(to, name) || repeats(to, from, name))),
+  )
+}
+
 // Only null matches the branch, as `{ type: "null" }` becomes, and its other
 // keywords repeat the schema around it, or only document null, as Lithic and
 // Mailgun write a `description` of the null case.
@@ -1290,19 +1297,11 @@ function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boo
     return true
   }
   const [branch] = kept
-  const names = Object.keys(out)
-  if (
-    isRecord(branch) &&
-    names.every(
-      (name) =>
-        name === key ||
-        (isAnnotation(name) && (!Object.hasOwn(branch, name) || repeats(out, branch, name))),
-    )
-  ) {
+  if (isRecord(branch) && canJoin(out, branch, key)) {
     delete out[key]
     Object.assign(
       out,
-      getRef(branch) === undefined || names.length === 1 ? branch : { allOf: kept },
+      getRef(branch) === undefined || isEmptyRecord(out) ? branch : { allOf: kept },
     )
   }
   return false
@@ -1365,19 +1364,17 @@ function matchesNothing(branch: unknown): boolean {
 // move to the union around it. Code generators read a description only there,
 // and Kiota the type of the `$ref`.
 function unwrapAllOf(branch: unknown, out: Record<string, unknown>): unknown {
-  if (!isRecord(branch) || !Array.isArray(branch.allOf) || branch.allOf.length !== 1) {
+  if (
+    !isRecord(branch) ||
+    !Array.isArray(branch.allOf) ||
+    branch.allOf.length !== 1 ||
+    !canJoin(branch, out, 'allOf')
+  ) {
     return branch
   }
   const { allOf, ...annotations } = branch
-  const isMovable = hasOnly(
-    annotations,
-    (name) => isAnnotation(name) && (!Object.hasOwn(out, name) || repeats(out, branch, name)),
-  )
-  if (!isMovable) {
-    return branch
-  }
   Object.assign(out, annotations)
-  return allOf[0]
+  return (allOf as unknown[])[0]
 }
 
 // Zod writes a nullable object, array, or integer as an `anyOf` of it and
@@ -1411,13 +1408,7 @@ function mergeNullable(
   // Pydantic for `Optional[Any]`, makes the `anyOf` accept every value too.
   // Code generators read the pair as a union with a string, or as a type they
   // never define. Zod writes the description of such a value in the branch.
-  const names = Object.keys(other)
-  if (
-    key === 'anyOf' &&
-    names.every(
-      (name) => isAnnotation(name) && (!Object.hasOwn(out, name) || repeats(out, other, name)),
-    )
-  ) {
+  if (key === 'anyOf' && canJoin(other, out)) {
     delete out.anyOf
     Object.assign(out, other)
     return
@@ -1429,7 +1420,7 @@ function mergeNullable(
     !(key === 'oneOf' && other.nullable === true) &&
     !NOT_NULLABLE_KEYWORDS.some((name) => name !== 'enum' && Object.hasOwn(other, name)) &&
     // A `type` or `enum` beside the pair rejects the null that this one admits.
-    names.every(
+    Object.keys(other).every(
       (name) =>
         !Object.hasOwn(out, name) ||
         (name !== 'type' && name !== 'enum' && repeats(out, other, name)),
@@ -1606,13 +1597,8 @@ function scalarOneOf(out: Record<string, unknown>): void {
     if (
       isRecord(branch) &&
       Array.isArray(branch.oneOf) &&
-      Object.keys(branch).every(
-        (name) =>
-          name === 'oneOf' ||
-          (isAnnotation(name) &&
-            (!Object.hasOwn(out, name) || repeats(out, branch, name)) &&
-            (!Object.hasOwn(notes, name) || repeats(notes, branch, name))),
-      ) &&
+      canJoin(branch, out, 'oneOf') &&
+      canJoin(branch, notes, 'oneOf') &&
       branch.oneOf.filter((member) => isNullBranch(member, out)).length <= 1
     ) {
       members.push(...branch.oneOf)
@@ -1804,7 +1790,7 @@ function finishSchema(
     out.enum = [...out.enum, null]
     loose = true
   }
-  if (repeatsType(schema, ctx) || (getRef(schema) !== undefined && isAnnotatedRef(schema, ctx))) {
+  if (repeatsType(schema, ctx) || getAnnotatedRef(schema, ctx) !== undefined) {
     delete out.type
   } else {
     convertType(out, type)
@@ -2002,8 +1988,7 @@ function convertSchema(value: unknown, ctx: Context): unknown {
   const ref = getRef(value)
   if (
     ref !== undefined &&
-    (isBareRef(value as Record<string, unknown>, ctx) ||
-      isTaggedRef(value as Record<string, unknown>, ref, ctx))
+    (isBareRef(value as Record<string, unknown>, ctx) || isTaggedRef(value, ctx))
   ) {
     return convertSchemaRef(ref, ctx, value)
   }
