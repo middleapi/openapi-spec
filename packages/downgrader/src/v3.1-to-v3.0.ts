@@ -1416,8 +1416,8 @@ function mergeNullable(
   key: 'anyOf' | 'oneOf',
   isTarget: boolean,
 ): void {
+  // Null comes last. Effect writes it twice for a nullish value, once for `undefined`.
   const branches = out[key] as unknown[]
-  // Effect writes null twice for a nullish value, once for `undefined`.
   const others = branches.filter((branch) => !isNullBranch(branch, out))
   if (others.length !== 1) {
     return
@@ -1426,13 +1426,13 @@ function mergeNullable(
   if (!isRecord(other)) {
     return
   }
-  branches[branches.indexOf(others[0])] = other
+  branches[0] = other
   // A branch that accepts every value, as Zod writes for a nullable unknown and
   // Pydantic for `Optional[Any]`, makes the `anyOf` accept every value too.
   // Code generators read the pair as a union with a string, or as a type they
   // never define. Zod writes the description of such a value in the branch.
-  if (key === 'anyOf' && canJoin(other, out)) {
-    delete out.anyOf
+  if (canJoin(other, out)) {
+    delete out[key]
     Object.assign(out, other)
     return
   }
@@ -1442,11 +1442,9 @@ function mergeNullable(
     // Null matches both, which a `oneOf` rejects.
     !(key === 'oneOf' && other.nullable === true) &&
     !NOT_NULLABLE_KEYWORDS.some((name) => name !== 'enum' && Object.hasOwn(other, name)) &&
-    // A `type` or `enum` beside the pair rejects the null that this one admits.
+    // A `type` beside the pair rejects the null that this one admits.
     Object.keys(other).every(
-      (name) =>
-        !Object.hasOwn(out, name) ||
-        (name !== 'type' && name !== 'enum' && repeats(out, other, name)),
+      (name) => !Object.hasOwn(out, name) || (name !== 'type' && repeats(out, other, name)),
     ) &&
     // `additionalProperties` reads the `properties` beside it.
     !(Object.hasOwn(other, 'additionalProperties') && Object.hasOwn(out, 'properties')) &&
@@ -1457,7 +1455,7 @@ function mergeNullable(
     if (Array.isArray(other.enum) && !other.enum.includes(null)) {
       out.enum = [...other.enum, null]
     }
-  } else if (key === 'anyOf' && out.oneOf === undefined) {
+  } else if (out.oneOf === undefined) {
     // A `$ref` kept as written rejects null when its target does, with or
     // without a `type`, an inline union when each of its branches does, and an
     // `allOf` when any of its members does, such as the `$ref` with siblings
