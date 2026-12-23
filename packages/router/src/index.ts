@@ -684,7 +684,6 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
   // they can wait until it fails.
   if (node.pending !== undefined) {
     expand(node, node.pending, index)
-    return find(node, segments, index)
   }
 
   if (node.templates !== undefined) {
