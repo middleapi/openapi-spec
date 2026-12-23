@@ -456,7 +456,15 @@ function convertBranches(item: unknown, ctx: Context, schema: Record<string, unk
 
 // drf-spectacular writes null in a union as a `$ref` to its `NullEnum`. Code
 // generators tell that the union is nullable only from null written in place.
+// YAML reads `type: null` with a bare null, which counts as `"null"` too.
 function convertBranch(value: unknown, ctx: Context): unknown {
+  if (
+    isRecord(value) &&
+    value.type === null &&
+    hasOnly(value, (key) => key === 'type' || isInputAnnotation(key))
+  ) {
+    return convertSchema({ ...value, type: 'null' }, ctx)
+  }
   const ref = getAnnotatedRef(value, ctx)
   return ref !== undefined && isNullSchema(resolvePointer(ref, ctx))
     ? onlyNull()
