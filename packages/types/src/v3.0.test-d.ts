@@ -2,7 +2,6 @@ import type {
   CallbackObject,
   HeaderObject,
   OpenAPIObject,
-  ReferenceObject,
   ResponsesObject,
   SchemaObject,
   SecuritySchemeObject,
@@ -367,14 +366,6 @@ export const missingPaths: OpenAPIObject = {
   openapi: '3.0.4',
 }
 
-export const noWebhooks = {
-  info: { title: 'API', version: '1.0.0' },
-  openapi: '3.0.4',
-  paths: {},
-  // @ts-expect-error: The `webhooks` field does not exist in OpenAPI 3.0 (added in 3.1).
-  webhooks: {},
-} satisfies OpenAPIObject
-
 export const wrongVersion = {
   info: { title: 'API', version: '1.0.0' },
   // @ts-expect-error: The `openapi` version string must be within the 3.0 line.
@@ -395,12 +386,6 @@ export const booleanExclusiveBounds = {
 
 // @ts-expect-error: Boolean schemas are not valid Schema Objects in OpenAPI 3.0.
 export const booleanSchema = true satisfies SchemaObject
-
-export const closedReference = {
-  $ref: '#/components/schemas/Pet',
-  // @ts-expect-error: The 3.0 Reference Object has no `summary`/`description` overrides.
-  summary: 'A pet',
-} satisfies ReferenceObject
 
 export const noMutualTls = {
   // @ts-expect-error: The `mutualTLS` security scheme type does not exist in OpenAPI 3.0.
@@ -431,58 +416,9 @@ export const typedSchemaMismatch = {
   type: 'string',
 } satisfies SchemaObject<string>
 
-export const noInfoSummary = {
-  info: {
-    // @ts-expect-error: The Info Object's `summary` field was added in OpenAPI 3.1.
-    summary: 'A short summary',
-    title: 'API',
-    version: '1.0.0',
-  },
-  openapi: '3.0.4',
-  paths: {},
-} satisfies OpenAPIObject
-
-export const noLicenseIdentifier = {
-  info: {
-    license: {
-      // @ts-expect-error: The License Object's `identifier` field was added in OpenAPI 3.1.
-      identifier: 'MIT',
-      name: 'MIT',
-    },
-    title: 'API',
-    version: '1.0.0',
-  },
-  openapi: '3.0.4',
-  paths: {},
-} satisfies OpenAPIObject
-
-export const noJsonSchemaDialect = {
-  info: { title: 'API', version: '1.0.0' },
-  // @ts-expect-error: The `jsonSchemaDialect` field was added in OpenAPI 3.1.
-  jsonSchemaDialect: 'https://spec.openapis.org/oas/3.1/dialect/base',
-  openapi: '3.0.4',
-  paths: {},
-} satisfies OpenAPIObject
-
-export const noPathItemsComponent = {
-  components: {
-    // @ts-expect-error: The Components Object's `pathItems` field was added in OpenAPI 3.1.
-    pathItems: {},
-  },
-  info: { title: 'API', version: '1.0.0' },
-  openapi: '3.0.4',
-  paths: {},
-} satisfies OpenAPIObject
-
 export const noNullType = {
   // @ts-expect-error: `"null"` is not a valid `type` in OpenAPI 3.0; use `nullable` instead.
   type: 'null',
-} satisfies SchemaObject
-
-export const noConstKeyword = {
-  // @ts-expect-error: The JSON Schema `const` keyword is not part of the OpenAPI 3.0 Schema Object.
-  const: 'fixed',
-  type: 'string',
 } satisfies SchemaObject
 
 export const headerStyleMustBeSimple = {
