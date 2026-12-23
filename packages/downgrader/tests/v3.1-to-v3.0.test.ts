@@ -1033,13 +1033,13 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgradeSchemaV31ToV30({ anyOf: [{ minLength: 1 }, { type: 'null' }] })).toEqual({
         anyOf: [{ minLength: 1 }, onlyNull],
       })
-      // Null matches both branches of the oneOf, which then rejects it.
-      expect(downgradeSchemaV31ToV30({ oneOf: [{}, { type: 'null' }] })).toEqual({
-        oneOf: [{}, onlyNull],
-      })
+      // Null matches both branches of a oneOf, which then rejects it, though
+      // drf-spectacular writes a nullable JSON field this way.
+      expect(downgradeSchemaV31ToV30({ oneOf: [{}, { type: 'null' }] })).toEqual({})
       expect(downgradeSchemaV31ToV30({ oneOf: [{ description: 'B' }, { type: 'null' }] })).toEqual({
-        oneOf: [{ description: 'B' }, onlyNull],
+        description: 'B',
       })
+      expect(downgradeSchemaV31ToV30({ not: { oneOf: [{}, { type: 'null' }] } })).toEqual({})
     })
 
     it('merges a nullable branch beside null, as Zod writes a nullable nullish value', () => {
@@ -4602,6 +4602,10 @@ describe('unusual input', () => {
     })
     expect(downgradeSchemaV31ToV30({ type: ['array', 'string'] })).toEqual({
       oneOf: [{ type: 'array', items: {} }, { type: 'string' }],
+    })
+    // A type that does not exist, named like a key every object has.
+    expect(downgradeSchemaV31ToV30({ type: ['string', 'constructor'] as any })).toEqual({
+      anyOf: [{ type: 'string' }, { type: 'constructor' }],
     })
     expect(downgradeSchemaV31ToV30({ type: ['string'] })).toEqual({ type: 'string' })
     expect(downgradeSchemaV31ToV30({ maximum: 5, exclusiveMaximum: 10 })).toEqual({ maximum: 5 })
