@@ -129,6 +129,9 @@ const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?:\/|$|[^/{]+(?:\/|$)))|\{\+[^]*\{\+/
 const ENCODED =
   /^[^%]*(?:%(?:[0-7][\da-f]|(?:(?!c[01])[cd][\da-f]|(?:(?!e0%[89]|ed%[ab])e[\da-f]|(?!f0%8|f4%[9ab])f[0-4]%[89ab][\da-f])%[89ab][\da-f])%[89ab][\da-f])[^%]*)*$/i
 
+/** The param in a segment, once `rejectParams` has ruled out unsupported names. */
+const PARAM = /\{\+?[\w-]+\}/
+
 const FILTER_AFTER = 1024
 
 /** Nodes are copies of this, which V8 makes in one step, where an object literal adds each key in turn. */
@@ -451,22 +454,15 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
       const part = parts[index]!
       let segment: Segment = part.includes('%') ? decode(part) : part
 
-      // Only a part with `{` once decoded can have a param. Past `start`, a
-      // route waits before one, and before literal text like it, which keeps
-      // the first of two that read the same. It waits even where the tree has
-      // grown, as for a route added after requests, unless the node has a
-      // literal child with this text, which `find` tries before the routes
-      // waiting there. Then those go in first, and it after them.
+      // Past `start`, a route waits before its first param. Literal text with
+      // `{`, as in `{}`, is parsed too, but never waits.
       if (segment.includes('{')) {
         if (index < literals) {
           literals = index
         }
-        if (index > start && child.literal !== segment && child.literals?.has(segment) !== true) {
+        if (index > start && PARAM.test(part)) {
           ;(child.pending ??= []).push(parts, data, params)
           continue next
-        }
-        if (child.pending !== undefined) {
-          expand(child, child.pending, index)
         }
         if (part !== lastPart || index !== lastIndex) {
           lastPart = part
@@ -696,9 +692,8 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
     }
   }
 
-  // Routes wait here only before a part with `{` that is not the text
-  // of a literal child here, so any literal child beats them, and they can
-  // wait until it fails.
+  // Routes wait here only before a param, so any literal child beats them, and
+  // they can wait until it fails.
   if (node.pending !== undefined) {
     expand(node, node.pending, index)
     return find(node, segments, index)
