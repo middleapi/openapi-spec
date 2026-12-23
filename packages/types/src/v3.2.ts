@@ -576,6 +576,10 @@ export interface ParameterObject extends SpecificationExtensions {
   /**
    * Example of the parameter's potential value. The `example` field is
    * mutually exclusive of the `examples` field.
+   *
+   * Safe for JSON, and for strings that need no escaping. Tools can read
+   * other values differently, so `examples` with `dataValue` or
+   * `serializedValue` SHOULD be used for them.
    */
   example?: unknown
   /**
@@ -660,6 +664,10 @@ export interface MediaTypeObject extends SpecificationExtensions {
    * and be in the correct format as specified by the media type and its
    * encoding. The `example` field is mutually exclusive of the `examples`
    * field.
+   *
+   * Safe for JSON, and for strings that need no escaping. Tools can read
+   * other values differently, so `examples` with `dataValue` or
+   * `serializedValue` SHOULD be used for them.
    */
   example?: unknown
   /**
@@ -1081,6 +1089,10 @@ export interface HeaderObject extends SpecificationExtensions {
   /**
    * Example of the header's potential value. The `example` field is mutually
    * exclusive of the `examples` field.
+   *
+   * Safe for JSON, and for strings that need no escaping. Tools can read
+   * other values differently, so `examples` with `dataValue` or
+   * `serializedValue` SHOULD be used for them.
    */
   example?: unknown
   /**
@@ -1823,6 +1835,10 @@ export interface OpenIdConnectSecuritySchemeObject extends V3_1.OpenIdConnectSec
  * certificate), OAuth2's common flows (implicit, password, client
  * credentials, and authorization code) as defined in RFC6749, the OAuth2
  * Device Authorization flow as defined in RFC8628, and OpenID Connect Core.
+ *
+ * The implicit flow is subject to deprecation by the OAuth 2.0 Security Best
+ * Current Practice; the Authorization Code Grant flow with PKCE is
+ * recommended for most use cases.
  *
  * @see {@link https://spec.openapis.org/oas/v3.2.1.html#security-scheme-object}
  */
