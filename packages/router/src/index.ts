@@ -107,9 +107,9 @@ type Segment = string | RouteParam
  * A `{` that does not open `{name}` or `{+name}` as the last `{` of its
  * segment, or `{+` twice. A path without either, as most are, `{id}.json` too,
  * matches none of the tests in `rejectParams`, so this one cheaper test skips
- * them. `/` or the end is tried first, as most params end their segment.
+ * them.
  */
-const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?:\/|$|[^/{]+(?:\/|$)))|\{\+[^]*\{\+/
+const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}[^/{]*(?:\/|$))|\{\+[^]*\{\+/
 
 /**
  * Text whose escapes are UTF-8, by the table in RFC 3629, which
@@ -520,11 +520,8 @@ function literalChild<T>(node: Node<T>, segment: string): Node<T> {
     node.literal = undefined
   }
 
-  let child = node.literals.get(segment)
-  if (child === undefined) {
-    child = { ...EMPTY_NODE }
-    node.literals.set(segment, child)
-  }
+  const child = node.literals.get(segment) ?? { ...EMPTY_NODE }
+  node.literals.set(segment, child)
   return child
 }
 
