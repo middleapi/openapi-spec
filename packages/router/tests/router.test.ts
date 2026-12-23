@@ -43,7 +43,11 @@ describe('Router', () => {
       const router = routerOf(...paths)
 
       for (const path of paths) {
-        expectMatches(router, { [path]: [path], [`${path}a`]: undefined })
+        expectMatches(router, {
+          [path]: [path],
+          [path.replace('a', '%61')]: [path],
+          [`${path}a`]: undefined,
+        })
       }
     })
 
