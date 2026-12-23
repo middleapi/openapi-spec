@@ -1265,7 +1265,9 @@ function isSameBranch(a: unknown, b: unknown): boolean {
 // with one media type each, which all become the same binary string. A branch
 // equal to the one before it matches the same values, so it goes too, except in
 // a `oneOf`, which rejects a value that two branches match. Comparing only
-// neighbors, as oRPC writes them, keeps the cost linear. A lone branch, as
+// neighbors, as oRPC writes them, keeps the cost linear. An integer beside a
+// number, as Pydantic writes `int | float`, is one of its values, so it goes as
+// well: code generators write a class for the union. A lone branch, as
 // Valibot also writes a union of one, takes the place of the union when the
 // schema around it holds only annotations that the branch lacks or repeats. A
 // `$ref`, whose siblings 3.0 ignores, moves to an `allOf` beside them. NSwag
@@ -1278,7 +1280,12 @@ function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boo
     matching.length === 0
       ? branches.slice(0, 1)
       : matching.filter(
-          (branch, index) => key === 'oneOf' || !isSameBranch(matching[index - 1], branch),
+          (branch, index) =>
+            key === 'oneOf' ||
+            !(
+              isSameBranch(matching[index - 1], branch) ||
+              (isPlain(branch, 'integer') && matching.some((other) => isPlain(other, 'number')))
+            ),
         )
   out[key] = kept
   if (kept.length > 1) {
@@ -1345,6 +1352,10 @@ function withoutNull(schema: Record<string, unknown>): Record<string, unknown> {
     rest.enum = rest.enum.filter((value) => value !== null)
   }
   return rest
+}
+
+function isPlain(branch: unknown, type: string): boolean {
+  return isRecord(branch) && branch.type === type && hasOnly(branch, (key) => key === 'type')
 }
 
 function matchesNothing(branch: unknown): boolean {
