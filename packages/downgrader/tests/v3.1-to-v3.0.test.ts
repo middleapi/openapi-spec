@@ -4299,6 +4299,11 @@ describe('unusual input', () => {
     ])
   })
 
+  it('keeps a security requirement when the document declares no schemes', () => {
+    const security = [{ elsewhere: ['read'] }]
+    expect(downgradeSpecV31ToV30({ openapi: '3.1.2', info, security }).security).toEqual(security)
+  })
+
   it('treats keys holding undefined as missing when deciding what to drop or loosen', () => {
     expect(
       downgradeSchemaV31ToV30({

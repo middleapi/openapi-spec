@@ -8,6 +8,14 @@ export const doc: OpenAPIObject = {
     title: 'API',
     version: '1.0.0',
   },
+  components: {
+    securitySchemes: {
+      petstore_auth: {
+        type: 'http',
+        scheme: 'basic',
+      },
+    },
+  },
   paths: {
     '/pets/{id}': {
       put: {
@@ -16,7 +24,7 @@ export const doc: OpenAPIObject = {
         operationId: 'updatePetWithForm',
         parameters: [
           {
-            name: 'petId',
+            name: 'id',
             in: 'path',
             description: 'ID of pet that needs to be updated',
             required: true,
@@ -64,6 +72,9 @@ export const doc: OpenAPIObject = {
         security: [
           {
             petstore_auth: ['write:pets', 'read:pets'],
+          },
+          {
+            'otherapi#/components/securitySchemes/generic_auth': ['read/write:*'],
           },
         ],
       },

@@ -226,6 +226,7 @@ export const streamingApi = {
   ],
 } satisfies OpenAPIObject
 
+// Kept so documents written against the earlier 3.2 schema revisions compile.
 export const describedMediaType = {
   description: 'Streaming sequence of JSON event representations',
   itemSchema: { $ref: '#/components/schemas/Event' },

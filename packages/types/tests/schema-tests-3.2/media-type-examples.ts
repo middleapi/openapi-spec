@@ -18,8 +18,6 @@ export const doc: OpenAPIObject = {
     },
     mediaTypes: {
       StreamingPets: {
-        description:
-          'Streaming sequence of JSON pet representations,\nsuitable for use with any of the streaming JSON\nmedia types.\n',
         itemSchema: {
           $ref: '#/components/schemas/Pet',
         },
@@ -124,6 +122,17 @@ export const doc: OpenAPIObject = {
                       nodeType: 'none',
                     },
                   },
+                  forCoverage: {
+                    type: 'object',
+                    $ref: '#/components/schemas/Address',
+                    xml: {},
+                  },
+                  forCoverage2: {
+                    type: 'object',
+                    $dynamicRef: '#/components/schemas/Address',
+                    xml: {},
+                  },
+                  forCoverage3: true,
                 },
               },
             },

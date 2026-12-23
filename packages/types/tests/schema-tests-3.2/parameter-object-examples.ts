@@ -27,9 +27,9 @@ export const doc: OpenAPIObject = {
           style: 'simple',
         },
         {
-          name: 'usernames',
+          name: 'username',
           in: 'path',
-          description: 'usernames to fetch',
+          description: 'username to fetch',
           required: true,
           explode: false,
           schema: {

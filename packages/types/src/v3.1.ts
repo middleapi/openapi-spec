@@ -558,8 +558,10 @@ export interface ParameterObject extends SpecificationExtensions {
    * parameters that would otherwise be omitted entirely, which the server
    * SHOULD interpret as the parameter being unused. If `style` is used, and
    * if behavior is n/a (cannot be serialized), the value SHALL be ignored.
-   * This field is valid only for `query` parameters. Use of this field is NOT
-   * RECOMMENDED, and it is likely to be removed in a later revision.
+   * Interactions between this field and the parameter's Schema Object are
+   * implementation-defined. This field is valid only for `query` parameters.
+   * Use of this field is NOT RECOMMENDED, and it is likely to be removed in a
+   * later revision.
    *
    * @default false
    */
@@ -739,10 +741,12 @@ export interface EncodingObject extends SpecificationExtensions {
    * parameters for each value of the array, or key-value-pair of the map. For
    * other types of properties this field has no effect. When `style` is
    * `"form"`, the default value is `true`; for all other styles, the default
-   * value is `false`. This field SHALL be ignored if the request body media
-   * type is not `application/x-www-form-urlencoded` or `multipart/form-data`.
-   * If a value is explicitly defined, then the value of `contentType`
-   * (implicit or explicit) SHALL be ignored.
+   * value is `false`. Note that despite `false` being the default for
+   * `deepObject`, the combination of `false` with `deepObject` is undefined.
+   * This field SHALL be ignored if the request body media type is not
+   * `application/x-www-form-urlencoded` or `multipart/form-data`. If a value
+   * is explicitly defined, then the value of `contentType` (implicit or
+   * explicit) SHALL be ignored.
    */
   explode?: boolean | undefined
   /**
