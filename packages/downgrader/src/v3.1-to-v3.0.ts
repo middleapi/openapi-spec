@@ -1845,13 +1845,25 @@ function isBareRef(value: Record<string, unknown>): boolean {
 
 // `type: "null"` beside a `$ref`, an `allOf`, or a union, as swagger-core and
 // Swashbuckle write a nullable one, matches at most null, and a 3.0-style
-// `nullable: true`, as tsoa and OpenAI write it, means nothing in 3.1. Both are
-// read as the `anyOf` their author meant.
+// `nullable: true`, as tsoa and OpenAI write it, means nothing in 3.1. Nor does
+// null pass an `allOf` of a `$ref` and a nullable `type`, as zod-to-openapi
+// writes a nullable reference for Hono. All are read as the `anyOf` their
+// author meant.
 function nullPair(value: unknown): Record<string, unknown> | undefined {
-  if (!isRecord(value) || (value.type !== 'null' && value.nullable !== true)) {
+  if (!isRecord(value)) {
     return undefined
   }
-  const { type, nullable: _, ...rest } = value
+  const notes = nullableNotes(value.allOf)
+  if (value.type !== 'null' && value.nullable !== true && notes === undefined) {
+    return undefined
+  }
+  const {
+    type,
+    nullable: _,
+    ...rest
+  } = notes === undefined
+    ? value
+    : { ...notes, ...value, allOf: (value.allOf as unknown[]).slice(0, 1) }
   const { $ref, allOf } = rest
   const branches = rest.anyOf ?? rest.oneOf
   if (
@@ -1873,6 +1885,23 @@ function nullPair(value: unknown): Record<string, unknown> | undefined {
     nullPairs.set(value, pair)
   }
   return pair
+}
+
+// What an `allOf` of a `$ref` and a schema that only adds null notes about it.
+function nullableNotes(allOf: unknown): Record<string, unknown> | undefined {
+  if (!Array.isArray(allOf) || allOf.length !== 2 || getRef(allOf[0]) === undefined) {
+    return undefined
+  }
+  const [, member] = allOf
+  if (
+    !isRecord(member) ||
+    !(hasType(member.type, 'null') || member.nullable === true) ||
+    !hasOnly(member, (key) => key === 'type' || key === 'nullable' || isInputAnnotation(key))
+  ) {
+    return undefined
+  }
+  const { type: _type, nullable: _nullable, ...notes } = member
+  return notes
 }
 
 function hasNullBranch(branches: unknown): boolean {
