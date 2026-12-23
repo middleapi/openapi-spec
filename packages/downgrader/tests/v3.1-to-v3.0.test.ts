@@ -879,6 +879,9 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({ anyOf: [nullable[0]!, { type: 'object' }, { type: 'null' }] }),
       ).toEqual({ anyOf: [{ type: 'string' }, { type: 'object' }, onlyNull] })
+      expect(
+        downgradeSchemaV31ToV30({ anyOf: [{ type: 'null' }, { type: 'object' }, nullable[0]!] }),
+      ).toEqual({ anyOf: [onlyNull, { type: 'object' }, { type: 'string' }] })
       // Null passes the `type` of the first, but not its `not`.
       expect(
         downgradeSchemaV31ToV30({
