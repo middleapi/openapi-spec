@@ -125,6 +125,9 @@ const IN_PLACE_APPLICATORS = [
 // conversion with many cycles in the time the garbage collector spends on it.
 const LOOSE = new Set<object>()
 
+// What `nullPair` made of each schema, so one met again converts once.
+const nullPairs = new Map<object, Record<string, unknown>>()
+
 // Converted schemas with an `anyOf` or `oneOf` of several branches, for
 // `mergeEnums` and `mergeNullable`. They run once the whole input is converted,
 // since a cycle can meet a branch before its conversion is done.
@@ -848,6 +851,7 @@ function isApart(a: Tags, b: Tags): boolean {
 // The schema that a chain of `$ref`s from `value` ends at. A `$ref` back into
 // a target being inlined is cut to `{}`, which keeps nothing, and so is a
 // `$ref` whose chain of `$ref`s reaches one, or that a copy reused here cut.
+// What `nullPair` widens takes both null and the rest, so it tells nothing either.
 function follow(value: unknown, ctx: Context): unknown {
   const visited = new Set<string>()
   let target = value
@@ -855,6 +859,7 @@ function follow(value: unknown, ctx: Context): unknown {
     if (
       visited.has(ref) ||
       cutHolders.has(target) ||
+      nullPair(target) !== undefined ||
       (isInlined(ref, ctx) && ctx.inlining.has(resolvePointer(ref, ctx)))
     ) {
       return undefined
@@ -862,7 +867,7 @@ function follow(value: unknown, ctx: Context): unknown {
     visited.add(ref)
     target = resolvePointer(ref, ctx)
   }
-  return target
+  return nullPair(target) === undefined ? target : undefined
 }
 
 // The tags of a schema and of the members of its `allOf`, which take every
@@ -1703,9 +1708,36 @@ function isBareRef(value: Record<string, unknown>): boolean {
   return true
 }
 
+// `type: "null"` beside a `$ref` or a union, as swagger-core writes a nullable
+// one, matches at most null, so it is read as the `anyOf` its author meant.
+function nullPair(value: unknown): Record<string, unknown> | undefined {
+  if (
+    !isRecord(value) ||
+    value.type !== 'null' ||
+    (value.$ref === undefined && value.anyOf === undefined && value.oneOf === undefined)
+  ) {
+    return undefined
+  }
+  let pair = nullPairs.get(value)
+  if (pair === undefined) {
+    const { type, ...rest } = value
+    const entries = Object.entries(rest)
+    pair = {
+      ...Object.fromEntries(entries.filter(([key]) => isInputAnnotation(key))),
+      anyOf: [Object.fromEntries(entries.filter(([key]) => !isInputAnnotation(key))), { type }],
+    }
+    nullPairs.set(value, pair)
+  }
+  return pair
+}
+
 function convertSchema(value: unknown, ctx: Context): unknown {
   if (typeof value === 'boolean') {
     return value ? {} : { not: {} }
+  }
+  const pair = nullPair(value)
+  if (pair !== undefined) {
+    return loosened(convertObject(pair, ctx, SCHEMA_FIELDS, finishSchema, revisitSchema) as object)
   }
   const ref = getRef(value)
   if (
@@ -1990,6 +2022,7 @@ function convertRoot(root: unknown, convert: Convert): unknown {
     cutHolders.clear()
     collapsedPairs.length = 0
     LOOSE.clear()
+    nullPairs.clear()
     schemaRoot = undefined
   }
 }

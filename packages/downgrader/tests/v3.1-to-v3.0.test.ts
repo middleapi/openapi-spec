@@ -3462,6 +3462,35 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('reads type null beside a $ref or a union as a nullable one, as swagger-core writes it', () => {
+    const user = { $ref: '#/components/schemas/User' }
+    const none = { type: 'boolean', nullable: true, enum: [null] }
+    const convertAll = (schemas: Record<string, unknown>): unknown =>
+      convert({
+        components: {
+          schemas: { User: { type: 'object' }, Id: { type: 'string' }, ...schemas } as any,
+        },
+      }).components?.schemas
+    const id = { $ref: '#/components/schemas/Id' }
+    expect(
+      convertAll({
+        Ref: { ...user, type: 'null', description: 'd' },
+        Union: { type: 'null', oneOf: [user, id] },
+        Any: { type: 'null', anyOf: [user, id] },
+        // What does not match null may not be negated, as it matches more now.
+        Not: { not: { ...user, type: 'null' } },
+        // Null alone still means null alone.
+        Null: { type: 'null', description: 'd' },
+      }),
+    ).toMatchObject({
+      Ref: { oneOf: [user, none], description: 'd' },
+      Union: { oneOf: [{ oneOf: [user, id] }, none] },
+      Any: { oneOf: [{ anyOf: [user, id] }, none] },
+      Not: {},
+      Null: { ...none, description: 'd' },
+    })
+  })
+
   it('replaces a $ref into a removed keyword with its target', () => {
     // As json-schema-ref-parser bundles files, pointing at the first copy.
     const target = { type: ['string', 'null'] }
