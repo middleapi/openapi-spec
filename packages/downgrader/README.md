@@ -214,7 +214,7 @@ These keywords are removed: [`$schema`][js-schema], [`$vocabulary`][js-vocabular
 
 #### Null
 
-3.0 has no `"null"` type, and allows `nullable` only beside a single `type`. So null alone, as `type: "null"` or `const: null`, becomes `{ type: "string", nullable: true, enum: [null] }`.
+3.0 has no `"null"` type, and allows `nullable` only beside a single `type`. So null alone, as `type: "null"` or `const: null`, becomes `{ type: "boolean", nullable: true, enum: [null] }`.
 
 An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as most libraries write a nullable value, depends on that branch:
 

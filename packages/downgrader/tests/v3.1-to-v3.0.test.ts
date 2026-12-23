@@ -7,7 +7,11 @@ import { expectValidDowngrade } from './validate'
 const info = { title: 'API', version: '1.0.0' }
 const responses = { 200: { description: 'ok' } }
 // What `{ type: "null" }` becomes.
-const onlyNull = { type: 'string', nullable: true, enum: [null] } satisfies OpenAPIV3_0.SchemaObject
+const onlyNull = {
+  type: 'boolean',
+  nullable: true,
+  enum: [null],
+} satisfies OpenAPIV3_0.SchemaObject
 
 function convert(fields: Omit<OpenAPIV3_1.OpenAPIObject, 'info' | 'openapi'>) {
   return downgradeSpecV31ToV30({ openapi: '3.1.2', info, ...fields })
@@ -1043,7 +1047,7 @@ describe('downgradeSchemaV31ToV30', () => {
       ).toEqual({
         oneOf: [
           { type: 'string' },
-          { type: 'string', nullable: true, enum: [null], description: 'n' },
+          { type: 'boolean', nullable: true, enum: [null], description: 'n' },
         ],
       })
       // These say something of null itself, so the pair stays.
@@ -1573,7 +1577,7 @@ describe('downgradeSchemaV31ToV30', () => {
       enum: ['a'],
     })
     expect(downgradeSchemaV31ToV30({ const: null })).toEqual({
-      type: 'string',
+      type: 'boolean',
       nullable: true,
       enum: [null],
     })
@@ -4208,7 +4212,7 @@ describe('downgradeSchemaV31ToV30', () => {
       }).components?.schemas
       expect(schemas?.Link).toEqual({})
       expect(schemas?.Tree).toHaveProperty(['properties', 'next'], {
-        anyOf: [{ $ref: `${r}Link` }, { type: 'string', nullable: true, enum: [null] }],
+        anyOf: [{ $ref: `${r}Link` }, { type: 'boolean', nullable: true, enum: [null] }],
       })
     })
 
@@ -4417,7 +4421,7 @@ describe('unusual input', () => {
       oneOf: [
         { type: 'integer' },
         { type: 'string' },
-        { type: 'string', nullable: true, enum: [null] },
+        { type: 'boolean', nullable: true, enum: [null] },
       ],
     })
     expect(

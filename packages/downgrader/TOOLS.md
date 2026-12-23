@@ -4,7 +4,7 @@
 
 Four shapes come up often:
 
-- **The null branch** is `{ type: "string", nullable: true, enum: [null] }`, which only null matches. 3.0 has no `"null"` type, so `{ type: "null" }`, such as `z.null()`, becomes it.
+- **The null branch** is `{ type: "boolean", nullable: true, enum: [null] }`, which only null matches. 3.0 has no `"null"` type, so `{ type: "null" }`, such as `z.null()`, becomes it. It was a string up to 0.11, and a † marks what we saw then and have not tried again.
 - **A nullable `$ref`**, such as Zod's `.nullable()` on a schema with its own id, becomes a `oneOf` of the `$ref` and the null branch. A nullable union becomes a `oneOf` or `anyOf` with it.
 - **A nullable enum**, such as `z.enum(["a"]).nullable()`, becomes `{ type: "string", nullable: true, enum: ["a", null] }`. 3.0 needs the null in both places.
 - **Exclusive bounds**, such as `z.number().positive()`, become `minimum: 0, exclusiveMinimum: true`, as 3.0 has no numeric `exclusiveMinimum`.
@@ -17,17 +17,18 @@ Four shapes come up often:
 
 ### `@alt-stack/zod-openapi` 1.9
 
-- Reads the null of a null branch or a nullable string enum as the string `"null"`, but types it as `null`, so a component that holds one, or refers to one that does, does not compile.
+- Reads the null branch as a nullable boolean, so a nullable `$ref`, or a nullable union, also takes any boolean.
+- Reads the null of a nullable string enum as the string `"null"`, but types it as `null`, so a component that holds one, or refers to one that does, does not compile.
 - Leaves null out of the type of a component that is a nullable object, with the same result.
 
 ### clientele 3.0
 
-- Reads the null branch as a nullable string, so a nullable `$ref`, or a nullable union, also takes any string.
+- Reads the null branch as a nullable boolean, so a nullable `$ref`, or a nullable union, also takes any boolean.
 - Stops at a component that is a nullable enum. In a map value, it types one as `Any`.
 
 ### CreateAPI 0.2 (3.0 only)
 
-- Stops at the null branch with `Enum "…" has no values`. With `--allow-errors`, it drops the schema or property that holds it.
+- † Stops at the null branch with `Enum "…" has no values`. With `--allow-errors`, it drops the schema or property that holds it.
 
 ### datamodel-code-generator
 
@@ -45,11 +46,11 @@ Four shapes come up often:
 
 ### elm-open-api 0.8
 
-- Stops at the null branch with `Found an enum with no non-null values`. With `--keep-going`, it drops the route that holds it.
+- † Stops at the null branch with `Found an enum with no non-null values`. With `--keep-going`, it drops the route that holds it.
 
 ### guardrail 1.0.0-M1
 
-- Reads each inline string `enum` in a `oneOf`, the null branch too, as an empty class that takes any value and writes it back as `{}`. It types inline 3.1 schemas as untyped JSON, so 3.1 does not help.
+- Reads each inline string `enum` in a `oneOf` as an empty class that takes any value and writes it back as `{}`. It types inline 3.1 schemas as untyped JSON, so 3.1 does not help.
 
 ### Hey API
 
@@ -66,7 +67,7 @@ Four shapes come up often:
 
 ### `@himenon/openapi-typescript-code-generator` 2.0 (3.0 only)
 
-- Types the null branch as `string | null`, so a nullable `$ref` or union also takes any string. It types a nullable enum as `string | null` or `number | null` too.
+- Types the null branch as `boolean | null`, so a nullable `$ref` or union also takes any boolean. It types a nullable enum as `string | null` or `number | null` too.
 
 ### Jane
 
@@ -74,7 +75,7 @@ Four shapes come up often:
 
 ### Kiota
 
-- Reads the null branch as a string, so nullable array items and nullable unions of several types come out as strings.
+- Reads the null branch as a boolean, so array items that are a nullable `$ref` come out as booleans.
 - Skips a branch that is an `allOf` with a `$ref`, as a described `$ref` becomes, or another union. So a nullable `$ref` with a description, and a nullable union of objects, come out as an enum with only null. The C# client throws on any other value there. From 3.1 it reads such a union as `UntypedNode`.
 - Reads a property that several objects of a union share, such as a tag, with one of their enums, so it drops the tag of a value from the others. Python, C#, Java and TypeScript do this for an `anyOf`, TypeScript also for a `oneOf`, and Python for a `oneOf` inside another union.
 - Reads an array of a union of scalars, such as FastAPI's `loc`, as an array of the first type by name, so it throws on the others. From 3.1 it reads the first branch's type instead.
@@ -89,11 +90,11 @@ Four shapes come up often:
 
 ### Modelina 5
 
-- Ignores `nullable`, and in most languages reads the null of a null branch or a nullable enum as the string `"null"`. In 3.1 it accepts only `openapi: 3.1.0`, and in 3.0 only versions up to `3.0.3`.
+- Ignores `nullable`, and in most languages reads the null of a nullable enum as the string `"null"`. In 3.1 it accepts only `openapi: 3.1.0`, and in 3.0 only versions up to `3.0.3`.
 
 ### `@nahkies/openapi-code-generator` 0.27
 
-- Reads the null branch as a string, so a nullable `$ref` or union also takes any string, in its types and its Zod schemas.
+- Reads the null branch as a boolean, so a nullable `$ref` or union also takes any boolean, in its types and its Zod schemas.
 
 ### NSwag
 
@@ -107,9 +108,9 @@ Four shapes come up often:
 ### oapi-codegen 2.9
 
 - Rejects a string `const` with a `format`, as ArkType writes for `string.uuid`.
-- Names a Go type for each inline string enum, a `const` and the null branch too, such as `DomainKind` for `Domain`'s `kind`, or `H41` for the second branch of `H4`. It fails when another schema has that name.
+- Names a Go type for each inline string enum and `const`, such as `DomainKind` for `Domain`'s `kind`, or `H41` for the second branch of `H4`. It fails when another schema has that name.
 - Stops on the null branch beside a `discriminator` with a `mapping`, as typia writes a nullable tagged union.
-- Cannot send null for an optional property that is a nullable `$ref` or union, such as `.nullable().optional()`, as it drops it, or writes the string `"<nil>"`.
+- Cannot send null for an optional property that is a nullable `$ref` or union, such as `.nullable().optional()`, as it drops it.
 - Up to 2.8, it also stops on a nullable number, integer or boolean enum in a parameter or an inline object, and cannot read a parameter that is a nullable `$ref`.
 
 ### oapi-codegen-dd 3.77
@@ -119,7 +120,7 @@ Four shapes come up often:
 
 ### ogen 1.27
 
-- Reads the null branch as a second string, so it fails on a nullable union of scalars with a string, or a nullable `$ref` to a string enum. `ignore_not_implemented` skips the operation instead.
+- Reads the null branch as a boolean, so it fails on a nullable union with another boolean. `ignore_not_implemented` skips the operation instead.
 - Reads `format: byte`, such as `z.base64()`, as bytes. It writes an unset optional one as null, and fails on a union with one.
 - Fails on a `$ref` with a sibling `default` or validation keyword to a schema with a `multipleOf`.
 - In 3.1, it fails on a `type` list with two types besides `"null"`.
@@ -128,29 +129,7 @@ Four shapes come up often:
 
 We tried 7.28 for the entries marked with it, and 7.26 for the others.
 
-**A nullable `$ref` to a string enum.** The generator merges the null branch into the enum, so the reference is lost, and many of its targets then break. Pass `--openapi-normalizer SIMPLIFY_ONEOF_ANYOF_ENUM=false` to avoid this.
-
-| Target                                                                 | What happens                                                                                    |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `java`, `okhttp-gson` (7.28)                                           | Does not compile an array item                                                                  |
-| `java`, `native` and `apache-httpclient` (7.28)                        | Does not compile a query parameter or a map value                                               |
-| `javascript` (7.28)                                                    | Throws where it checks a property or array item, so a `oneOf` rejects the object that holds one |
-| `go-server` (7.28)                                                     | Does not compile a property or array item                                                       |
-| `go`, `go-gin-server`, `go-echo-server`                                | Read and write null in an array item or map value as an empty string                            |
-| `dart`, `dart-dio`                                                     | Do not compile a property                                                                       |
-| `python-flask`, `python-aiohttp` (7.28)                                | Stop, as at any nullable string enum written inline, also with the option                       |
-| `scala-http4s` (7.28)                                                  | Stops, as at any nullable string enum written inline, also with the option                      |
-| `scala-sttp`, `scala-sttp4`, `scala-akka`, `scala-pekko`, `scala-cask` | Do not compile a property, array item or map value, depending on the target                     |
-| `k6` (7.28)                                                            | Stops at a request body property                                                                |
-| `cpp-pistache-server` (7.28)                                           | Does not compile a required property                                                            |
-| `powershell`                                                           | Sends null as an empty string, and rejects every map of them                                    |
-| `php-flight` (7.28)                                                    | Rejects every request with one                                                                  |
-| `kotlin`, `rust`                                                       | Reject every map of them                                                                        |
-| `kotlin` with Gson and `generateOneOfAnyOfWrappers`                    | Does not compile a property or array item                                                       |
-| `kotlin-server`, `aspnet-fastendpoints`                                | Do not compile an array or map of them                                                          |
-| `typescript-fetch`, `typescript-node`, `typescript`                    | Before 7.28, do not compile a query or header parameter                                         |
-
-**A nullable `$ref` to a number enum**, as an array item or map value, becomes a class for the `oneOf`.
+**A nullable `$ref` to an enum**, as an array item or map value, becomes a class for the `oneOf`. We tried it with a number enum.
 
 - Rejects every number: `spring`, `go-gin-server`, `go-echo-server`, `haskell-http-client`, `python-fastapi`. `typescript-node` reads each as `{}`, and `go` rejects null.
 - Does not compile: `csharp` with `httpclient` or `restsharp`, `cpp-restsdk`, `cpp-pistache-server`, `typescript-redux-query` (7.28), `dart-dio` with `json_serializable`, `scala-sttp4`, `kotlin` with Gson and `generateOneOfAnyOfWrappers`, and `java` with `useOneOfInterfaces`.
@@ -162,6 +141,7 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 - `typescript-fetch` (7.28) stops at a required property that is one, with `Null context for variable 'hasSanitizedName'`.
 - `java`, `spring` and `csharp` do not compile one, and `python-fastapi` does not run a component that is one.
 - `php` rejects an array or map of them, unless it is empty.
+- `python-flask`, `python-aiohttp` and `scala-http4s` (7.28) stop at one, as at any nullable string enum written inline.
 
 **`format: byte`**, such as `z.base64()`:
 
@@ -183,7 +163,7 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 
 ### openapi-generator-plus 2.33
 
-- Its TypeScript clients read the null branch as the string `"null"`, and give a nullable enum a `Null = 'null'` member.
+- Its TypeScript clients read the null branch as a boolean, and give a nullable enum a `Null = 'null'` member.
 - Rejects `openapi: 3.0.4`, so set `3.0.3`. In 3.1, it stops on a `const` with no `type`, as Valibot and ArkType write a literal.
 
 ### openapi-python-client 0.30
@@ -200,20 +180,20 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 
 ### progenitor (3.0 only)
 
-- Reads an `anyOf` with two branches that take strings as a struct, which takes only objects. The null branch counts as one, so this hits a nullable union with a string where it stays an `anyOf`.
+- Reads an `anyOf` with two branches that take strings as a struct, which takes only objects.
 
 ### `@sap-cloud-sdk/openapi-generator` 4.10
 
-- Fails on the null branch, and on a nullable enum.
+- † Fails on the null branch, and on a nullable enum.
 - Reads `nullable: true` only on a property or a component, so any other nullable schema leaves out null.
 
 ### space_gen 1.6
 
-- Stops at the null branch with `Bad state: No element`. In 3.1, it stops on a boolean schema, such as a tuple's `items: false`.
+- † Stops at the null branch with `Bad state: No element`. In 3.1, it stops on a boolean schema, such as a tuple's `items: false`.
 
 ### Speakeasy
 
-- Reads the null branch as a string, so a nullable `$ref` also takes any string, and a nullable union of scalars with a string becomes `any`.
+- † Reads the null branch as a string, so a nullable `$ref` also takes any string, and a nullable union of scalars with a string becomes `any`.
 - Fails on a recursive component with a property that is the null branch alone.
 
 ### swagger_dart_code_generator
@@ -222,7 +202,7 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 
 ### swagger_to_dart 6.0
 
-- Fails on the null branch, alone or beside an object, and types a nullable `$ref` to a string enum as `String`.
+- † Fails on the null branch, alone or beside an object, and types a nullable `$ref` to a string enum as `String`.
 
 ### swagger-typescript-api
 
@@ -235,7 +215,7 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 
 ### tonik 0.11
 
-- Fails to read null in a nullable `$ref` or union, and loses the string of a nullable union with one.
+- † Fails to read null in a nullable `$ref` or union, and loses the string of a nullable union with one.
 
 ### typed-openapi
 
@@ -265,11 +245,11 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 ### Validators that coerce
 
 - Prism, express-openapi-validator and openapi-backend coerce parameters, and Fastify and Ruby's committee bodies too, to each branch's `type`. So `1` or `"1"` matches two branches of the `oneOf` that `string | number` becomes, and is rejected.
-- Fastify also wraps a value in an array, so `string | string[]` rejects a single value and an array of one. It coerces in place, so a number in Effect's `Schema.Number` arrives as a string, and null in a nullable `$ref` to an enum is rejected.
+- Fastify also wraps a value in an array, so `string | string[]` rejects a single value and an array of one. It coerces in place, so a number in Effect's `Schema.Number` arrives as a string, and 0 and 1 in a nullable `$ref` to a number as booleans. It rejects null and an empty string in a nullable `$ref` to a string.
 
 ### kin-openapi (`openapi3filter`)
 
-- Reads a parameter or form field with every branch of a `oneOf` and keeps the last that reads it. The null branch reads anything as a string, so a parameter that is a nullable `$ref` to a number rejects every value.
+- Reads a parameter or form field with every branch of a `oneOf` and keeps the last that reads it. The null branch reads `true` and `false` as a boolean, so a nullable union with a string rejects them.
 - In a `multipart/form-data` body, rejects every value of a part whose schema is a union of scalars without null.
 
 ### Tools that reject null for `{}`
@@ -300,7 +280,7 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 ### CATS 15.3
 
-- Fills the null branch with a random string, and expects the API to take it.
+- † Fills the null branch with a random string, and expects the API to take it.
 
 ### RESTler 9
 
@@ -308,4 +288,4 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 ### Tcases for OpenAPI 4.1 (3.0 only)
 
-- Reads the null branch as any string or null, and expects the API to take it.
+- † Reads the null branch as any string or null, and expects the API to take it.
