@@ -163,8 +163,9 @@ let schemaRoot: unknown
 // Whether a schema holds a `$ref` that is no JSON Pointer, for `pointIdRefs`.
 let hasNamedRef = false
 
-// Converted properties that are only null, or a union that may become that.
-const nullableProperties: Record<string, unknown>[] = []
+// Converted properties and components that are only null, or a union that may
+// become that.
+const maybeOnlyNull: Record<string, unknown>[] = []
 
 // Pairs of null and a `$ref` that became the `$ref` alone, with their branches.
 const collapsedPairs: [schema: Record<string, unknown>, anyOf: unknown[]][] = []
@@ -196,7 +197,7 @@ const ANNOTATION_KEYWORDS = new Set([
   'xml',
 ])
 
-const convertUnion = list(convertSchema)
+const convertUnion = list(convertBranch)
 const convertTaggedUnion = list(convertTaggedBranch)
 const convertCallback = map(convertPathItem, isNotExtension)
 const convertMediaTypes = map(convertMediaType)
@@ -240,7 +241,7 @@ const SCHEMA_FIELDS = defineFields({
     schema.prefixItems === undefined && !Array.isArray(item) ? convertSchema(item, ctx) : DROP,
   not: convertSchema,
   oneOf: convertBranches,
-  properties: map(convertProperty),
+  properties: map(convertNamedSchema),
   // 3.0 requires at least one entry.
   required: (item) => (Array.isArray(item) && item.length === 0 ? DROP : clone(item)),
   // Kept in place when it names one type besides `null`. `convertType`
@@ -299,7 +300,7 @@ const COMPONENTS_FIELDS = defineFields({
   pathItems: DROP,
   requestBodies: map(refOr(convertRequestBody)),
   responses: map(refOr(convertResponse)),
-  schemas: map(convertSchema),
+  schemas: map(convertNamedSchema),
   securitySchemes: map((item, ctx) =>
     schemeType(item, ctx) === 'mutualTLS' ? DROP : convertReference(item, ctx),
   ),
@@ -417,6 +418,18 @@ function keepsDiscriminator(schema: Record<string, unknown>, ctx: Context): bool
 // stops on there.
 function convertBranches(item: unknown, ctx: Context, schema: Record<string, unknown>): unknown {
   return keepsDiscriminator(schema, ctx) ? convertTaggedUnion(item, ctx) : convertUnion(item, ctx)
+}
+
+// drf-spectacular writes null in a union as a `$ref` to its `NullEnum`. Code
+// generators tell that the union is nullable only from null written in place.
+function convertBranch(value: unknown, ctx: Context): unknown {
+  const ref = getRef(value)
+  const target = ref === undefined ? undefined : resolvePointer(ref, ctx)
+  return isRecord(target) &&
+    (target.type === 'null' || (target.type === undefined && isOnlyNull(target.enum))) &&
+    hasOnly(target, (key) => key === 'type' || key === 'enum' || isInputAnnotation(key))
+    ? onlyNull()
+    : convertSchema(value, ctx)
 }
 
 function convertTaggedBranch(value: unknown, ctx: Context): unknown {
@@ -1758,10 +1771,10 @@ function finishSchema(
     }
   }
   // Two named reads, as reading `out[key]` in a loop here costs a few percent of a conversion.
-  if (Array.isArray(out.anyOf) && out.anyOf.length > 0) {
+  if (Array.isArray(out.anyOf)) {
     nullableUnions.push([out, schema, 'anyOf'])
   }
-  if (Array.isArray(out.oneOf) && out.oneOf.length > 0) {
+  if (Array.isArray(out.oneOf)) {
     nullableUnions.push([out, schema, 'oneOf'])
   }
   if (loose) {
@@ -1829,13 +1842,13 @@ function hasNullBranch(branches: unknown): boolean {
   )
 }
 
-function convertProperty(value: unknown, ctx: Context): unknown {
+function convertNamedSchema(value: unknown, ctx: Context): unknown {
   const out = convertSchema(value, ctx)
   if (
     isRecord(out) &&
     (out.anyOf !== undefined || out.oneOf !== undefined || isOnlyNull(out.enum))
   ) {
-    nullableProperties.push(out)
+    maybeOnlyNull.push(out)
   }
   return out
 }
@@ -2119,11 +2132,11 @@ function convertRoot(root: unknown, convert: Convert): unknown {
     }
     // OpenAPI Generator writes an enum of only null as code that does not compile
     // in Java, C#, and Rust, and its TypeScript client stops at one, so a property
-    // that only null matches rules out both booleans instead.
-    for (const property of nullableProperties) {
-      if (isOnlyNull(property.enum) && property.type === 'boolean' && property.not === undefined) {
-        delete property.enum
-        property.not = { enum: [true, false] }
+    // or component that only null matches rules out both booleans instead.
+    for (const schema of maybeOnlyNull) {
+      if (isOnlyNull(schema.enum) && schema.type === 'boolean' && schema.not === undefined) {
+        delete schema.enum
+        schema.not = { enum: [true, false] }
       }
     }
     // A loop of such `$ref`s, which in 3.1 admits only null, would match
@@ -2139,7 +2152,7 @@ function convertRoot(root: unknown, convert: Convert): unknown {
   } finally {
     // Cleared even when conversion throws, so nothing keeps the input alive.
     nullableUnions.length = 0
-    nullableProperties.length = 0
+    maybeOnlyNull.length = 0
     unionTargets.clear()
     allOfSchemas.length = 0
     allOfTargets.clear()
