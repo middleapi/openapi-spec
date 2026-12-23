@@ -3837,11 +3837,23 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({ oneOf: [user, none], description: 'outer', default: null })
     // What does not match null may not be negated, as it matches more now.
     expect(convertOne({ not: { allOf: [user, { type: ['object', 'null'] }] } })).toEqual({})
-    // Another keyword, or a third member, may say more than null.
+    // An extended one keeps the `allOf`, and says beside it that it is nullable.
     const more = { type: 'object', nullable: true, minProperties: 1 }
     expect(convertOne({ allOf: [user, { type: ['object', 'null'], minProperties: 1 }] })).toEqual({
+      type: 'object',
+      nullable: true,
       allOf: [user, more],
     })
+    expect(convertOne({ allOf: [user, { type: ['array', 'null'], minItems: 1 }] })).toEqual({
+      type: 'array',
+      nullable: true,
+      items: {},
+      allOf: [user, { type: 'array', nullable: true, minItems: 1, items: {} }],
+    })
+    // Any other `allOf` stays as it is.
+    expect(
+      convertOne({ type: 'string', allOf: [user, { type: ['object', 'null'], minProperties: 1 }] }),
+    ).toEqual({ type: 'string', allOf: [user, more] })
     expect(convertOne({ allOf: [user, { type: ['object', 'null'] }, user] })).toEqual({
       allOf: [user, { type: 'object', nullable: true }, user],
     })
