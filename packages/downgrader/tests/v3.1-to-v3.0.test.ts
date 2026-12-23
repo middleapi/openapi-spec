@@ -1680,7 +1680,10 @@ describe('downgradeSchemaV31ToV30', () => {
       // Pydantic's `Optional[Annotated[Union[Cat, Dog], Field(discriminator='kind')]]`.
       const tagged = {
         oneOf: [{ $ref: '#/components/schemas/Cat' }, { $ref: '#/components/schemas/Dog' }],
-        discriminator: { propertyName: 'kind' },
+        discriminator: {
+          propertyName: 'kind',
+          mapping: { Cat: '#/components/schemas/Cat', Dog: '#/components/schemas/Dog' },
+        },
       }
       expect(
         convert({
@@ -3080,6 +3083,49 @@ describe('downgradeSchemaV31ToV30', () => {
           downgradeSchemaV31ToV30({ oneOf: branches, discriminator } as OpenAPIV3_1.SchemaObject),
         ).toEqual({ oneOf: branches, discriminator })
       }
+    })
+
+    it('writes the mapping a discriminator lacks when each branch holds the tag to values of its own, as OpenAI writes a union', () => {
+      const tag = (kind: OpenAPIV3_1.SchemaObject): OpenAPIV3_1.SchemaObject => ({
+        type: 'object',
+        properties: { kind },
+        required: ['kind'],
+      })
+      const cat = { $ref: '#/components/schemas/Cat' }
+      const dog = { $ref: '#/components/schemas/Dog' }
+      const other = { $ref: '#/components/schemas/Other' }
+      const mapped = (
+        oneOf: OpenAPIV3_1.SchemaObject[],
+        kind: OpenAPIV3_1.SchemaObject,
+        mapping?: Record<string, string>,
+      ) => {
+        const { schemas } = downgradeSpecV31ToV30({
+          openapi: '3.1.0',
+          info: { title: 't', version: '1' },
+          components: {
+            schemas: {
+              Cat: tag({ const: 'cat' }),
+              Dog: { allOf: [tag({ enum: ['dog', 'puppy'] }), { type: 'object' }] },
+              Other: tag(kind),
+              Pet: { oneOf, discriminator: { propertyName: 'kind', ...(mapping && { mapping }) } },
+            },
+          },
+        }).components as { schemas: Record<string, OpenAPIV3_0.SchemaObject> }
+        return schemas.Pet?.discriminator?.mapping
+      }
+      const mapping = { cat: cat.$ref, dog: dog.$ref, puppy: dog.$ref }
+      expect(mapped([cat, dog], {})).toEqual(mapping)
+      expect(mapped([cat, dog, other], { const: '__proto__' })).toEqual(
+        Object.fromEntries([...Object.entries(mapping), ['__proto__', other.$ref]]),
+      )
+      // Kept as written.
+      expect(mapped([cat, dog], {}, { cat: cat.$ref })).toEqual({ cat: cat.$ref })
+      // Not known for every branch, no string, or the same for two of them.
+      for (const kind of [{ type: 'string' }, { const: 1 }, { const: 'cat' }] as const) {
+        expect(mapped([cat, dog, other], kind)).toBeUndefined()
+      }
+      expect(mapped([cat, tag({ const: 'fox' })], {})).toBeUndefined()
+      expect(mapped([], {})).toBeUndefined()
     })
 
     it('removes a discriminator that a $ref or a type list would give an allOf or anyOf to act on', () => {
