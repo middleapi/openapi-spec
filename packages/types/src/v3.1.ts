@@ -598,7 +598,9 @@ export interface ParameterObject extends SpecificationExtensions {
    */
   allowReserved?: boolean | undefined
   /**
-   * The schema defining the type used for the parameter.
+   * The schema defining the type used for the parameter. NOT RECOMMENDED for
+   * `in: "cookie"`: use `content` with a `text/plain` media type when the
+   * percent-encoding or delimiter rules of `schema` are not appropriate.
    */
   schema?: SchemaObject | undefined
   /**
