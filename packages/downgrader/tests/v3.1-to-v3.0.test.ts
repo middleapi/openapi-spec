@@ -3409,6 +3409,21 @@ describe('downgradeSchemaV31ToV30', () => {
       })
       expect(out.components?.schemas?.User, path).toEqual({ type: 'string', nullable: true })
     }
+    // A property of that name stays where it is, unlike the keyword below it.
+    const items = { type: 'array', items: { type: 'string' } } as const
+    const schemas = { Page: { properties: { items, properties: { items: true } } } } as any
+    const ref = (path: string) => ({ $ref: `#/components/schemas/Page/properties/${path}` })
+    const kept = convert({
+      components: {
+        schemas: { ...schemas, A: ref('items'), B: ref('items/items'), C: ref('properties/items') },
+      },
+    })
+    expect(kept.components?.schemas).toMatchObject({
+      A: ref('items'),
+      B: { type: 'string' },
+      C: {},
+    })
+    expect(kept.components?.schemas?.C).toEqual({})
   })
 
   it('replaces a percent-encoded $ref with its target', () => {

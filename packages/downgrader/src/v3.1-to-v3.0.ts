@@ -344,8 +344,9 @@ function isInlined(ref: string, ctx: Context): boolean {
   )
 }
 
+// The segment after `/properties/` is a name, such as `items` in a page of them.
 const INTO_REPLACED =
-  /\/(?:\$defs|additionalItems|additionalProperties|contains|contentSchema|definitions|dependentSchemas|else|if|items|patternProperties|prefixItems|propertyNames|then|unevaluatedItems|unevaluatedProperties)(?:\/|$)/
+  /^#?(?:\/properties\/[^/]*|\/(?!properties\/)[^/]*)*?\/(?:\$defs|additionalItems|additionalProperties|contains|contentSchema|definitions|dependentSchemas|else|if|items|patternProperties|prefixItems|propertyNames|then|unevaluatedItems|unevaluatedProperties)(?:\/|$)/
 
 /** Whether the first key of `path`, which starts with `/`, is one no keyword names, so a schema renames it to an extension. */
 function becomesExtension(path: string): boolean {
