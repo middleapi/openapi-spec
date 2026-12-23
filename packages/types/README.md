@@ -104,7 +104,7 @@ declare module '@openapi-spec/types/v3.1' {
 
 ## Conventions
 
-- Type names follow the specification's section names: `InfoObject`, `PathItemObject`, `SchemaObject`, and so on.
+- Type names follow the specification's section names: `InfoObject`, `PathItemObject`, `SchemaObject`, and so on. `openapi-types` uses the same names for most objects, but its `Document` is `OpenAPIObject` here, and helpers such as `HttpMethods` and `ArraySchemaObject` have no counterpart.
 - Fields the specification marks as deprecated carry an `@deprecated` tag.
 - Open-ended fields with well-known values, like `format`, suggest them in your editor and accept any other string.
 - From 3.1 on a schema accepts any keyword, as the specification allows, so typos and keywords removed since 3.0 compile. The one seen most is `nullable: true`, which no longer has an effect: write `type: ['string', 'null']` instead. To make it an error, add `nullable?: never` to `SchemaObjectFields` [as shown above](#typing-extension-fields).
