@@ -169,13 +169,13 @@ const collapsedPairs: [schema: Record<string, unknown>, anyOf: unknown[]][] = []
 // The 3.0 keywords that apply only to one type, which `convertType` moves into
 // its branch of a `type` list. `format` stays, as Kiota reads .NET's numbers by it.
 const NUMBER_KEYWORDS = ['exclusiveMaximum', 'exclusiveMinimum', 'maximum', 'minimum', 'multipleOf']
-const TYPE_KEYWORDS: Record<string, string[]> = {
-  array: ['items', 'maxItems', 'minItems', 'uniqueItems'],
-  integer: NUMBER_KEYWORDS,
-  number: NUMBER_KEYWORDS,
-  object: ['additionalProperties', 'maxProperties', 'minProperties', 'properties', 'required'],
-  string: ['maxLength', 'minLength', 'pattern'],
-}
+const TYPE_KEYWORDS = new Map([
+  ['array', ['items', 'maxItems', 'minItems', 'uniqueItems']],
+  ['integer', NUMBER_KEYWORDS],
+  ['number', NUMBER_KEYWORDS],
+  ['object', ['additionalProperties', 'maxProperties', 'minProperties', 'properties', 'required']],
+  ['string', ['maxLength', 'minLength', 'pattern']],
+])
 
 // A branch with these stays, since null can still fail them beside `nullable: true`.
 const NOT_NULLABLE_KEYWORDS = ['$ref', 'allOf', 'anyOf', 'enum', 'not', 'oneOf']
@@ -917,7 +917,14 @@ function loosen(
     delete out.not
     loose = true
   }
-  if (Array.isArray(out.oneOf) && out.oneOf.some(isLoose)) {
+  // drf-spectacular writes a nullable JSON field as a `oneOf` of null and `{}`,
+  // which rejects null, as both match it.
+  if (
+    Array.isArray(out.oneOf) &&
+    (out.oneOf.some(isLoose) ||
+      (out.oneOf.some((branch) => isNullBranch(branch, out)) &&
+        out.oneOf.some((branch) => isRecord(branch) && hasOnly(branch, isAnnotation))))
+  ) {
     if (!isDisjoint(schema.oneOf as unknown[], ctx)) {
       addAnyOf(out, out.oneOf)
       delete out.oneOf
@@ -962,7 +969,7 @@ function convertType(out: Record<string, unknown>, type: unknown): void {
     addAnyOf(out, [
       ...rest.map((item) => {
         const branch: Record<string, unknown> = { type: item }
-        for (const key of TYPE_KEYWORDS[item] ?? []) {
+        for (const key of TYPE_KEYWORDS.get(item) ?? []) {
           if (out[key] !== undefined) {
             branch[key] = out[key]
           }
@@ -974,7 +981,7 @@ function convertType(out: Record<string, unknown>, type: unknown): void {
       }),
       ...(nullable ? [onlyNull()] : []),
     ])
-    for (const key of Object.values(TYPE_KEYWORDS).flat()) {
+    for (const key of [...TYPE_KEYWORDS.values()].flat()) {
       delete out[key]
     }
   } else if (nullable) {
