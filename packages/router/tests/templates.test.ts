@@ -329,6 +329,7 @@ describe('a catch-all param with text around it', () => {
       '/f/{+p}:run',
       '/f/{+p}/{id}!:run',
       '/f/{+p}/a:run',
+      '/f/{+p}/x/{id}',
       '/f/{+p}/{id}/log',
       '/f/{+p}:run/log',
     ] as const
@@ -339,6 +340,7 @@ describe('a catch-all param with text around it', () => {
         '/f/1/2:run': ['/f/{+p}:run', { p: '1/2' }],
         '/f/1/2!:run': ['/f/{+p}/{id}!:run', { p: '1', id: '2' }],
         '/f/1/a:run': ['/f/{+p}/a:run', { p: '1' }],
+        '/f/1/x/2:run': ['/f/{+p}:run', { p: '1/x/2' }],
         '/f/1/2/log': ['/f/{+p}/{id}/log', { p: '1', id: '2' }],
         '/f/1/2:run/log': ['/f/{+p}:run/log', { p: '1/2' }],
       })
