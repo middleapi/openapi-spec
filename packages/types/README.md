@@ -66,20 +66,33 @@ const tags = [{ name: 'pets' }] as const satisfies TagObject[]
 // Schemas from other libraries, such as Zod, or passed to them often need a cast
 const user = z.toJSONSchema(z.object({ id: z.string() })) as SchemaObject
 
-// Looping over `paths` or `responses` gives `any` without a cast, since they take
-// only certain keys, `x-` extensions among them
+// Looping over `paths`, a path item or `responses` gives `any` without a cast, since they
+// take only certain keys, `x-` extensions among them. Naming the methods needs no cast
+const methods = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'] as const
 for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, PathItemObject>)) {
-  if (path.startsWith('/')) console.log(path, item.summary)
+  if (!path.startsWith('/')) continue
+  for (const method of methods) console.log(method, path, item[method]?.summary)
 }
 
 // Tools that take `Record<string, unknown>` reject `doc` itself but accept a copy
 const record: Record<string, unknown> = { ...doc }
+
+// Extension fields (`x-`) are `unknown`. To type your own, add them to one object, such
+// as `InfoObject`, or to `SpecificationExtensions` for every object that takes extensions,
+// except schemas from 3.1 on. Do this in a file that imports from the same module
+declare module '@openapi-spec/types/v3.1' {
+  interface SpecificationExtensions {
+    'x-internal'?: boolean
+  }
+}
 ```
 
 ## Conventions
 
 - Type names follow the specification's section names: `InfoObject`, `PathItemObject`, `SchemaObject`, and so on.
 - Fields the specification marks as deprecated carry an `@deprecated` tag.
+- Many fields also accept a `ReferenceObject`, which `!('$ref' in value)` rules out. In `filter`, write the type out: `(param): param is ParameterObject => !('$ref' in param)`.
+- `paths`, path items and `responses` take only the keys the specification allows, so a key typed as plain `string` needs a cast: ``paths[path as `/${string}`]``, `pathItem[method as 'get']`, `responses[status as '200']`. A status code typed as `number` works as is.
 - From 3.1 on a schema can be `true` or `false`, so check `typeof schema === 'object'` before reading its keywords. `SchemaObjectFields` is the type of the object form.
 - From 3.1 on a schema accepts any keyword, as the specification allows, so typos and keywords removed since 3.0 compile. The one seen most is `nullable: true`, which no longer has an effect: write `type: ['string', 'null']` instead.
 - From 3.1 on `Omit` loses the field types of `SchemaObject` and `SchemaObjectFields`, because a schema can be a boolean and accepts any keyword. `Except` from [type-fest](https://github.com/sindresorhus/type-fest) keeps them.

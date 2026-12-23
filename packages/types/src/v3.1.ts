@@ -31,59 +31,6 @@ export type {
 } from './v3.0'
 
 /**
- * An object representing a Server.
- *
- * @see {@link https://spec.openapis.org/oas/v3.1.2.html#server-object}
- */
-export interface ServerObject extends SpecificationExtensions {
-  /**
-   * REQUIRED. A URL to the target host. This URL supports Server Variables
-   * and MAY be relative, to indicate that the host location is relative to
-   * the location where the document containing the Server Object is being
-   * served. Query and fragment MUST NOT be part of this URL. Variable
-   * substitutions will be made when a variable is named in `{braces}`.
-   */
-  url: string
-  /**
-   * An optional string describing the host designated by the URL. CommonMark
-   * syntax MAY be used for rich text representation.
-   */
-  description?: string | undefined
-  /**
-   * A map between a variable name and its value. The value is used for
-   * substitution in the server's URL template.
-   */
-  variables?: Record<string, ServerVariableObject> | undefined
-}
-
-/**
- * An object representing a Server Variable for server URL template
- * substitution.
- *
- * @see {@link https://spec.openapis.org/oas/v3.1.2.html#server-variable-object}
- */
-export interface ServerVariableObject extends SpecificationExtensions {
-  /**
-   * An enumeration of string values to be used if the substitution options
-   * are from a limited set. The array MUST NOT be empty.
-   */
-  enum?: string[] | undefined
-  /**
-   * REQUIRED. The default value to use for substitution, which SHALL be sent
-   * if an alternate value is not supplied. If the `enum` is defined, the
-   * value MUST exist in the enum's values. Note that this behavior is
-   * different from the Schema Object's `default` keyword, which documents the
-   * receiver's behavior rather than inserting the value into the data.
-   */
-  default: string
-  /**
-   * An optional description for the server variable. CommonMark syntax MAY be
-   * used for rich text representation.
-   */
-  description?: string | undefined
-}
-
-/**
  * This is the root object of the OpenAPI Description.
  *
  * An OpenAPI Description MUST contain at least one of `paths`, `components`,
@@ -245,6 +192,59 @@ export interface LicenseObject extends SpecificationExtensions {
    * URI. The `url` field is mutually exclusive of the `identifier` field.
    */
   url?: string | undefined
+}
+
+/**
+ * An object representing a Server.
+ *
+ * @see {@link https://spec.openapis.org/oas/v3.1.2.html#server-object}
+ */
+export interface ServerObject extends SpecificationExtensions {
+  /**
+   * REQUIRED. A URL to the target host. This URL supports Server Variables
+   * and MAY be relative, to indicate that the host location is relative to
+   * the location where the document containing the Server Object is being
+   * served. Query and fragment MUST NOT be part of this URL. Variable
+   * substitutions will be made when a variable is named in `{braces}`.
+   */
+  url: string
+  /**
+   * An optional string describing the host designated by the URL. CommonMark
+   * syntax MAY be used for rich text representation.
+   */
+  description?: string | undefined
+  /**
+   * A map between a variable name and its value. The value is used for
+   * substitution in the server's URL template.
+   */
+  variables?: Record<string, ServerVariableObject> | undefined
+}
+
+/**
+ * An object representing a Server Variable for server URL template
+ * substitution.
+ *
+ * @see {@link https://spec.openapis.org/oas/v3.1.2.html#server-variable-object}
+ */
+export interface ServerVariableObject extends SpecificationExtensions {
+  /**
+   * An enumeration of string values to be used if the substitution options
+   * are from a limited set. The array MUST NOT be empty.
+   */
+  enum?: string[] | undefined
+  /**
+   * REQUIRED. The default value to use for substitution, which SHALL be sent
+   * if an alternate value is not supplied. If the `enum` is defined, the
+   * value MUST exist in the enum's values. Note that this behavior is
+   * different from the Schema Object's `default` keyword, which documents the
+   * receiver's behavior rather than inserting the value into the data.
+   */
+  default: string
+  /**
+   * An optional description for the server variable. CommonMark syntax MAY be
+   * used for rich text representation.
+   */
+  description?: string | undefined
 }
 
 /**

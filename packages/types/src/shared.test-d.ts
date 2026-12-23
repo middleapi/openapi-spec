@@ -148,6 +148,21 @@ export function readResponse(
   return [responses[status], responses[`${status}`]]
 }
 
+// The README's way to type an extension field, which works through any version module.
+declare module '@openapi-spec/types/v3.2' {
+  interface SpecificationExtensions {
+    'x-augmented'?: boolean
+  }
+}
+
+export const augmentedExtension = {
+  // @ts-expect-error: The extension field is declared as a boolean.
+  'x-augmented': 'yes',
+} satisfies
+  | Partial<OpenAPIV3_0.OperationObject>
+  | OpenAPIV3_1.OperationObject
+  | OpenAPIV3_2.OperationObject
+
 /** A response left out with `undefined`, for example by a condition. */
 export const undefinedResponses = {
   '200': undefined,

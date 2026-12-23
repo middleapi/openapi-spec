@@ -95,10 +95,11 @@ interface MethodRoutes<T> {
    */
   readonly statics: Map<string, T>
   /**
-   * What `shapeOf` gives for each path in `statics`, so that most request paths
-   * for routes with params skip hashing to look there.
+   * A bit for the length and last char of each path in `statics`, so that most
+   * request paths for routes with params skip hashing to look there. The length
+   * picks the number, and the char a bit in it, as `<<` counts modulo 32.
    */
-  readonly shapes: Set<number>
+  readonly shapes: Int32Array
 }
 
 /**
@@ -196,11 +197,11 @@ export class Router<T> {
       }
     }
     let routes = this.methods.get(method)
-    if (routes === undefined) {
+    if (!routes) {
       routes = {
         root: undefined,
         statics: new Map(),
-        shapes: new Set(),
+        shapes: new Int32Array(128),
       }
       this.methods.set(method, routes)
     }
@@ -208,7 +209,7 @@ export class Router<T> {
       ;((routes.root ??= { ...EMPTY_NODE }).pending ??= []).push(path, data, undefined)
     } else if (!routes.statics.has(key)) {
       routes.statics.set(key, data)
-      routes.shapes.add(shapeOf(key))
+      routes.shapes[key.length & 127]! |= 1 << key.charCodeAt(key.length - 1)
     }
   }
 
@@ -227,8 +228,8 @@ export class Router<T> {
     const path = trimTrailingSlash(pathname)
 
     // No static path holds `%`, so a path with it never matches here, and
-    // neither does one whose shape no static path has.
-    if (shapes.has(shapeOf(path))) {
+    // neither does one whose length and last char no static path has.
+    if (shapes[path.length & 127]! & (1 << path.charCodeAt(path.length - 1))) {
       const data = statics.get(path)
       // A route's data can be `undefined` too.
       if (data !== undefined || statics.has(path)) {
@@ -236,8 +237,8 @@ export class Router<T> {
       }
     }
 
-    // `shapes` is not used here: reading decoded strings as well slows `shapeOf`
-    // for every request.
+    // `shapes` is not used here: reading decoded strings as well slows its
+    // `charCodeAt` for every request.
     const encoded = path.includes('%')
     const decoded = encoded ? decodePath(path) : path
     if (encoded && statics.has(decoded)) {
@@ -325,12 +326,7 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
 
   for (const segment of trimTrailingSlash(prefix).split('/').slice(1).map(toSegment)) {
     if (typeof segment === 'string') {
-      if (
-        literals === head.length &&
-        segment !== '' &&
-        !segment.includes('/') &&
-        !segment.includes('%')
-      ) {
+      if (literals === head.length && segment && !segment.includes('/') && !segment.includes('%')) {
         text += '/' + segment
         literals++
       }
@@ -423,7 +419,7 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
     shared = parts
     if (index === start) {
       first = undefined
-    } else if (first !== undefined) {
+    } else if (first) {
       ;(params ??= []).push(first)
     }
 
@@ -443,10 +439,9 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
           addCatchAll(child, parts, index, data, params, first.template!)
           continue next
         }
-        child =
-          first.template === undefined
-            ? (child.param ??= { ...EMPTY_NODE })
-            : insert((child.templates ??= []), { ...first.template, node: { ...EMPTY_NODE } }).node
+        child = first.template
+          ? insert((child.templates ??= []), { ...first.template, node: { ...EMPTY_NODE } }).node
+          : (child.param ??= { ...EMPTY_NODE })
       }
 
       depth = index + 1
@@ -471,20 +466,20 @@ function addCatchAll<T>(
   template: Template,
 ): void {
   const tail: Pattern[] = []
-  let order = `b${template.key}`
+  let key = `b${template.key}`
   for (let i = index + 1; i < parts.length; i++) {
     const after = toSegment(parts[i]!, i - parts.length)
     if (typeof after === 'string') {
       tail.push(after)
-      order = JSON.stringify(after) + order
+      key = JSON.stringify(after) + key
     } else {
       tail.push(after.template)
       params.push(after)
-      order = (after.template?.key ?? 'a') + order
+      key = (after.template?.key ?? 'a') + key
     }
   }
 
-  insert((node.catchAlls ??= []), { data, params: params.slice(), tail, key: order, template })
+  insert((node.catchAlls ??= []), { data, params: params.slice(), tail, key, template })
 }
 
 /**
@@ -504,8 +499,8 @@ function insert<E extends { readonly key: string }>(sorted: E[], entry: E): E {
 }
 
 function literalChild<T>(node: Node<T>, segment: string): Node<T> {
-  if (node.literals === undefined) {
-    if (node.literalNode === undefined) {
+  if (!node.literals) {
+    if (!node.literalNode) {
       node.literal = segment
       return (node.literalNode = { ...EMPTY_NODE })
     }
@@ -535,13 +530,12 @@ function toSegment(text: string, index: number): string | RouteParam {
 
   const after = decode(parts[3]!)
   const catchAll = parts[1] === '+'
-  let template: Template | undefined
-  if (before || after || catchAll) {
-    // The number sorts the template with more literal text first, as it always
-    // has 10 digits, and JSON keeps one key from being the start of another.
-    const key = 9e9 - before.length - after.length + JSON.stringify([before, after])
-    template = { before, after, key }
-  }
+  // The number sorts the template with more literal text first, as it always
+  // has 10 digits, and JSON keeps one key from being the start of another.
+  const template =
+    before || after || catchAll
+      ? { before, after, key: 9e9 - before.length - after.length + JSON.stringify([before, after]) }
+      : undefined
   return { name: parts[2]!, index, catchAll, template }
 }
 
@@ -570,15 +564,6 @@ function matchesPart(expected: Pattern, segment: string): boolean {
     : typeof expected === 'string'
       ? segment === expected
       : matchesTemplate(expected, segment)
-}
-
-/**
- * A number for the length and last char of a path, which few paths share. The
- * root's empty path gets 0 without reading past its end, which would slow
- * `match` for good.
- */
-function shapeOf(path: string): number {
-  return path.length && path.length * 128 + path.charCodeAt(path.length - 1)
 }
 
 function trimTrailingSlash(path: string): string {

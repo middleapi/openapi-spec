@@ -64,7 +64,7 @@ Each method has its own routes:
 
 ## Path templates
 
-Param names use ASCII letters, digits, `_`, and `-`. Every param needs a non-empty value.
+Param names use ASCII letters, digits, `_`, and `-`. Every param needs a non-empty value. Give each param in a path its own name, as OpenAPI 3.2 requires: for `/orgs/{id}/users/{id}`, only the last `id` is kept.
 
 Supported:
 
