@@ -915,6 +915,45 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
+    it('writes a property that is only null without an enum, which OpenAPI Generator cannot write', () => {
+      const onlyNullProperty = {
+        type: 'boolean',
+        nullable: true,
+        not: { enum: [true, false] },
+      }
+      const property = (value: OpenAPIV3_1.SchemaObject) =>
+        downgradeSchemaV31ToV30({ properties: { a: value } })
+      expect(property({ type: 'null' })).toEqual({ properties: { a: onlyNullProperty } })
+      expect(property({ const: null, description: 'd' })).toEqual({
+        properties: {
+          a: {
+            ...onlyNullProperty,
+            description: 'd',
+          },
+        },
+      })
+      expect(property({ type: 'array', items: { type: 'null' } })).toEqual({
+        properties: {
+          a: {
+            type: 'array',
+            items: onlyNull,
+          },
+        },
+      })
+      expect(property({ type: 'null', not: { minimum: 1 } })).toEqual({
+        properties: {
+          a: {
+            ...onlyNull,
+            not: { minimum: 1 },
+          },
+        },
+      })
+      // 3.0 no longer requires a `readOnly` property in a request, so the `not` would reject more.
+      expect(
+        downgradeSchemaV31ToV30({ not: { properties: { a: { type: 'null', readOnly: true } } } }),
+      ).toEqual({})
+    })
+
     it('turns type null into a nullable type that only null matches', () => {
       expect(Object.keys(downgradeSchemaV31ToV30({ type: 'null' }))).toEqual([
         'type',

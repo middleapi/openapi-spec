@@ -74,9 +74,12 @@ exports[`matches the snapshots of the 3.2 mega document > 3.0 1`] = `
                     "type": "integer",
                   },
                   "none": {
-                    "enum": [
-                      null,
-                    ],
+                    "not": {
+                      "enum": [
+                        true,
+                        false,
+                      ],
+                    },
                     "nullable": true,
                     "type": "boolean",
                   },

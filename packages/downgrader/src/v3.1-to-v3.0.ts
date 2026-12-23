@@ -237,7 +237,7 @@ const SCHEMA_FIELDS = defineFields({
     schema.prefixItems === undefined && !Array.isArray(item) ? convertSchema(item, ctx) : DROP,
   not: convertSchema,
   oneOf: convertBranches,
-  properties: map(convertSchema),
+  properties: map(convertProperty),
   // 3.0 requires at least one entry.
   required: (item) => (Array.isArray(item) && item.length === 0 ? DROP : clone(item)),
   // Kept in place when it names one type besides `null`. `convertType`
@@ -1824,6 +1824,19 @@ function hasNullBranch(branches: unknown): boolean {
     Array.isArray(branches) &&
     branches.some((branch) => isRecord(branch) && hasType(branch.type, 'null'))
   )
+}
+
+// OpenAPI Generator writes an enum of only null as code that does not compile in
+// Java, C#, and Rust, and its TypeScript client stops at one, so a property that
+// only null matches rules out both booleans instead.
+function convertProperty(value: unknown, ctx: Context): unknown {
+  const out = convertSchema(value, ctx)
+  if (!isRecord(out) || !isOnlyNull(out.enum) || out.type !== 'boolean' || out.not !== undefined) {
+    return out
+  }
+  const { enum: _, ...rest } = out
+  const property = { ...rest, not: { enum: [true, false] } }
+  return isLoose(out) ? loosened(property) : property
 }
 
 function convertSchema(value: unknown, ctx: Context): unknown {
