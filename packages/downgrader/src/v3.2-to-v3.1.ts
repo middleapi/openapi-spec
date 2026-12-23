@@ -19,7 +19,6 @@ import {
   list,
   map,
   resolve,
-  resolvePointer,
 } from './shared'
 
 const V32_DIALECT_PREFIX = 'https://spec.openapis.org/oas/3.2/dialect/'
@@ -169,21 +168,22 @@ const DOCUMENT_FIELDS = defineFields({
 })
 
 // 3.1 names a scheme in a security requirement only by its component name,
-// where 3.2 also takes a URI reference to one. Any other name is left out,
-// which asks for less.
-function convertSecurity(value: unknown, ctx: Context): unknown {
+// where 3.2 also takes a URI reference to one. One into this document becomes
+// the name, and any other is left out, which asks for less.
+function convertSecurity(value: unknown): unknown {
   if (!Array.isArray(value)) {
     return clone(value)
   }
-  const schemes = resolvePointer('#/components/securitySchemes', ctx)
-  const isScheme = (name: string): boolean =>
-    isRecord(schemes) && Object.hasOwn(schemes, name) && schemes[name] !== undefined
   return value.map((requirement) =>
     isRecord(requirement)
       ? Object.fromEntries(
-          Object.keys(requirement)
-            .filter((name) => requirement[name] !== undefined && isScheme(name))
-            .map((name) => [name, clone(requirement[name])]),
+          Object.entries(requirement)
+            .filter(([, scopes]) => scopes !== undefined)
+            .map(([name, scopes]) => [
+              name.replace(/^#\/components\/securitySchemes\//, ''),
+              clone(scopes),
+            ])
+            .filter(([name]) => !/[#/:]/.test(name as string)),
         )
       : clone(requirement),
   )
