@@ -196,7 +196,7 @@ export class Router<T> {
       }
     }
     let routes = this.methods.get(method)
-    if (routes === undefined) {
+    if (!routes) {
       routes = {
         root: undefined,
         statics: new Map(),
@@ -325,12 +325,7 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
 
   for (const segment of trimTrailingSlash(prefix).split('/').slice(1).map(toSegment)) {
     if (typeof segment === 'string') {
-      if (
-        literals === head.length &&
-        segment !== '' &&
-        !segment.includes('/') &&
-        !segment.includes('%')
-      ) {
+      if (literals === head.length && segment && !segment.includes('/') && !segment.includes('%')) {
         text += '/' + segment
         literals++
       }
@@ -423,7 +418,7 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
     shared = parts
     if (index === start) {
       first = undefined
-    } else if (first !== undefined) {
+    } else if (first) {
       ;(params ??= []).push(first)
     }
 
@@ -443,10 +438,9 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
           addCatchAll(child, parts, index, data, params, first.template!)
           continue next
         }
-        child =
-          first.template === undefined
-            ? (child.param ??= { ...EMPTY_NODE })
-            : insert((child.templates ??= []), { ...first.template, node: { ...EMPTY_NODE } }).node
+        child = first.template
+          ? insert((child.templates ??= []), { ...first.template, node: { ...EMPTY_NODE } }).node
+          : (child.param ??= { ...EMPTY_NODE })
       }
 
       depth = index + 1
@@ -504,8 +498,8 @@ function insert<E extends { readonly key: string }>(sorted: E[], entry: E): E {
 }
 
 function literalChild<T>(node: Node<T>, segment: string): Node<T> {
-  if (node.literals === undefined) {
-    if (node.literalNode === undefined) {
+  if (!node.literals) {
+    if (!node.literalNode) {
       node.literal = segment
       return (node.literalNode = { ...EMPTY_NODE })
     }
