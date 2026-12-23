@@ -134,6 +134,15 @@ describe('params with text around them in a segment', () => {
     }
   })
 
+  it('keeps two apart whose text around the param reads the same joined', () => {
+    const router = routerOf('/ab{x}', '/a{x}b')
+
+    expectMatches(router, {
+      '/ab1': ['/ab{x}', { x: '1' }],
+      '/a1b': ['/a{x}b', { x: '1' }],
+    })
+  })
+
   it('ignores a later route with the same text around other param names', () => {
     const router = routerOf(
       '/files/{name}.json',
