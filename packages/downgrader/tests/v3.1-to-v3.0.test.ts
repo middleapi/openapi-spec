@@ -922,6 +922,9 @@ describe('downgradeSchemaV31ToV30', () => {
       const property = (value: OpenAPIV3_1.SchemaObject) =>
         downgradeSchemaV31ToV30({ properties: { a: value } })
       expect(property({ type: 'null' })).toEqual({ properties: { a: onlyNullProperty } })
+      // As tsoa writes it.
+      const tsoaNull = { type: 'number', enum: [null], nullable: true } as OpenAPIV3_1.SchemaObject
+      expect(property(tsoaNull)).toEqual({ properties: { a: onlyNullProperty } })
       expect(property({ const: null, description: 'd' })).toEqual({
         properties: {
           a: {
