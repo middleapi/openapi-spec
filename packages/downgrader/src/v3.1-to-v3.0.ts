@@ -1238,12 +1238,8 @@ function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boo
     matching.length === 0
       ? branches.slice(0, 1)
       : matching.filter(
-          (branch, index) =>
-            index === 0 || key === 'oneOf' || !isSameBranch(matching[index - 1], branch),
+          (branch, index) => key === 'oneOf' || !isSameBranch(matching[index - 1], branch),
         )
-  if (kept.length === branches.length && kept.length > 1) {
-    return true
-  }
   out[key] = kept
   if (kept.length > 1) {
     return true
@@ -1677,7 +1673,6 @@ function finishSchema(
   // A nullable enum that lacks null, as many write by hand, rejects null.
   if (
     Array.isArray(type) &&
-    type.length > 1 &&
     hasType(type, 'null') &&
     Array.isArray(out.enum) &&
     !out.enum.includes(null)
