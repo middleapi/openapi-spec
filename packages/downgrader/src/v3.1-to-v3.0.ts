@@ -1232,7 +1232,7 @@ function isSameBranch(a: unknown, b: unknown): boolean {
 // and oapi-codegen then read a file upload, and `mergeNullable` a nullable one
 // as a pair. Returns whether several branches are left.
 function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boolean {
-  const branches = out[key] as unknown[]
+  const branches = key === 'anyOf' ? joinUnions(out) : (out[key] as unknown[])
   const matching = branches.filter((branch) => !matchesNothing(branch))
   const kept =
     matching.length === 0
@@ -1261,6 +1261,23 @@ function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boo
     )
   }
   return false
+}
+
+// The branches of an `anyOf`, where another `anyOf`, as Zod nests one for each
+// `.or()`, gives way to its own branches when it adds nothing else to them.
+// Kiota skips a union inside another. One beside only null stays, since NSwag
+// reads null only from such a pair.
+function joinUnions(out: Record<string, unknown>): unknown[] {
+  const branches = out.anyOf as unknown[]
+  return branches.filter((branch) => !isNullBranch(branch, out)).length < 2
+    ? branches
+    : branches.flatMap((branch) =>
+        isRecord(branch) &&
+        Array.isArray(branch.anyOf) &&
+        hasOnly(branch, (key) => key === 'anyOf' || repeats(out, branch, key))
+          ? branch.anyOf
+          : [branch],
+      )
 }
 
 function matchesNothing(branch: unknown): boolean {

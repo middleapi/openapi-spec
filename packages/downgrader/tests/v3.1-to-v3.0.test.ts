@@ -1427,6 +1427,14 @@ describe('downgradeSchemaV31ToV30', () => {
         { type: 'object', properties: { a: { type: 'string' } } },
         { type: 'object', properties: { b: { type: 'string' } } },
       ]
+      // Zod nests a union for each `.or()`.
+      const array = { type: 'array', items: {} } as const
+      expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: objects }, array] })).toEqual({
+        anyOf: [...objects, array],
+      })
+      expect(
+        downgradeSchemaV31ToV30({ anyOf: [{ anyOf: objects }, array, { type: 'null' }] }),
+      ).toEqual({ anyOf: [...objects, array, onlyNull] })
       expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: objects }, { type: 'null' }] })).toEqual({
         oneOf: [{ anyOf: objects }, onlyNull],
       })
@@ -1743,12 +1751,23 @@ describe('downgradeSchemaV31ToV30', () => {
     }
     expect(downgradeSchemaV31ToV30({ anyOf: [ab, { const: 'c' }] })).toEqual({
       anyOf: [
+        { type: 'string', enum: ['a'], description: 'A' },
+        { type: 'string', enum: ['b', 'c'] },
+      ],
+      type: 'string',
+    })
+    // Its description would be lost.
+    expect(
+      downgradeSchemaV31ToV30({ anyOf: [{ ...ab, description: 'AB' }, { const: 'c' }] }),
+    ).toEqual({
+      anyOf: [
         {
           anyOf: [
             { type: 'string', enum: ['a'], description: 'A' },
             { type: 'string', enum: ['b'] },
           ],
           type: 'string',
+          description: 'AB',
         },
         { type: 'string', enum: ['c'] },
       ],
