@@ -1,10 +1,7 @@
 import type {
-  HeaderObject,
+  ComponentsObject,
   MediaTypeObject,
   OpenAPIObject,
-  ParameterObject,
-  RequestBodyObject,
-  ResponseObject,
   SecuritySchemeObject,
   TagObject,
 } from './v3.2'
@@ -239,30 +236,21 @@ export const wrongVersion = {
   paths: {},
 } satisfies OpenAPIObject
 
-export const referencedRequestContent = {
-  content: {
-    'text/event-stream': { $ref: '#/components/mediaTypes/EventStream' },
-  },
-} satisfies RequestBodyObject
-
-export const referencedResponseContent = {
-  content: {
-    'text/event-stream': { $ref: '#/components/mediaTypes/EventStream' },
-  },
+/** A Reference Object as the Media Type Object of a `content` map. */
+export const contentReferences = {
   headers: {
-    'X-Trace-Id': {
-      content: {
-        'text/plain': { $ref: '#/components/mediaTypes/TraceId' },
-      },
-    },
+    trace: { content: { 'text/plain': { $ref: '#/a' } } },
   },
-} satisfies ResponseObject
-
-export const referencedHeaderContent = {
-  content: {
-    'text/plain': { $ref: '#/components/mediaTypes/TraceId' },
+  parameters: {
+    filter: { content: { 'application/json': { $ref: '#/a' } }, in: 'query', name: 'filter' },
   },
-} satisfies HeaderObject
+  requestBodies: {
+    events: { content: { 'text/event-stream': { $ref: '#/a' } } },
+  },
+  responses: {
+    events: { content: { 'text/event-stream': { $ref: '#/a' } } },
+  },
+} satisfies ComponentsObject
 
 export const deprecatedSecuritySchemes = [
   { deprecated: true, in: 'header', name: 'X-Api-Key', type: 'apiKey' },
@@ -271,9 +259,3 @@ export const deprecatedSecuritySchemes = [
 ] satisfies SecuritySchemeObject[]
 
 export const customTagKind = { kind: 'group', name: 'pets' } satisfies TagObject
-
-export const parameterContentByRef = {
-  content: { 'application/json': { $ref: '#/components/mediaTypes/Filter' } },
-  in: 'query',
-  name: 'filter',
-} satisfies ParameterObject
