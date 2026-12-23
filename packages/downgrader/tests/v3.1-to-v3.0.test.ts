@@ -457,6 +457,27 @@ describe('downgradeSpecV31ToV30', () => {
     })
   })
 
+  it('types a body whose schema only names its media type, as TypeSpec writes a file, as a binary string', () => {
+    const body = (schema: OpenAPIV3_1.SchemaObject): unknown =>
+      downgradeSpecV31ToV30({
+        openapi: '3.1.1',
+        info: { title: 't', version: '1' },
+        components: { requestBodies: { B: { content: { '*/*': { schema } } } } },
+      }).components?.requestBodies?.B
+    const content = (schema: object): object => ({ content: { '*/*': { schema } } })
+    const file = { type: 'string', format: 'binary' }
+    expect(body({ contentMediaType: 'image/png' })).toEqual(content(file))
+    expect(body({ contentMediaType: 'image/png', description: 'd' })).toEqual(
+      content({ ...file, description: 'd' }),
+    )
+    // JSON of any type, and one that may hold more than bytes, keep taking every value.
+    expect(body({ contentMediaType: 'application/json' })).toEqual(content({ format: 'binary' }))
+    expect(body({ contentMediaType: 'image/png', minimum: 1 })).toEqual(
+      content({ format: 'binary', minimum: 1 }),
+    )
+    expect(body({ minimum: 1 })).toEqual(content({ minimum: 1 }))
+  })
+
   it('writes */* as the contentType of an Encoding Object that sets style, explode, or allowReserved', () => {
     // 3.1 ignores contentType there, also its default, and 3.0 ignores the
     // others in multipart instead.
@@ -966,8 +987,9 @@ describe('downgradeSchemaV31ToV30', () => {
       const kept: OpenAPIV3_1.SchemaObject[] = [
         { description: 'd', anyOf: [{ type: 'string', description: 'e' }, { type: 'null' }] },
         { maxLength: 3, anyOf: [{ type: 'string', maxLength: 5 }, { type: 'null' }] },
-        // A `type` beside the pair rejects null, so `nullable` would widen it.
+        // A `type` or `enum` beside the pair rejects null, so `nullable` would widen it.
         { type: 'string', anyOf: [{ type: 'string' }, { type: 'null' }] },
+        { enum: ['a', 1], anyOf: [{ type: 'string', enum: ['a', 1] }, { type: 'null' }] },
         // An enum of null with a type that rejects it is not a null branch.
         { anyOf: [{ type: 'integer' }, { type: 'string', enum: [null] }] },
         { anyOf: [{ type: 'string' }, { type: 'integer', enum: [null] }] },
@@ -1810,6 +1832,19 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('keeps nullable enum branches apart inside a nullable schema, as one enum would reject null', () => {
+    const schema = {
+      type: 'string',
+      nullable: true,
+      anyOf: [
+        { type: 'string', nullable: true, enum: ['a', null] },
+        { type: 'string', nullable: true, enum: ['b', null] },
+        { type: 'string', pattern: '^x' },
+      ],
+    }
+    expect(downgradeSchemaV31ToV30(schema as OpenAPIV3_1.SchemaObject)).toEqual(schema)
+  })
+
   it('keeps a oneOf of literals that share a value whatever the order of its keys', () => {
     // Equal objects match both branches, which the oneOf rejects.
     const objects = { oneOf: [{ const: { a: 1, b: 2 } }, { const: { b: 2, a: 1 } }] }
@@ -2190,6 +2225,14 @@ describe('downgradeSchemaV31ToV30', () => {
         contentMediaType: 'image/png',
       }),
     ).toEqual({ type: 'string', format: 'binary' })
+    // Text in another encoding is not raw bytes.
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'string',
+        contentEncoding: 'base64url',
+        contentMediaType: 'image/png',
+      }),
+    ).toEqual({ type: 'string' })
     // A string with a contentSchema holds structured text, such as JSON in a server-sent event.
     expect(
       downgradeSchemaV31ToV30({
@@ -2800,6 +2843,74 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgradeSchemaV31ToV30({ $ref: '#/$defs/Missing' })).toEqual({
         $ref: '#/$defs/Missing',
       })
+    })
+  })
+
+  describe('$id', () => {
+    const tree = (id: string): OpenAPIV3_1.SchemaObject => ({
+      $id: id,
+      type: 'object',
+      properties: { nodes: { type: 'array', items: { $ref: id } } },
+    })
+    const v30Tree = (ref: string): object => ({
+      type: 'object',
+      properties: { nodes: { type: 'array', items: { $ref: ref } } },
+    })
+
+    it('points a $ref to the $id of the schema around it, as TypeBox writes a recursive schema, at that schema', () => {
+      const input = tree('T0')
+      expect(downgradeSchemaV31ToV30(input)).toEqual(v30Tree('#'))
+      expect(input).toEqual(tree('T0'))
+      // The nearest one counts, as Elysia repeats an `$id` in every use of a schema.
+      expect(
+        downgradeSchemaV31ToV30({
+          $id: 'T0',
+          properties: { 'a/b~c': tree('T0'), 'd': tree('T1') },
+        }),
+      ).toEqual({
+        properties: { 'a/b~c': v30Tree('#/properties/a~1b~0c'), 'd': v30Tree('#/properties/d') },
+      })
+    })
+
+    it('replaces a $ref to an $id in the $defs around it, as TypeBox 1 writes a recursive schema, with its target', () => {
+      expect(downgradeSchemaV31ToV30({ $defs: { Node: tree('Node') }, $ref: 'Node' })).toEqual({
+        type: 'object',
+        properties: { nodes: { type: 'array', items: {} } },
+      })
+    })
+
+    it('points a $ref to the $id of a component at that component', () => {
+      const document = (schemas: Record<string, OpenAPIV3_1.SchemaObject>) =>
+        downgradeSpecV31ToV30({
+          openapi: '3.1.2',
+          info: { title: 't', version: '1' },
+          components: { schemas },
+        }).components?.schemas
+      expect(
+        document({ Tree: tree('T0'), Forest: { type: 'array', items: { $ref: 'T0' } } }),
+      ).toEqual({
+        Tree: v30Tree('#/components/schemas/Tree'),
+        Forest: { type: 'array', items: { $ref: '#/components/schemas/Tree' } },
+      })
+    })
+
+    it('leaves a $ref that names no $id around it as written', () => {
+      expect(
+        downgradeSchemaV31ToV30({
+          properties: { a: tree('T0'), b: { $ref: 'T0' }, c: { $ref: './pet.json' } },
+        }),
+      ).toEqual({
+        properties: { a: v30Tree('#/properties/a'), b: { $ref: 'T0' }, c: { $ref: './pet.json' } },
+      })
+      expect(downgradeSchemaV31ToV30({ $ref: './pet.json' })).toEqual({ $ref: './pet.json' })
+    })
+
+    it('handles a cycle of objects around a $ref to an $id', () => {
+      const input: Record<string, unknown> = { $id: 'T0', properties: { a: { $ref: 'T0' } } }
+      ;(input.properties as Record<string, unknown>).self = input
+      const out = downgradeSchemaV31ToV30(input) as { properties: Record<string, unknown> }
+      expect(out.properties.self).toBe(out)
+      expect(out.properties.a).toEqual({ $ref: '#' })
     })
   })
 

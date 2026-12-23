@@ -157,6 +157,9 @@ const cutHolders = new Set<unknown>()
 // The input of `downgradeSchemaV31ToV30`, whose own keys `$ref`s can point into.
 let schemaRoot: unknown
 
+// Whether a schema holds a `$ref` that is no JSON Pointer, for `pointIdRefs`.
+let hasNamedRef = false
+
 // Pairs of null and a `$ref` that became the `$ref` alone, with their branches.
 const collapsedPairs: [schema: Record<string, unknown>, anyOf: unknown[]][] = []
 
@@ -243,7 +246,7 @@ const ENCODING_FIELDS = defineFields({
 const MEDIA_TYPE_FIELDS = defineFields({
   encoding: map((item, ctx) => convertObject(item, ctx, ENCODING_FIELDS, finishEncoding)),
   examples: map(convertReference),
-  schema: convertSchema,
+  schema: convertBody,
 })
 
 const REQUEST_BODY_FIELDS = defineFields({
@@ -503,6 +506,7 @@ function isTagged(schema: Record<string, unknown>, ctx: Context, seen: Set<unkno
 
 function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
   if (!isInlined(ref, ctx)) {
+    hasNamedRef ||= !ref.startsWith('#')
     for (const key of ['/anyOf/', '/oneOf/']) {
       for (let at = ref.indexOf(key); at !== -1; at = ref.indexOf(key, at + 1)) {
         unionTargets.add(resolvePointer(ref.slice(0, at), ctx))
@@ -1228,11 +1232,11 @@ function mergeNullable(
     // Null matches both, which a `oneOf` rejects.
     !(key === 'oneOf' && other.nullable === true) &&
     !NOT_NULLABLE_KEYWORDS.some((name) => name !== 'enum' && Object.hasOwn(other, name)) &&
-    // An `enum` around the pair would reject the null that this one gains.
-    !(Object.hasOwn(other, 'enum') && Object.hasOwn(out, 'enum')) &&
-    // A `type` beside the pair rejects the null that `nullable` would admit.
+    // A `type` or `enum` beside the pair rejects the null that this one admits.
     names.every(
-      (name) => !Object.hasOwn(out, name) || (name !== 'type' && repeats(out, other, name)),
+      (name) =>
+        !Object.hasOwn(out, name) ||
+        (name !== 'type' && name !== 'enum' && repeats(out, other, name)),
     ) &&
     // `additionalProperties` reads the `properties` beside it.
     !(Object.hasOwn(other, 'additionalProperties') && Object.hasOwn(out, 'properties')) &&
@@ -1687,6 +1691,19 @@ function convertSchema(value: unknown, ctx: Context): unknown {
   return convertObject(value, ctx, SCHEMA_FIELDS, finishSchema, revisitSchema)
 }
 
+// TypeSpec writes a file as a body whose schema only names its media type. Its
+// raw bytes are no JSON value that a `type` could reject, and code generators
+// read a file only from a string.
+function convertBody(value: unknown, ctx: Context): unknown {
+  const out = convertSchema(value, ctx)
+  return isRecord(value) &&
+    typeof value.contentMediaType === 'string' &&
+    !value.contentMediaType.includes('json') &&
+    hasOnly(value, (key) => key === 'contentMediaType' || isInputAnnotation(key))
+    ? { type: 'string', ...(out as object) }
+    : out
+}
+
 function convertParameter(value: unknown, ctx: Context): unknown {
   return convertObject(value, ctx, PARAMETER_FIELDS)
 }
@@ -1806,7 +1823,63 @@ function leadsBack(schema: Record<string, unknown>, ctx: Context): boolean {
   return false
 }
 
+function pointTo(pointer: string, key: string): string {
+  return `${pointer}/${key.replaceAll('~', '~0').replaceAll('/', '~1')}`
+}
+
+function idPointers(schemas: unknown, pointer: string): [id: unknown, pointer: string][] {
+  return isRecord(schemas)
+    ? Object.entries(schemas)
+        .filter(([, schema]) => isRecord(schema) && typeof schema.$id === 'string')
+        .map(([name, schema]) => [(schema as { $id: string }).$id, pointTo(pointer, name)])
+    : []
+}
+
+// TypeBox writes a recursive schema, also in an Elysia document, with a `$ref`
+// to the `$id` of a schema around it or in the `$defs` around it. 3.0 has no
+// `$id`, so each such `$ref`, or one to the `$id` of a component, becomes a
+// JSON Pointer here, in place. Returns whether any did.
+function pointIdRefs(
+  value: unknown,
+  pointer: string,
+  outer: ReadonlyMap<unknown, string>,
+  seen: Set<unknown>,
+): boolean {
+  if (!(isRecord(value) || Array.isArray(value)) || seen.has(value)) {
+    return false
+  }
+  seen.add(value)
+  const node = value as Record<string, unknown>
+  const inner = idPointers(node.$defs, `${pointer}/$defs`)
+  if (typeof node.$id === 'string') {
+    inner.push([node.$id, pointer])
+  }
+  const pointers = inner.length === 0 ? outer : new Map([...outer, ...inner])
+  const target = pointers.get(node.$ref)
+  if (target !== undefined) {
+    node.$ref = target
+  }
+  let changed = target !== undefined
+  for (const key of Object.keys(node)) {
+    changed = pointIdRefs(node[key], pointTo(pointer, key), pointers, seen) || changed
+  }
+  return changed
+}
+
 function downgradeV30(root: unknown, convert: Convert): unknown {
+  const out = convertRoot(root, convert)
+  if (!hasNamedRef) {
+    return out
+  }
+  // Rare, so found while converting, not by a walk before it.
+  const copy = clone(root)
+  const components = isRecord(copy) && isRecord(copy.components) ? copy.components : {}
+  const ids = new Map(idPointers(components.schemas, '#/components/schemas'))
+  return pointIdRefs(copy, '#', ids, new Set()) ? convertRoot(copy, convert) : out
+}
+
+function convertRoot(root: unknown, convert: Convert): unknown {
+  hasNamedRef = false
   try {
     const ctx = createContext(root)
     schemaRoot = convert === convertSchema ? root : undefined
