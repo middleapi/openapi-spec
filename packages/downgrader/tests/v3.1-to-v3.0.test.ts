@@ -955,9 +955,18 @@ describe('downgradeSchemaV31ToV30', () => {
       ).toEqual({
         format: 'int32',
         oneOf: [
-          { type: 'integer', minimum: 1, exclusiveMinimum: true, maximum: 9 },
+          { type: 'integer', format: 'int32', minimum: 1, exclusiveMinimum: true, maximum: 9 },
           { type: 'string', pattern },
         ],
+      })
+      // Only a number format says something about the number.
+      expect(downgradeSchemaV31ToV30({ type: ['number', 'string'], format: 'double' })).toEqual({
+        format: 'double',
+        oneOf: [{ type: 'number', format: 'double' }, { type: 'string' }],
+      })
+      expect(downgradeSchemaV31ToV30({ type: ['integer', 'string'], format: 'uuid' })).toEqual({
+        format: 'uuid',
+        oneOf: [{ type: 'integer' }, { type: 'string' }],
       })
       expect(downgradeSchemaV31ToV30({ type: ['string', 'boolean', 'null'] })).toEqual({
         oneOf: [{ type: 'string' }, { type: 'boolean' }, onlyNull],
