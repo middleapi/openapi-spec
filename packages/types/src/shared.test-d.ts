@@ -148,6 +148,12 @@ export function readResponse(
   return [responses[status], responses[`${status}`]]
 }
 
+/** A response left out with `undefined`, for example by a condition. */
+export const undefinedResponses = {
+  '200': undefined,
+  '4XX': undefined,
+} satisfies OpenAPIV3_0.ResponsesObject satisfies OpenAPIV3_1.ResponsesObject satisfies OpenAPIV3_2.ResponsesObject
+
 export const numericStatusCode = {
   // @ts-expect-error: A numeric status code key is checked like a quoted one.
   200: { descripton: 'misspelled' },
@@ -205,7 +211,8 @@ export const customScheme = {
 
 // The values editors suggest for a field that also accepts any other string.
 type Suggested<T> = T extends string ? (string extends T ? never : T) : never
-type AllSuggested<T> = Record<Suggested<T>, true>
+// `Record<never, true>` would accept any object.
+type AllSuggested<T> = [Suggested<T>] extends [never] ? never : Record<Suggested<T>, true>
 
 export const suggested = {
   $schemaV31: {
@@ -284,6 +291,7 @@ export const uncommonFields = {
       schema: { type: 'integer' },
     },
   },
+  schemas: { id: { oneOf: [{ type: 'integer' }, { type: 'string' }] } },
   securitySchemes: {
     oauth: { description: 'Sign in', flows: {}, type: 'oauth2' },
     oidc: {
