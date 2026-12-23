@@ -3,6 +3,7 @@ import type {
   HeaderObject,
   MediaTypeObject,
   OpenAPIObject,
+  ParameterObject,
   RequestBodyObject,
   ResponseObject,
   ResponsesObject,
@@ -304,3 +305,9 @@ export const customFormat = {
 } satisfies SchemaObject
 
 export const customTagKind = { kind: 'group', name: 'pets' } satisfies TagObject
+
+export const parameterContentByRef = {
+  content: { 'application/json': { $ref: '#/components/mediaTypes/Filter' } },
+  in: 'query',
+  name: 'filter',
+} satisfies ParameterObject

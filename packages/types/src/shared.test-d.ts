@@ -1,0 +1,149 @@
+import type * as OpenAPIV3_0 from '@openapi-spec/types/v3.0'
+import type * as OpenAPIV3_1 from '@openapi-spec/types/v3.1'
+import type * as OpenAPIV3_2 from '@openapi-spec/types/v3.2'
+
+// Values that more than one version accepts.
+
+/** A Reference Object everywhere all versions allow one. */
+export const references = {
+  callbacks: {
+    byRef: { $ref: '#/a' },
+    onEvent: {
+      '{$url}': {
+        parameters: [{ $ref: '#/a' }],
+        post: {
+          callbacks: { byRef: { $ref: '#/a' } },
+          parameters: [{ $ref: '#/a' }],
+          requestBody: { $ref: '#/a' },
+          responses: { '200': { $ref: '#/a' }, '4XX': { $ref: '#/a' }, 'default': { $ref: '#/a' } },
+        },
+      },
+    },
+  },
+  examples: { byRef: { $ref: '#/a' } },
+  headers: {
+    byRef: { $ref: '#/a' },
+    inline: { examples: { byRef: { $ref: '#/a' } }, schema: { $ref: '#/a' } },
+  },
+  links: { byRef: { $ref: '#/a' } },
+  parameters: {
+    byRef: { $ref: '#/a' },
+    inline: {
+      examples: { byRef: { $ref: '#/a' } },
+      in: 'query',
+      name: 'inline',
+      schema: { $ref: '#/a' },
+    },
+  },
+  requestBodies: { byRef: { $ref: '#/a' } },
+  responses: {
+    byRef: { $ref: '#/a' },
+    inline: {
+      content: {
+        'multipart/form-data': {
+          encoding: { file: { headers: { byRef: { $ref: '#/a' } } } },
+          examples: { byRef: { $ref: '#/a' } },
+          schema: { $ref: '#/a' },
+        },
+      },
+      description: 'OK',
+      headers: { byRef: { $ref: '#/a' } },
+      links: { byRef: { $ref: '#/a' } },
+    },
+  },
+  schemas: {
+    byRef: { $ref: '#/a' },
+    inline: {
+      additionalProperties: { $ref: '#/a' },
+      allOf: [{ $ref: '#/a' }],
+      anyOf: [{ $ref: '#/a' }],
+      items: { $ref: '#/a' },
+      not: { $ref: '#/a' },
+      oneOf: [{ $ref: '#/a' }],
+      properties: { byRef: { $ref: '#/a' } },
+    },
+  },
+  securitySchemes: { byRef: { $ref: '#/a' } },
+} satisfies OpenAPIV3_0.ComponentsObject satisfies OpenAPIV3_1.ComponentsObject satisfies OpenAPIV3_2.ComponentsObject
+
+/** Every keyword of JSON Schema Draft 2020-12. */
+export const everyKeyword = {
+  $anchor: 'keywords',
+  $comment: 'Not a realistic schema.',
+  $defs: { any: true },
+  $dynamicAnchor: 'node',
+  $dynamicRef: '#node',
+  $id: 'https://example.com/schemas/keywords',
+  $ref: '#/$defs/any',
+  $schema: 'https://json-schema.org/draft/2020-12/schema',
+  $vocabulary: { 'https://json-schema.org/draft/2020-12/vocab/core': true },
+  additionalProperties: false,
+  allOf: [true],
+  anyOf: [true],
+  const: 'a',
+  contains: true,
+  contentEncoding: 'base64',
+  contentMediaType: 'application/json',
+  contentSchema: { type: 'object' },
+  default: 'a',
+  dependentRequired: { a: ['b'] },
+  dependentSchemas: { a: true },
+  deprecated: true,
+  description: 'Every keyword',
+  else: true,
+  enum: ['a'],
+  examples: ['a'],
+  exclusiveMaximum: 2,
+  exclusiveMinimum: 0,
+  format: 'uuid',
+  if: true,
+  items: true,
+  maxContains: 1,
+  maxItems: 1,
+  maxLength: 1,
+  maxProperties: 1,
+  maximum: 1,
+  minContains: 1,
+  minItems: 1,
+  minLength: 1,
+  minProperties: 1,
+  minimum: 1,
+  multipleOf: 1,
+  not: false,
+  oneOf: [true],
+  pattern: '^a$',
+  patternProperties: { '^a': true },
+  prefixItems: [true],
+  properties: { a: true },
+  propertyNames: true,
+  readOnly: true,
+  required: ['a'],
+  then: true,
+  title: 'Keywords',
+  type: ['string', 'null'],
+  unevaluatedItems: true,
+  unevaluatedProperties: true,
+  uniqueItems: true,
+  writeOnly: true,
+} satisfies OpenAPIV3_1.SchemaObject satisfies OpenAPIV3_2.SchemaObject
+
+// TypeScript infers this array as `({ apiKey: never[]; oauth?: undefined } | ...)[]`,
+// so a Security Requirement Object has to accept `undefined`.
+const security = [{ apiKey: [] }, { oauth: ['read:pets'] }]
+
+export const securityFromVariable = [
+  { security } satisfies Partial<OpenAPIV3_0.OperationObject>,
+  { security } satisfies OpenAPIV3_1.OperationObject,
+  { security } satisfies OpenAPIV3_2.OperationObject,
+]
+
+// `Object.keys(responses)` gives `string`, so readers index with a number or a cast.
+export function readResponse(
+  responses:
+    | OpenAPIV3_0.ResponsesObject
+    | OpenAPIV3_1.ResponsesObject
+    | OpenAPIV3_2.ResponsesObject,
+  status: number,
+) {
+  return [responses[status], responses[`${status}`]]
+}

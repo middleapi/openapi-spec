@@ -648,40 +648,64 @@ function isUnevaluatedAdditional(schema: Record<string, unknown>): boolean {
   )
 }
 
-// The names allowed by a `propertyNames` holding only an `enum`, or a `const`
-// for a single name, and annotations, as Zod and Valibot write a record with
-// enum or literal keys, when no other keyword names properties. Each becomes a
-// property of its own, which 3.0 can express. A reusable enum is a `$ref` to it.
+// The names allowed by a `propertyNames` that lists them, as Zod and Valibot
+// write a record with enum or literal keys, when no other keyword names
+// properties. Each becomes a property of its own, which 3.0 can express. A
+// reusable enum is a `$ref` to it.
 function enumNames(schema: Record<string, unknown>, ctx: Context): string[] | undefined {
   // Followed alone or beside annotations, such as the `description` Zod writes
   // for a described use, since other keywords beside it narrow the names
   // further. A target that is a `$ref` again holds no names here.
   const ref = getRef(schema.propertyNames)
-  const names =
+  const values = listedValues(
     ref !== undefined && isAnnotatedRef(schema.propertyNames as Record<string, unknown>)
       ? resolvePointer(ref, ctx)
-      : schema.propertyNames
-  if (!isRecord(names)) {
-    return undefined
-  }
-  // An `enum` beside a `const` allows only the names in both, so both stay as before.
-  const values =
-    names.const === undefined ? names.enum : names.enum === undefined ? [names.const] : undefined
+      : schema.propertyNames,
+  )
   if (
-    !Array.isArray(values) ||
+    values === undefined ||
     schema.properties !== undefined ||
     schema.patternProperties !== undefined ||
     schema.unevaluatedProperties !== undefined ||
-    schema.additionalProperties === false ||
-    !(names.type === undefined || names.type === 'string') ||
-    !hasOnly(
-      names,
-      (name) => name === 'enum' || name === 'const' || name === 'type' || isInputAnnotation(name),
-    )
+    schema.additionalProperties === false
   ) {
     return undefined
   }
   return values.filter((name) => typeof name === 'string')
+}
+
+// The values of an `enum`, a `const`, or an `anyOf` of those, as Zod writes a
+// union of literals, beside only annotations and `type: "string"`.
+function listedValues(schema: unknown): unknown[] | undefined {
+  if (
+    !isRecord(schema) ||
+    !(schema.type === undefined || schema.type === 'string') ||
+    !hasOnly(
+      schema,
+      (key) =>
+        key === 'enum' ||
+        key === 'const' ||
+        key === 'anyOf' ||
+        key === 'type' ||
+        isInputAnnotation(key),
+    )
+  ) {
+    return undefined
+  }
+  const { anyOf, const: value, enum: values } = schema
+  const items = anyOf ?? values ?? [value]
+  // Two of them together allow only the values in both.
+  if (
+    !Array.isArray(items) ||
+    [anyOf, value, values].filter((item) => item !== undefined).length !== 1
+  ) {
+    return undefined
+  }
+  if (anyOf === undefined) {
+    return items
+  }
+  const lists = items.map(listedValues)
+  return lists.every((names) => names !== undefined) ? lists.flat() : undefined
 }
 
 // Whether removing `key` from `schema` lets it accept more values. Property
