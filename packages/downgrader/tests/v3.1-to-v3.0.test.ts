@@ -854,6 +854,34 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgradeSchemaV31ToV30({ type: type.slice(0, 5) })).toHaveProperty('anyOf')
     })
 
+    it('drops a union of every type, as Connect writes a google.protobuf.Value', () => {
+      const branches = [
+        { type: 'null' },
+        { type: 'number' },
+        { type: 'string', title: 'Text' },
+        { type: 'boolean' },
+        { type: 'array' },
+        { type: 'object', additionalProperties: true },
+      ] as const
+      for (const key of ['anyOf', 'oneOf']) {
+        const union = (...members: object[]) =>
+          downgradeSchemaV31ToV30({ description: 'Any JSON', [key]: members })
+        expect(union(...branches)).toEqual({ description: 'Any JSON' })
+        // Each of these rejects a value.
+        expect(union(...branches.slice(1))).toHaveProperty(key)
+        expect(
+          union(...branches.slice(0, 5), { type: 'object', additionalProperties: false }),
+        ).toHaveProperty(key)
+        expect(
+          union(...branches.slice(0, 4), { type: 'array', minItems: 1 }, { type: 'object' }),
+        ).toHaveProperty(key)
+      }
+      // An integer matches two branches, so this one rejects it.
+      expect(downgradeSchemaV31ToV30({ oneOf: [...branches, { type: 'integer' }] })).toHaveProperty(
+        'oneOf',
+      )
+    })
+
     it('moves the object keywords into the object branch, as WordPress writes a theme feature', () => {
       const properties = { 'default-image': { type: 'string' } } as const
       expect(

@@ -1056,17 +1056,6 @@ function repeatsType(schema: Record<string, unknown>, ctx: Context): boolean {
   )
 }
 
-// Whether it takes any value because its `type` lists every type, as Payload
-// writes a JSON field. ogen stops at a union of them all, and other generators
-// write a class for it.
-function listsEveryType(schema: Record<string, unknown>): boolean {
-  return (
-    Array.isArray(schema.type) &&
-    EVERY_TYPE.every((item) => hasType(schema.type, item)) &&
-    hasOnly(schema, (key) => key === 'type' || isInputAnnotation(key))
-  )
-}
-
 // 3.0 takes one type, which `SCHEMA_FIELDS` keeps, and marks null with
 // `nullable` instead.
 function convertType(out: Record<string, unknown>, type: unknown): void {
@@ -1384,6 +1373,10 @@ function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boo
   }
   const matching = [...others, ...nulls]
   const kept = matching.length === 0 ? branches.slice(0, 1) : matching
+  if (takesAnyValue(kept, out)) {
+    delete out[key]
+    return false
+  }
   out[key] = kept
   if (kept.length > 1) {
     return true
@@ -1441,6 +1434,35 @@ function withoutNull(schema: Record<string, unknown>): Record<string, unknown> {
     rest.enum = rest.enum.filter((value) => value !== null)
   }
   return rest
+}
+
+// Whether the branches are one for each type, as Payload writes a JSON field in
+// a `type` list and Connect a `google.protobuf.Value`. NSwag reads such a union
+// as its first branch, ogen stops at it, and others write a class for it.
+function takesAnyValue(branches: unknown[], out: Record<string, unknown>): boolean {
+  return (
+    branches.length === EVERY_TYPE.length &&
+    EVERY_TYPE.every((type) =>
+      branches.some((branch) =>
+        type === 'null' ? isNullBranch(branch, out) : takesWholeType(branch, type),
+      ),
+    )
+  )
+}
+
+function takesWholeType(branch: unknown, type: string): boolean {
+  return (
+    isRecord(branch) &&
+    branch.type === type &&
+    hasOnly(
+      branch,
+      (key) =>
+        key === 'type' ||
+        isAnnotation(key) ||
+        ((key === 'items' || key === 'additionalProperties') &&
+          (branch[key] === true || isEmptyRecord(branch[key]))),
+    )
+  )
 }
 
 function isPlain(branch: unknown, type: string): boolean {
@@ -1893,11 +1915,7 @@ function finishSchema(
     out.enum = [...out.enum, null]
     loose = true
   }
-  if (
-    listsEveryType(schema) ||
-    repeatsType(schema, ctx) ||
-    getAnnotatedRef(schema, ctx) !== undefined
-  ) {
+  if (repeatsType(schema, ctx) || getAnnotatedRef(schema, ctx) !== undefined) {
     delete out.type
   } else {
     convertType(out, type)
