@@ -1472,8 +1472,7 @@ function mergeNullable(
       (Array.isArray(other.allOf) && other.allOf.some((member) => keptRejectsNull(member, ctx)))
     ) {
       // Null once, since `oneOf` rejects a value that matches two branches.
-      const nullBranch = branches.find((branch) => isNullBranch(branch, out))
-      out.oneOf = branches[0] === other ? [other, nullBranch] : [nullBranch, other]
+      out.oneOf = branches.slice(0, 2)
       delete out.anyOf
     } else if (
       ref !== undefined &&
