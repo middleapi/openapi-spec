@@ -212,13 +212,12 @@ export class Router<T> {
       return undefined
     }
 
+    const { root, statics, shapes } = routes
     const path = trimTrailingSlash(pathname)
-    // Read once: a smaller `match` leaves V8 room to inline `shapeOf` on misses.
-    const statics = routes.statics
 
     // No static path holds `%`, so a path with it never matches here, and
     // neither does one whose shape no static path has.
-    if (routes.shapes.has(shapeOf(path))) {
+    if (shapes.has(shapeOf(path))) {
       const data = statics.get(path)
       // A route's data can be `undefined` too.
       if (data !== undefined || statics.has(path)) {
@@ -239,7 +238,6 @@ export class Router<T> {
     }
 
     // A method with only static routes has no tree to look in.
-    const root = routes.root
     if (root === undefined) {
       return undefined
     }
@@ -671,13 +669,10 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
     }
   }
 
-  // An index loop, unlike `for...of`, keeps `find` small enough for V8 to
-  // inline it into `match`.
-  const catchAlls = node.catchAlls
-  if (catchAlls !== undefined) {
-    for (let i = 0; i < catchAlls.length; i++) {
-      if (matchesCatchAll(catchAlls[i]!, segments, index)) {
-        return catchAlls[i]
+  if (node.catchAlls !== undefined) {
+    for (const route of node.catchAlls) {
+      if (matchesCatchAll(route, segments, index)) {
+        return route
       }
     }
   }
@@ -695,9 +690,9 @@ function findTemplate<T>(
   index: number,
 ): Route<T> | undefined {
   const segment = segments[index]!
-  for (let i = 0; i < templates.length; i++) {
-    if (matchesTemplate(templates[i]!, segment)) {
-      const route = find(templates[i]!.node, segments, index + 1)
+  for (const template of templates) {
+    if (matchesTemplate(template, segment)) {
+      const route = find(template.node, segments, index + 1)
       if (route !== undefined) {
         return route
       }
