@@ -96,13 +96,10 @@ interface MethodRoutes<T> {
    */
   readonly statics: Map<string, T>
   /**
-   * The `shapeOf` each path in `statics`, so that most request paths for routes
-   * with params skip hashing to look there. Building it costs more than a cold
-   * start gains back, so it waits for the tree to serve `FILTER_AFTER` requests.
+   * What `shapeOf` gives for each path in `statics`, so that most request paths
+   * for routes with params skip hashing to look there.
    */
-  filter: Set<number> | undefined
-  /** The requests the tree has served without `filter`. */
-  unfiltered: number
+  readonly shapes: Set<number>
 }
 
 /** A literal segment's decoded text, or a param, with the template around it, if any. */
@@ -133,8 +130,6 @@ const ENCODED =
  * with groups for its `+`, if any, and its name.
  */
 const PARAM = /\{(\+?)([\w-]+)\}/
-
-const FILTER_AFTER = 1024
 
 /** Nodes are copies of this, which V8 makes in one step, where an object literal adds each key in turn. */
 const EMPTY_NODE: Readonly<Node<never>> = {
@@ -194,8 +189,7 @@ export class Router<T> {
       routes = {
         root: undefined,
         statics: new Map(),
-        filter: undefined,
-        unfiltered: 0,
+        shapes: new Set(),
       }
       this.methods.set(method, routes)
     }
@@ -203,9 +197,7 @@ export class Router<T> {
       ;((routes.root ??= { ...EMPTY_NODE }).pending ??= []).push(path, data, undefined)
     } else if (!routes.statics.has(key)) {
       routes.statics.set(key, data)
-      // Rebuilding the filter instead would cost a pass over every static path
-      // for each route added between requests, as lazy routers do.
-      routes.filter?.add(shapeOf(key))
+      routes.shapes.add(shapeOf(key))
     }
   }
 
@@ -225,9 +217,8 @@ export class Router<T> {
     const statics = routes.statics
 
     // No static path holds `%`, so a path with it never matches here, and
-    // neither does one whose shape the filter lacks.
-    const filter = routes.filter
-    if (filter === undefined || filter.has(shapeOf(path))) {
+    // neither does one whose shape no static path has.
+    if (routes.shapes.has(shapeOf(path))) {
       const data = statics.get(path)
       // A route's data can be `undefined` too.
       if (data !== undefined || statics.has(path)) {
@@ -238,9 +229,9 @@ export class Router<T> {
     // A path without `%2F` decodes whole, as static paths are kept, and splits
     // into its decoded segments. A path with `%2F` or a malformed escape stays
     // as it is, and its segments decode one at a time. A regex finds `%2F` in
-    // one pass, where `includes` costs more with each `%` in the path. The
-    // filter is not used here: hashing decoded strings as well slows `shapeOf`
-    // for every request.
+    // one pass, where `includes` costs more with each `%` in the path. `shapes`
+    // is not used here: reading decoded strings as well slows `shapeOf` for
+    // every request.
     const encoded = path.includes('%')
     const decoded = encoded && !/%2f/i.test(path) ? decode(path) : path
     if (decoded !== path && statics.has(decoded)) {
@@ -255,10 +246,6 @@ export class Router<T> {
 
     if (root.pending !== undefined) {
       expand(root, root.pending, 1)
-    }
-
-    if (filter === undefined && ++routes.unfiltered >= FILTER_AFTER) {
-      routes.filter = new Set([...statics.keys()].map(shapeOf))
     }
 
     const segments = split(decoded, encoded && decoded === path)
