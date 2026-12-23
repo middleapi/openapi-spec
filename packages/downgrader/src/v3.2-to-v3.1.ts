@@ -180,10 +180,10 @@ function convertSecurity(value: unknown): unknown {
           Object.entries(requirement)
             .filter(([, scopes]) => scopes !== undefined)
             .map(([name, scopes]) => [
-              name.replace('#/components/securitySchemes/', ''),
+              name.replace(/^#\/components\/securitySchemes\//, ''),
               clone(scopes),
             ])
-            .filter(([name]) => !/[#/]/.test(name as string)),
+            .filter(([name]) => !/[#/:]/.test(name as string)),
         )
       : clone(requirement),
   )

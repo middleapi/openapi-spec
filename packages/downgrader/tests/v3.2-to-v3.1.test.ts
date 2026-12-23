@@ -447,7 +447,7 @@ describe('downgradeSpecV32ToV31', () => {
           get: {
             security: [
               { 'key': [], 'https://example.com/openapi.json#/components/securitySchemes/key': [] },
-              { './other': [] },
+              { 'other#/components/securitySchemes/key': [], 'urn:example:key': [] },
               // A name with no scheme stays, as it does in 3.0.
               { missing: [] },
             ],
