@@ -1830,7 +1830,7 @@ function isFinished(out: Record<string, unknown>, schema: Record<string, unknown
   return (
     typeof schema.type === 'string' &&
     schema.type !== 'null' &&
-    (out.items !== undefined || (schema.items === undefined && schema.type !== 'array'))
+    (schema.type !== 'array' || out.items !== undefined)
   )
 }
 
