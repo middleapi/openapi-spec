@@ -74,10 +74,10 @@ interface Node<T> {
   route: Route<T> | undefined
   /**
    * The split path, data, and params so far of each route waiting here, before
-   * a part with `{` once decoded, in the order they were added. They go in once
-   * a request needs the tree past this node, so a cold start builds only the
-   * params its requests need. At the root, new routes wait with their path not
-   * split yet. A flat list is cheaper to add to than an object per route.
+   * a param, in the order they were added. They go in once a request needs the
+   * tree past this node, so a cold start builds only the params its requests
+   * need. At the root, new routes wait with their path not split yet. A flat
+   * list is cheaper to add to than an object per route.
    */
   pending: unknown[] | undefined
 }
