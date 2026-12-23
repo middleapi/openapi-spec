@@ -60,6 +60,7 @@ describe('params with text around them in a segment', () => {
       '/q/{a}.{b}',
       '/p/{name}-{version}.zip',
       '/a/{x}{y}',
+      '/a/{x}{{y}',
       '/{a}-{b}-{c}',
       '/f/{+p}/{a}.{b}',
       '/f/{+p}/x/{a}.{b}/y',
@@ -79,10 +80,11 @@ describe('params with text around them in a segment', () => {
   })
 
   it('accepts one param in a segment beside braces that are not a param', () => {
-    expectMatches(routerOf('/a/{x}.{}', '/b/{x}.{y', '/c/{x}/{y}.{z'), {
+    expectMatches(routerOf('/a/{x}.{}', '/b/{x}.{y', '/c/{x}/{y}.{z', '/d/{{x}}'), {
       '/a/1.%7B%7D': ['/a/{x}.{}', { x: '1' }],
       '/b/1.%7By': ['/b/{x}.{y', { x: '1' }],
       '/c/1/2.%7Bz': ['/c/{x}/{y}.{z', { x: '1', y: '2' }],
+      '/d/%7B1%7D': ['/d/{{x}}', { x: '1' }],
     })
   })
 
