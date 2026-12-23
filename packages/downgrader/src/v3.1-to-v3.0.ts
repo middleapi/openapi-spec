@@ -1121,7 +1121,10 @@ function canJoin(
 // Only null matches the branch, as `{ type: "null" }` becomes, and its other
 // keywords repeat the schema around it, or only document null, as Lithic and
 // Mailgun write a `description` of the null case.
-function isNullBranch(value: unknown, out: Record<string, unknown>): boolean {
+function isNullBranch(
+  value: unknown,
+  out: Record<string, unknown>,
+): value is Record<string, unknown> {
   return (
     isRecord(value) &&
     value.nullable === true &&
@@ -1299,14 +1302,20 @@ function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boo
   const matching = branches.filter(
     (branch) => !matchesNothing(branch) && !(hasNumber && isPlain(branch, 'integer')),
   )
+  // Null goes last. Before the others, mock servers and documentation answer with
+  // it, and the `unknown` of Hey API's Zod schemas matches first. It is a copy,
+  // since a null shared with a property is rewritten there.
+  const ordered = [
+    ...matching.filter((branch) => !isNullBranch(branch, out)),
+    ...matching.filter((branch) => isNullBranch(branch, out)).map((branch) => ({ ...branch })),
+  ]
   const kept =
-    matching.length === 0
+    ordered.length === 0
       ? branches.slice(0, 1)
-      : matching.filter(
-          (branch, index) => key === 'oneOf' || !isSameBranch(matching[index - 1], branch),
+      : ordered.filter(
+          (branch, index) => key === 'oneOf' || !isSameBranch(ordered[index - 1], branch),
         )
-  // A copy, since a null shared with a property is rewritten there.
-  out[key] = kept.map((branch) => (isNullBranch(branch, out) ? { ...(branch as object) } : branch))
+  out[key] = kept
   if (kept.length > 1) {
     return true
   }
@@ -1463,8 +1472,7 @@ function mergeNullable(
       (Array.isArray(other.allOf) && other.allOf.some((member) => keptRejectsNull(member, ctx)))
     ) {
       // Null once, since `oneOf` rejects a value that matches two branches.
-      const nullBranch = branches.find((branch) => isNullBranch(branch, out))
-      out.oneOf = branches[0] === other ? [other, nullBranch] : [nullBranch, other]
+      out.oneOf = branches.slice(0, 2)
       delete out.anyOf
     } else if (
       ref !== undefined &&
