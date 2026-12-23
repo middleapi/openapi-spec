@@ -14,7 +14,6 @@ import {
   HTTP_METHODS,
   inline,
   isNotExtension,
-  isPath,
   isRecord,
   list,
   map,
@@ -322,7 +321,7 @@ const DOCUMENT_FIELDS = defineFields({
   components: (item, ctx) => convertObject(item, ctx, COMPONENTS_FIELDS),
   info: (item, ctx) => convertObject(item, ctx, INFO_FIELDS, finishSummary),
   jsonSchemaDialect: DROP,
-  paths: map(convertPathItem, isPath),
+  paths: map(convertPathItem, isNotExtension),
   security: convertSecurity,
   webhooks: DROP,
 })

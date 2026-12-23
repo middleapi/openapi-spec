@@ -595,6 +595,20 @@ describe('downgradeSpecV31ToV30', () => {
     })
   })
 
+  it('converts a path that lacks its slash', () => {
+    const responses = {
+      200: {
+        description: 'OK',
+        content: { 'text/plain': { schema: { type: ['string', 'null'] } } },
+      },
+    }
+    const out = convert({ paths: { pets: { get: { responses } } } } as any)
+    expect(out.paths).toHaveProperty('pets.get.responses.200.content.text/plain.schema', {
+      type: 'string',
+      nullable: true,
+    })
+  })
+
   it('copies extensions in paths, responses, and callbacks as they are', () => {
     const extension = { $ref: '#/paths/~1a', get: {} }
     const operation = { responses: { 'x-a': extension }, callbacks: { cb: { 'x-a': extension } } }

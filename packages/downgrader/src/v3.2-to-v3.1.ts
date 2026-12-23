@@ -14,7 +14,6 @@ import {
   HTTP_METHODS,
   inline,
   isNotExtension,
-  isPath,
   isRecord,
   list,
   map,
@@ -160,7 +159,7 @@ const DOCUMENT_FIELDS = defineFields({
   components: (item, ctx) => convertObject(item, ctx, COMPONENTS_FIELDS),
   jsonSchemaDialect: (item) =>
     typeof item === 'string' && item.startsWith(V32_DIALECT_PREFIX) ? V31_DIALECT : clone(item),
-  paths: map(convertPathItem, isPath),
+  paths: map(convertPathItem, isNotExtension),
   security: convertSecurity,
   servers: convertServers,
   tags: list(convertTag),

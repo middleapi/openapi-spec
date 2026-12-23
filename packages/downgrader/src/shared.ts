@@ -209,10 +209,6 @@ export function list(convert: Convert): Convert {
       : clone(value)
 }
 
-export function isPath(key: string): boolean {
-  return key.startsWith('/')
-}
-
 export function isNotExtension(key: string): boolean {
   return !key.startsWith('x-')
 }
