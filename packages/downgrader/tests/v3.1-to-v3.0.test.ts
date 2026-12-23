@@ -3830,6 +3830,9 @@ describe('downgradeSchemaV31ToV30', () => {
       // Nothing matches the first branch of these, so they are null alone.
       Never: { type: 'null', enum: ['x'] },
       Target: { oneOf: [ref('Never'), { type: 'null' }] },
+      Text: { type: 'string', enum: [null] },
+      Part: { enum: [null], not: {} },
+      Others: { oneOf: [ref('Text'), ref('Part'), { type: 'null' }] },
       Sibling: { oneOf: [{ ...ref('NullEnum'), not: {} }, { type: 'null' }] },
     }
     expect(convert({ components: { schemas: schemas as any } }).components?.schemas).toEqual({
@@ -3841,6 +3844,9 @@ describe('downgradeSchemaV31ToV30', () => {
       Alone: ref('NullEnum'),
       Never: { type: 'string', enum: ['x'], allOf: [{ not: {} }] },
       Target: { oneOf: [ref('Never'), none] },
+      Text: { type: 'string', enum: [null] },
+      Part: { ...none, not: {} },
+      Others: { oneOf: [ref('Text'), ref('Part'), none] },
       Sibling: neverBoolean,
     })
   })
