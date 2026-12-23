@@ -186,14 +186,14 @@ describe('Router', () => {
     it('matches segments after it', () => {
       const router = routerOf(
         '/files/{+path}/raw',
-        '/files/{+path}/history',
+        '/files/{+path}/log',
         '/{name}/{+rest}',
         '/blobs/{+path}/{version}',
       )
 
       expectMatches(router, {
         '/files/a/b/raw': ['/files/{+path}/raw', { path: 'a/b' }],
-        '/files/a/b/history': ['/files/{+path}/history', { path: 'a/b' }],
+        '/files/a/b/log': ['/files/{+path}/log', { path: 'a/b' }],
         '/files/raw': ['/{name}/{+rest}', { name: 'files', rest: 'raw' }],
         '/files/a/draw': ['/{name}/{+rest}', { name: 'files', rest: 'a/draw' }],
         '/files/a/RAW': ['/{name}/{+rest}', { name: 'files', rest: 'a/RAW' }],
