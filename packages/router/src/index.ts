@@ -73,16 +73,17 @@ interface Node<T> {
    * The split path, data, and params so far of each route waiting here, before
    * a part with `{` once decoded, in the order they were added. They go in once
    * a request needs the tree past this node, so a cold start builds only the
-   * params its requests need.
+   * params its requests need. At the root, new routes wait with their path not
+   * split yet. A flat list is cheaper to add to than an object per route.
    */
   pending: unknown[] | undefined
 }
 
 interface MethodRoutes<T> {
   /**
-   * The tree, built by the first request that a static route does not
-   * answer. Without it, as for a method with only static routes, a miss skips
-   * `split` and `find`.
+   * The tree of the routes not in `statics`, which all wait at its root until a
+   * request that no static route answers. Without it, as for a method with
+   * only static routes, a miss skips `split` and `find`.
    */
   root: Node<T> | undefined
   /**
@@ -100,12 +101,6 @@ interface MethodRoutes<T> {
   filter: Uint8Array | undefined
   /** The requests the tree has served without `filter`. */
   unfiltered: number
-  /**
-   * The path, data, and `undefined` params of each other route, in the order
-   * they were added, until a request looks up this method's tree. A flat list
-   * is cheaper to add to than an object per route.
-   */
-  pending: unknown[]
 }
 
 /** A literal segment's decoded text, or a param, with the template around it, if any. */
@@ -193,12 +188,11 @@ export class Router<T> {
         statics: new Map(),
         filter: undefined,
         unfiltered: 0,
-        pending: [],
       }
       this.methods.set(method, routes)
     }
     if (key === undefined) {
-      routes.pending.push(path, data, undefined)
+      ;((routes.root ??= { ...EMPTY_NODE }).pending ??= []).push(path, data, undefined)
     } else if (!routes.statics.has(key)) {
       routes.statics.set(key, data)
       // Rebuilding the filter instead would cost a pass over every static path
@@ -247,16 +241,14 @@ export class Router<T> {
       return { data: statics.get(decoded) as T, params: undefined }
     }
 
-    // Adds the routes in `pending` to the tree, each up to where it waits.
-    if (routes.pending.length > 0) {
-      expand((routes.root ??= { ...EMPTY_NODE }), routes.pending, 1)
-      routes.pending = []
-    }
-
     // A method with only static routes has no tree to look in.
     const root = routes.root
     if (root === undefined) {
       return undefined
+    }
+
+    if (root.pending !== undefined) {
+      expand(root, root.pending, 1)
     }
 
     if (filter === undefined && ++routes.unfiltered >= FILTER_AFTER) {
