@@ -993,10 +993,8 @@ function repeatsType(schema: Record<string, unknown>, ctx: Context): boolean {
 // writes a JSON field. ogen stops at a union of them all, and other generators
 // write a class for it.
 function listsEveryType(schema: Record<string, unknown>): boolean {
-  const { type } = schema
   return (
-    Array.isArray(type) &&
-    EVERY_TYPE.every((item) => hasType(type, item)) &&
+    EVERY_TYPE.every((item) => hasType(schema.type, item)) &&
     hasOnly(schema, (key) => key === 'type' || isInputAnnotation(key))
   )
 }
