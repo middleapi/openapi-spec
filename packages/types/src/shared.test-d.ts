@@ -139,9 +139,10 @@ export const securityFromVariable = [
 
 // `Object.keys(responses)` gives `string`, so readers index with a number or a cast.
 export function readResponse(
-  responses: OpenAPIV3_0.ResponsesObject &
-    OpenAPIV3_1.ResponsesObject &
-    OpenAPIV3_2.ResponsesObject,
+  responses:
+    | OpenAPIV3_0.ResponsesObject
+    | OpenAPIV3_1.ResponsesObject
+    | OpenAPIV3_2.ResponsesObject,
   status: number,
 ) {
   return [responses[status], responses[`${status}`]]
