@@ -1457,6 +1457,15 @@ describe('downgradeSchemaV31ToV30', () => {
         description: 'd',
         anyOf: [ref, onlyNull],
       })
+      // Two descriptions of null keep the first, since a `oneOf` rejects null twice.
+      const twoNulls = [
+        { type: 'null' as const, description: 'a' },
+        { type: 'null' as const, description: 'b' },
+      ]
+      const schemas = { Pet: { type: 'object' as const }, Owner: { anyOf: [ref, ...twoNulls] } }
+      expect(convert({ components: { schemas } }).components?.schemas?.Owner).toEqual({
+        oneOf: [ref, { ...onlyNull, description: 'a' }],
+      })
       // As utoipa writes it. Another description around the pair keeps both.
       const utoipa = { oneOf: [{ type: 'null' as const }, { ...ref, description: 'd' }] }
       expect(downgradeSchemaV31ToV30(utoipa)).toEqual({ description: 'd', oneOf: [ref, onlyNull] })
