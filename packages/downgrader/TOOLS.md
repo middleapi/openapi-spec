@@ -33,8 +33,7 @@ Four shapes come up often:
 ### datamodel-code-generator
 
 - Reads a required property with `nullable: true` as never null. Pass `--strict-nullable`. Even then, it leaves null out of an array item or map value that is a nullable array or record.
-- Writes the null branch of a property as a model named after the property, which renames a component of that name that comes later, such as `Company` to `Company1`.
-- Makes a discriminator's tag required when the tag has a `default`, such as Pydantic's `Literal["a"] = "a"`. With `msgspec.Struct` output, it writes `const` values as `Enum`s, which msgspec refuses for a number or boolean, in a union with another string or integer, or as the tag of a union of structs. Pass `--enum-field-as-literal one` to avoid all of these.
+- Writes the null branch of a property as a model named after the property, which renames a component of that name that comes later, such as `Company` to `Company1`. It also makes a discriminator's tag required when the tag has a `default`, such as Pydantic's `Literal["a"] = "a"`. With `msgspec.Struct` output, it writes `const` values as `Enum`s, which msgspec refuses for a number or boolean, in a union with another string or integer, or as the tag of a union of structs. Pass `--enum-field-as-literal one` to avoid all of these.
 
 ### `@effect/openapi-generator` 4.1
 
@@ -145,6 +144,7 @@ We tried 7.28 for the entries marked with it, and 7.26 for the others.
 - `java` with `native` or `jersey3` coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`.
 - `java` and `go` (7.28) do not compile a `default` beside a union of several types, such as `z.union([z.string(), z.number()]).default("a")`.
 - `csharp` (7.28) does not compile a union with an `enum` in a branch.
+- `java` (7.28) does not compile an `anyOf` with a map in a branch, such as `extra` in the 400 response of a Litestar API.
 - `java` with `native` or `jersey3` rejects null in a tuple with a nullable member.
 - `php` throws on an array whose items are a `$ref` with siblings, and `rust-server` (7.28) writes no code for one.
 - `csharp` breaks on a string `const` with a `format`.
