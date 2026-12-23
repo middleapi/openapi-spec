@@ -598,11 +598,11 @@ function toSegment(text: string, index: number): Segment {
   const after = decode(parts[3]!)
   let template: Template | undefined
   if (before || after) {
-    // The first character sorts the template with more literal text first,
-    // and JSON keeps one key from being the start of another.
+    // The first character sorts the template with more literal text first (a
+    // path is too short to wrap it), and JSON keeps one key from being the
+    // start of another.
     const key =
-      String.fromCharCode(Math.max(0, 65535 - before.length - after.length)) +
-      JSON.stringify([before, after])
+      String.fromCharCode(65535 - before.length - after.length) + JSON.stringify([before, after])
     template = { before, after, key }
   }
   return { name: parts[2]!, index, catchAll: parts[1] === '+', template }

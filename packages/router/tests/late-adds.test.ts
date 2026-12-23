@@ -215,7 +215,8 @@ describe('routes added after requests', () => {
       router.match('GET', `/teams/${id}`)
     }
     router.add('GET', '/users/you', '/users/you')
-    router.add('GET', '/users/them', '/users/them')
+    // written differently from the path that requests for it use
+    router.add('GET', '/users/th%65m/', '/users/them')
 
     expectMatches(router, {
       '/users/1': ['/users/{id}', { id: '1' }],

@@ -10,6 +10,7 @@ describe('params with text around them in a segment', () => {
       '/v{version}/ping',
       '/reports/getEmailActivityCounts(period={period})',
       '/x{id}x',
+      '/abb{id}',
     )
 
     expectMatches(router, {
@@ -36,6 +37,8 @@ describe('params with text around them in a segment', () => {
       '/xxx': ['/x{id}x', { id: 'x' }],
       '/xx': undefined,
       '/x': undefined,
+      // starts like `abb`, and has it further on
+      '/axb-abb1': undefined,
     })
   })
 
@@ -132,6 +135,15 @@ describe('params with text around them in a segment', () => {
         '/x-x/b': ['/{a}-x/{c}', { a: 'x', c: 'b' }],
       })
     }
+  })
+
+  it('keeps two apart whose text around the param reads the same joined', () => {
+    const router = routerOf('/ab{x}', '/a{x}b')
+
+    expectMatches(router, {
+      '/ab1': ['/ab{x}', { x: '1' }],
+      '/a1b': ['/a{x}b', { x: '1' }],
+    })
   })
 
   it('ignores a later route with the same text around other param names', () => {
