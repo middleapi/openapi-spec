@@ -1661,7 +1661,7 @@ function finishSchema(
   if (
     Array.isArray(type) &&
     type.length > 1 &&
-    type.includes('null') &&
+    hasType(type, 'null') &&
     Array.isArray(out.enum) &&
     !out.enum.includes(null)
   ) {

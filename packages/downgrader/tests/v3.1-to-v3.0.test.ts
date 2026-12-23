@@ -4742,6 +4742,11 @@ describe('unusual input', () => {
       type: 'string',
       nullable: true,
     })
+    expect(downgradeSchemaV31ToV30({ type: ['string', null], enum: ['a'] } as never)).toEqual({
+      type: 'string',
+      nullable: true,
+      enum: ['a', null],
+    })
     expect(downgradeSchemaV31ToV30({ type: [null] } as never)).toEqual(
       downgradeSchemaV31ToV30({ type: ['null'] }),
     )
