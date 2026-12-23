@@ -764,7 +764,8 @@ export interface EncodingObject extends SpecificationExtensions {
    * ignored if the request body media type is not
    * `application/x-www-form-urlencoded` or `multipart/form-data`. If a value
    * is explicitly defined, then the value of `contentType` (implicit or
-   * explicit) SHALL be ignored.
+   * explicit) SHALL be ignored. No percent-encoding is applied in
+   * `multipart/form-data`, whatever this field says.
    *
    * @default false
    */
@@ -1173,7 +1174,10 @@ export interface SchemaObjectFields<T = unknown> {
   $schema?: string | undefined
   /**
    * A URI identifying the schema resource. The nearest parent `$id` serves as
-   * the base URI for relative references within the schema.
+   * the base URI for relative references within the schema. This includes
+   * `#/components/...`, which then points into this schema instead of the
+   * OpenAPI document. References from outside to anything inside the schema
+   * SHOULD start from its `$id`.
    */
   $id?: string | undefined
   /**

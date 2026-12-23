@@ -475,6 +475,11 @@ export type ParameterLocation = 'cookie' | 'header' | 'path' | 'query'
  *   using form parameters; the representation of nested array or object
  *   properties is not defined (`query`).
  *
+ * With `"spaceDelimited"`, `"pipeDelimited"` and `"deepObject"`, names and
+ * values that contain the delimiter need an extra escape convention of your
+ * own. It is RECOMMENDED to document that convention or to avoid these
+ * styles.
+ *
  * @see {@link https://spec.openapis.org/oas/v3.0.4.html#style-values}
  */
 export type ParameterStyle =

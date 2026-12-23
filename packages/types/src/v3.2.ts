@@ -440,6 +440,11 @@ export type ParameterLocation = 'cookie' | 'header' | 'path' | 'query' | 'querys
  *   but with name-value pairs separated by `; ` and without percent-encoding
  *   or other escaping applied (`cookie`); new in OpenAPI 3.2.
  *
+ * With `"spaceDelimited"`, `"pipeDelimited"` and `"deepObject"`, names and
+ * values that contain the delimiter need an extra escape convention of your
+ * own. It is RECOMMENDED to document that convention or to avoid these
+ * styles.
+ *
  * @see {@link https://spec.openapis.org/oas/v3.2.1.html#style-values}
  */
 export type ParameterStyle =
@@ -769,7 +774,8 @@ export interface EncodingObject extends SpecificationExtensions {
    * media type. This field SHALL be ignored if the media type is not
    * `application/x-www-form-urlencoded` or `multipart/form-data`. If a value
    * is explicitly defined, then the value of `contentType` (implicit or
-   * explicit) SHALL be ignored.
+   * explicit) SHALL be ignored. No percent-encoding is applied in
+   * `multipart/form-data`, whatever this field says.
    *
    * @default false
    */
@@ -1138,7 +1144,10 @@ export interface SchemaObjectFields<T = unknown> {
   $schema?: string | undefined
   /**
    * A URI identifying the schema resource. The nearest parent `$id` serves as
-   * the base URI for relative references within the schema.
+   * the base URI for relative references within the schema. This includes
+   * `#/components/...`, which then points into this schema instead of the
+   * OpenAPI document. References to anything inside the schema MUST start from
+   * its nearest `$id`.
    */
   $id?: string | undefined
   /**
