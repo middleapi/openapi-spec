@@ -1008,9 +1008,17 @@ function convertType(out: Record<string, unknown>, type: unknown): void {
   } else if (rest.length > 1) {
     // Code generators ignore `nullable` inside an `anyOf` branch, so null gets its own.
     // Many read the keywords beside the `anyOf` as part of every branch, or not at all.
+    // OpenAPI Generator writes code that does not compile for an `enum` there.
     addAnyOf(out, [
       ...rest.map((item) => {
         const branch: Record<string, unknown> = { type: item }
+        if (Array.isArray(out.enum)) {
+          const values = out.enum.filter((value) => isOfType(value, item))
+          if (values.length === 0) {
+            return { not: {} }
+          }
+          branch.enum = values
+        }
         for (const key of TYPE_KEYWORDS.get(item) ?? []) {
           if (out[key] !== undefined) {
             branch[key] = out[key]
@@ -1023,6 +1031,7 @@ function convertType(out: Record<string, unknown>, type: unknown): void {
       }),
       ...(nullable ? [onlyNull()] : []),
     ])
+    delete out.enum
     for (const key of [...TYPE_KEYWORDS.values()].flat()) {
       delete out[key]
     }
@@ -1583,6 +1592,11 @@ function sharedType(values: unknown[]): string | undefined {
   return values.every((value) => valueType(value) === type) ? type : undefined
 }
 
+function isOfType(value: unknown, type: string): boolean {
+  const own = valueType(value)
+  return own === type || (own === 'integer' && type === 'number')
+}
+
 function holdsOnly(value: unknown, name: string): boolean {
   return isRecord(value) && typeof value[name] === 'string' && hasOnly(value, (key) => key === name)
 }
@@ -1712,11 +1726,6 @@ function finishSchema(
     type = [type, 'null'].flat()
     loose = true
   }
-  if (repeatsType(schema, ctx)) {
-    delete out.type
-  } else {
-    convertType(out, type)
-  }
   // A nullable enum that lacks null, as many write by hand, rejects null.
   if (
     Array.isArray(type) &&
@@ -1726,6 +1735,11 @@ function finishSchema(
   ) {
     out.enum = [...out.enum, null]
     loose = true
+  }
+  if (repeatsType(schema, ctx)) {
+    delete out.type
+  } else {
+    convertType(out, type)
   }
   // Only null matches it. `enum` is set again to follow `type` and `nullable`.
   if (out.type === undefined && isOnlyNull(out.enum)) {
