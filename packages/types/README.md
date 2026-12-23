@@ -81,10 +81,10 @@ for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, Pat
 
 ### Working with other libraries
 
-- A document, operation or schema that you write with `satisfies` instead of a type annotation keeps its exact type, which most libraries accept without the casts below.
 - An imported `openapi.json` needs a cast, `json as OpenAPIObject`, because TypeScript reads its values as plain `string`. So does a document, or a part of it such as an operation, that comes from or goes to a library with its own types, such as NestJS or `openapi-types`. If the cast fails too, go through `unknown`: `doc as unknown as OpenAPIObject`.
 - Schemas from other libraries, or passed to them, often need a cast: `z.toJSONSchema(user) as SchemaObject`.
 - Tools that take `Record<string, unknown>` reject `doc` itself but accept a copy, `{ ...doc }`.
+- What you write yourself needs few of these casts and copies if you use `satisfies` instead of a type annotation: the value keeps its exact type, which most libraries accept.
 
 ### Typing extension fields
 
