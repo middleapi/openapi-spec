@@ -5540,6 +5540,22 @@ describe('unusual input', () => {
     expect(downgradeSchemaV31ToV30({ type: null } as never)).toEqual({})
   })
 
+  it('reads a union branch of `type: null` as "null"', () => {
+    for (const key of ['anyOf', 'oneOf']) {
+      const union = (type: unknown) =>
+        downgradeSchemaV31ToV30({
+          [key]: [{ type: 'string' }, { type: 'number' }, { type, description: 'd' }],
+        })
+      expect(union(null)).toEqual(union('null'))
+    }
+    // A `type` left empty beside other keywords says nothing about null.
+    expect(
+      downgradeSchemaV31ToV30({
+        anyOf: [{ type: 'string' }, { type: null, properties: { a: {} } }],
+      } as never),
+    ).toEqual({ anyOf: [{ type: 'string' }, { properties: { a: {} } }] })
+  })
+
   it('keeps own __proto__ keys as keys', () => {
     const out = downgradeSchemaV31ToV30(
       JSON.parse(
