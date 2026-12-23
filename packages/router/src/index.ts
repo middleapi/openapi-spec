@@ -261,11 +261,9 @@ export class Router<T> {
 
     // `split` takes the first char for a `/`, so `*users/1`, which Node accepts
     // in a request, would match `/users/{id}`.
-    if (found === undefined || pathname[0] !== '/') {
-      return undefined
-    }
-
-    return { data: found.data, params: found.params && toParams(found, segments) }
+    return found && pathname[0] === '/'
+      ? { data: found.data, params: found.params && toParams(found, segments) }
+      : undefined
   }
 }
 
@@ -693,23 +691,17 @@ function matchesCatchAll<T>(
   // The catch-all param needs a segment. Its text starts the first of its
   // segments and ends the last, which leaves a non-empty value between them
   // unless it takes just one.
-  if (
-    end <= index ||
+  let matches =
+    end > index &&
     (end === index + 1
-      ? !matchesTemplate(template, segments[index]!)
-      : !segments[index]!.startsWith(template.before) ||
-        !segments[end - 1]!.endsWith(template.after))
-  ) {
-    return false
+      ? matchesTemplate(template, segments[index]!)
+      : segments[index]!.startsWith(template.before) && segments[end - 1]!.endsWith(template.after))
+
+  for (let i = 0; matches && i < tail.length; i++) {
+    matches = matchesPart(tail[i], segments[end + i]!)
   }
 
-  for (let i = 0; i < tail.length; i++) {
-    if (!matchesPart(tail[i], segments[end + i]!)) {
-      return false
-    }
-  }
-
-  return true
+  return matches
 }
 
 function toParams<T>(route: Route<T>, segments: readonly string[]): Record<string, string> {
