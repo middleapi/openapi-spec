@@ -308,9 +308,8 @@ const DOCUMENT_FIELDS = defineFields({
 // A `$ref` into a removed part, `$defs`, or `definitions`, or into any `items`,
 // `additionalItems`, or `additionalProperties`, which the conversion can
 // replace with another schema, is replaced by its target, unless it already
-// dangles. So is one
-// that percent-encodes a character, which `find` decodes, as it can hide
-// those segments, such as `#/%24defs/Pet`. The segment after
+// dangles. So is one that percent-encodes a character, which `find` decodes,
+// as it can hide those segments, such as `#/%24defs/Pet`. The segment after
 // `#/components/<type>/` is a name, so a component named `items` is not one.
 function isInlined(ref: string, ctx: Context): boolean {
   let keywords = ref
@@ -1318,63 +1317,19 @@ function enumUnionType(branches: unknown): string | undefined {
 // Zod, Valibot, TypeBox and GrowthBook write a union of literals as an `anyOf`
 // of `const`s, GitHub as a `oneOf`, and ArkType and TypeBox a nullable one
 // with null beside them. Code generators read the union of one-value enums
-// this becomes as a string or as a union of one-value types, so the enums
-// become one, which they read as an enum. A `oneOf` rejects a value that two
-// branches share.
+// this becomes as a string or as a union of one-value types, so the enums of
+// each type become one, which they read as an enum. With no other branch left,
+// it takes the place of the union. In a union with other types too, as Zod
+// writes `'a' | 'b' | number`, and utoipa the unit variants of a Rust enum
+// beside its other variants, `scalarOneOf` can then make a `oneOf` of scalars.
+// A `oneOf` rejects a value that two branches share.
 function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void {
   const branches = out[key] as unknown[]
-  const enums = branches.filter((branch) => !isNullBranch(branch, out))
-  const type = enumUnionType(enums)
-  if ((out.type !== undefined && out.type !== type) || out.enum !== undefined) {
-    return
-  }
-  if (type === undefined) {
-    mergeEnumsByType(out, key)
-    return
-  }
-  const values: unknown[] = []
-  const seen = new Set<unknown>()
-  for (const branch of enums as Record<string, unknown>[]) {
-    if (
-      !Array.isArray(branch.enum) ||
-      !Object.keys(branch).every(
-        (name) => name === 'type' || name === 'enum' || repeats(out, branch, name),
-      )
-    ) {
-      return
-    }
-    for (const value of branch.enum) {
-      if (mayRepeatUnseen(key, value)) {
-        return
-      }
-      const valueKey = jsonKey(value)
-      if (!seen.has(valueKey)) {
-        seen.add(valueKey)
-        values.push(value)
-      } else if (key === 'oneOf') {
-        return
-      }
-    }
-  }
-  const merged = { type, enum: values }
-  if (enums.length < branches.length) {
-    const nulls = branches.filter((branch) => isNullBranch(branch, out))
-    out[key] = isNullBranch(branches[0], out) ? [...nulls, merged] : [merged, ...nulls]
-  } else {
-    delete out[key]
-    Object.assign(out, merged)
-  }
-}
-
-// Zod, ArkType and Valibot write a union of literals of several types, or of
-// literals and other types, as `'a' | 'b' | number`, with a branch for each
-// literal, and utoipa so writes the unit variants of a Rust enum beside its
-// other variants. The enums of each type become one, so `scalarOneOf` can then
-// make a `oneOf` of a union of scalars.
-function mergeEnumsByType(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void {
-  const branches = out[key] as unknown[]
   // Only two enums can merge, which most unions, such as a nullable pair, lack.
-  if (branches.filter((branch) => Array.isArray((branch as { enum?: unknown })?.enum)).length < 2) {
+  if (
+    out.enum !== undefined ||
+    branches.filter((branch) => Array.isArray((branch as { enum?: unknown })?.enum)).length < 2
+  ) {
     return
   }
   const merged = new Map<unknown, { enum: unknown[]; seen: Set<unknown> }>()
@@ -1385,6 +1340,7 @@ function mergeEnumsByType(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'):
       typeof branch.type !== 'string' ||
       !Array.isArray(branch.enum) ||
       branch.nullable === true ||
+      !(out.type === undefined || out.type === branch.type) ||
       !Object.keys(branch).every(
         (name) => name === 'type' || name === 'enum' || repeats(out, branch, name),
       )
@@ -1411,8 +1367,11 @@ function mergeEnumsByType(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'):
       }
     }
   }
-  if (result.length < branches.length) {
+  if (result.length > 1) {
     out[key] = result
+  } else {
+    delete out[key]
+    Object.assign(out, result[0])
   }
 }
 

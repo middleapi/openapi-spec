@@ -1743,16 +1743,15 @@ describe('downgradeSchemaV31ToV30', () => {
         { title: 'C', type: 'string', enum: ['c'] },
       ],
     })
-    // Enums of one type with another keyword among them, or with no `type`, stay.
+    // An enum with another keyword, or with no `type`, stays.
     expect(
       downgradeSchemaV31ToV30({
         anyOf: [{ const: 'a' }, { const: 'b', description: 'B' }, { const: 'c' }, { type: 'null' }],
       }),
     ).toEqual({
       anyOf: [
-        { type: 'string', enum: ['a'] },
+        { type: 'string', enum: ['a', 'c'] },
         { description: 'B', type: 'string', enum: ['b'] },
-        { type: 'string', enum: ['c'] },
         onlyNull,
       ],
     })
