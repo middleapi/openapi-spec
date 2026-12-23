@@ -192,7 +192,7 @@ const ANNOTATION_KEYWORDS = new Set([
 const convertUnion = list(convertSchema)
 const convertTaggedUnion = list(convertTaggedBranch)
 const convertCallback = map(convertPathItem, isNotExtension)
-const convertContent = map(convertMediaType)
+const convertMediaTypes = map(convertMediaType)
 const convertReference = refOr(clone)
 
 const SCHEMA_FIELDS = defineFields({
@@ -1738,6 +1738,27 @@ function convertParameter(value: unknown, ctx: Context): unknown {
 function convertMediaType(value: unknown, ctx: Context): unknown {
   return convertObject(value, ctx, MEDIA_TYPE_FIELDS)
 }
+
+// 3.1 writes a file as a body with no schema, or an empty one, since its media
+// type says enough. OpenAPI Generator leaves out such a body in 3.0, which
+// marks a file with a binary string.
+function convertContent(value: unknown, ctx: Context): unknown {
+  const out = convertMediaTypes(value, ctx)
+  if (isRecord(out)) {
+    for (const [name, mediaType] of Object.entries(out)) {
+      if (BINARY_MEDIA_TYPE.test(name) && isRecord(mediaType)) {
+        const { schema = {} } = mediaType
+        if (isRecord(schema) && hasOnly(schema, isAnnotation)) {
+          out[name] = { ...mediaType, schema: { type: 'string', format: 'binary', ...schema } }
+        }
+      }
+    }
+  }
+  return out
+}
+
+const BINARY_MEDIA_TYPE =
+  /^(?:(?:audio|font|image|video)\/|application\/(?:octet-stream|pdf|zip|vnd\.openxmlformats))/i
 
 // 3.1 ignores `contentType`, also its default, where `style`, `explode`, or
 // `allowReserved` is set, and 3.0 ignores those in `multipart` instead, so
