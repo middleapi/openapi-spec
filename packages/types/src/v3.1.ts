@@ -932,7 +932,8 @@ export interface LinkObject extends SpecificationExtensions {
   /**
    * The name of an existing, resolvable OAS operation, as defined with a
    * unique `operationId`. This field is mutually exclusive of the
-   * `operationRef` field.
+   * `operationRef` field, which is preferred in a description split over several
+   * documents, where operation ids can clash.
    */
   operationId?: string | undefined
   /**
