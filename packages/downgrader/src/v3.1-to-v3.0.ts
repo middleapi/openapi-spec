@@ -39,9 +39,8 @@ const RESTRICTING_KEYWORDS = new Set([
   'unevaluatedProperties',
 ])
 
-const REMOVED_KEYWORDS = [
-  ...RESTRICTING_KEYWORDS,
-  // Annotations and identifiers 3.0 lacks.
+// Keywords 3.0 lacks that restrict nothing.
+const IDENTIFIER_KEYWORDS = new Set([
   '$anchor',
   '$comment',
   '$defs',
@@ -49,11 +48,16 @@ const REMOVED_KEYWORDS = [
   '$id',
   '$schema',
   '$vocabulary',
+  // The draft-07 name of `$defs`, which 2020-12 still reads.
+  'definitions',
+])
+
+const REMOVED_KEYWORDS = [
+  ...RESTRICTING_KEYWORDS,
+  ...IDENTIFIER_KEYWORDS,
   'contentEncoding',
   'contentMediaType',
   'contentSchema',
-  // The draft-07 name of `$defs`, which 2020-12 still reads.
-  'definitions',
   // Draft-07 writes the items after a tuple in it.
   'additionalItems',
   // Rewritten by `finishSchema`.
@@ -142,9 +146,9 @@ const nullPairs = new Map<object, Record<string, unknown>>()
 const nullableUnions: [schema: Record<string, unknown>, input: object, key: 'anyOf' | 'oneOf'][] =
   []
 
-// Input schemas whose `anyOf` or `oneOf` a `$ref` kept as written points
-// into. They keep it, so the `$ref` still resolves.
-const unionTargets = new Set<unknown>()
+// Input schemas whose `allOf`, `anyOf` or `oneOf` a `$ref` kept as written
+// points into. They keep every branch, so the `$ref` still resolves to the same one.
+const branchTargets = new Set<unknown>()
 
 // Converted schemas with an `allOf`, whose empty members, such as one that
 // held only the `if` and `then` 3.0 lacks, match every value, and Redocly
@@ -152,10 +156,6 @@ const unionTargets = new Set<unknown>()
 // cycle can meet a member before its conversion is done, and `mergeNullable`
 // can empty one, as an `anyOf` of such a member and null.
 const allOfSchemas: [schema: Record<string, unknown>, input: object][] = []
-
-// Input schemas whose `allOf` a `$ref` kept as written points into. They keep
-// every member, so the `$ref` still resolves to the same one.
-const allOfTargets = new Set<unknown>()
 
 // Input schemas a `$ref` kept as written points to, for `scalarOneOf`.
 const refTargets = new Set<unknown>()
@@ -462,17 +462,6 @@ function convertTaggedBranch(value: unknown, ctx: Context): unknown {
 // Auth and OpenAI write one, restricts nothing more, unless a 3.0-style
 // `nullable` lets the target take null in 3.0. The `$ref` then stays bare, not
 // an `allOf` with nothing beside it.
-const IDENTIFIER_KEYWORDS = new Set([
-  '$anchor',
-  '$comment',
-  '$defs',
-  '$dynamicAnchor',
-  '$id',
-  '$schema',
-  '$vocabulary',
-  'definitions',
-])
-
 function isRemovedBesideRef(value: Record<string, unknown>, key: string, ctx: Context): boolean {
   return (
     IDENTIFIER_KEYWORDS.has(key) ||
@@ -577,13 +566,10 @@ function markLoose(schema: unknown): void {
 function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
   if (!isInlined(ref, ctx)) {
     hasNamedRef ||= !ref.startsWith('#')
-    for (const key of ['/anyOf/', '/oneOf/']) {
+    for (const key of ['/allOf/', '/anyOf/', '/oneOf/']) {
       for (let at = ref.indexOf(key); at !== -1; at = ref.indexOf(key, at + 1)) {
-        unionTargets.add(resolvePointer(ref.slice(0, at), ctx))
+        branchTargets.add(resolvePointer(ref.slice(0, at), ctx))
       }
-    }
-    for (let at = ref.indexOf('/allOf/'); at !== -1; at = ref.indexOf('/allOf/', at + 1)) {
-      allOfTargets.add(resolvePointer(ref.slice(0, at), ctx))
     }
     const target = resolvePointer(ref, ctx)
     refTargets.add(target)
@@ -2457,7 +2443,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
       }
     }
     for (const [schema, input, key] of nullableUnions) {
-      if (!unionTargets.has(input) && dropBranches(schema, key)) {
+      if (!branchTargets.has(input) && dropBranches(schema, key)) {
         const isTarget = refTargets.has(input)
         mergeEnums(schema, key)
         const branches = schema[key]
@@ -2474,7 +2460,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
       if (
         Array.isArray(schema.allOf) &&
         schema.allOf.some(isEmptyRecord) &&
-        !allOfTargets.has(input)
+        !branchTargets.has(input)
       ) {
         const members = schema.allOf.filter((member) => !isEmptyRecord(member))
         if (members.length === 0) {
@@ -2524,9 +2510,8 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     nullableUnions.length = 0
     maybeOnlyNull.length = 0
     withDefault.length = 0
-    unionTargets.clear()
+    branchTargets.clear()
     allOfSchemas.length = 0
-    allOfTargets.clear()
     refTargets.clear()
     cutHolders.clear()
     collapsedPairs.length = 0
