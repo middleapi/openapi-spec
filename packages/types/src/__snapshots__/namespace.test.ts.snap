@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`keeps the required fields and string values of OpenAPIV3_0 1`] = `
+exports[`keeps the required fields and union members of OpenAPIV3_0 1`] = `
 [
   "ApiKeySecuritySchemeObject: in, name, type",
   "AuthorizationCodeOAuthFlowObject: authorizationUrl, scopes, tokenUrl",
@@ -12,28 +12,30 @@ exports[`keeps the required fields and string values of OpenAPIV3_0 1`] = `
   "InfoObject: title, version",
   "LicenseObject: name",
   "OAuth2SecuritySchemeObject: flows, type",
+  "OAuthFlowObject: AuthorizationCodeOAuthFlowObject, ClientCredentialsOAuthFlowObject, ImplicitOAuthFlowObject, PasswordOAuthFlowObject",
   "OAuthFlowObjectBase: scopes",
   "OpenAPIObject: info, openapi, paths",
   "OpenIdConnectSecuritySchemeObject: openIdConnectUrl, type",
   "OperationObject: responses",
-  "ParameterLocation: cookie, header, path, query",
+  "ParameterLocation: "cookie", "header", "path", "query"",
   "ParameterObject: in, name",
-  "ParameterStyle: deepObject, form, label, matrix, pipeDelimited, simple, spaceDelimited",
+  "ParameterStyle: "deepObject", "form", "label", "matrix", "pipeDelimited", "simple", "spaceDelimited"",
   "PasswordOAuthFlowObject: scopes, tokenUrl",
-  "QueryParameterStyle: deepObject, form, pipeDelimited, spaceDelimited",
+  "QueryParameterStyle: "deepObject", "form", "pipeDelimited", "spaceDelimited"",
   "ReferenceObject: $ref",
   "RequestBodyObject: content",
   "ResponseObject: description",
-  "SchemaObjectFormat: binary, byte, date, date-time, double, email, float, hostname, int32, int64, ipv4, ipv6, password, uri, uuid",
-  "SchemaObjectType: array, boolean, integer, number, object, string",
-  "SecuritySchemeType: apiKey, http, oauth2, openIdConnect",
+  "SchemaObjectFormat: "binary", "byte", "date", "date-time", "double", "email", "float", "hostname", "int32", "int64", "ipv4", "ipv6", "password", "uri", "uuid", string & {}",
+  "SchemaObjectType: "array", "boolean", "integer", "number", "object", "string"",
+  "SecuritySchemeObject: ApiKeySecuritySchemeObject, HttpSecuritySchemeObject, OAuth2SecuritySchemeObject, OpenIdConnectSecuritySchemeObject",
+  "SecuritySchemeType: "apiKey", "http", "oauth2", "openIdConnect"",
   "ServerObject: url",
   "ServerVariableObject: default",
   "TagObject: name",
 ]
 `;
 
-exports[`keeps the required fields and string values of OpenAPIV3_1 1`] = `
+exports[`keeps the required fields and union members of OpenAPIV3_1 1`] = `
 [
   "ApiKeySecuritySchemeObject: in, name, type",
   "AuthorizationCodeOAuthFlowObject: authorizationUrl, scopes, tokenUrl",
@@ -46,27 +48,30 @@ exports[`keeps the required fields and string values of OpenAPIV3_1 1`] = `
   "LicenseObject: name",
   "MutualTlsSecuritySchemeObject: type",
   "OAuth2SecuritySchemeObject: flows, type",
+  "OAuthFlowObject: AuthorizationCodeOAuthFlowObject, ClientCredentialsOAuthFlowObject, ImplicitOAuthFlowObject, PasswordOAuthFlowObject",
   "OAuthFlowObjectBase: scopes",
   "OpenAPIObject: info, openapi",
   "OpenIdConnectSecuritySchemeObject: openIdConnectUrl, type",
-  "ParameterLocation: cookie, header, path, query",
+  "ParameterLocation: "cookie", "header", "path", "query"",
   "ParameterObject: in, name",
-  "ParameterStyle: deepObject, form, label, matrix, pipeDelimited, simple, spaceDelimited",
+  "ParameterStyle: "deepObject", "form", "label", "matrix", "pipeDelimited", "simple", "spaceDelimited"",
   "PasswordOAuthFlowObject: scopes, tokenUrl",
-  "QueryParameterStyle: deepObject, form, pipeDelimited, spaceDelimited",
+  "QueryParameterStyle: "deepObject", "form", "pipeDelimited", "spaceDelimited"",
   "ReferenceObject: $ref",
   "RequestBodyObject: content",
   "ResponseObject: description",
-  "SchemaObjectFormat: date, date-time, double, duration, email, float, hostname, idn-email, idn-hostname, int32, int64, ipv4, ipv6, iri, iri-reference, json-pointer, password, regex, relative-json-pointer, time, uri, uri-reference, uri-template, uuid",
-  "SchemaObjectType: array, boolean, integer, null, number, object, string",
-  "SecuritySchemeType: apiKey, http, mutualTLS, oauth2, openIdConnect",
+  "SchemaObject: SchemaObjectFields<T>, false, true",
+  "SchemaObjectFormat: "date", "date-time", "double", "duration", "email", "float", "hostname", "idn-email", "idn-hostname", "int32", "int64", "ipv4", "ipv6", "iri", "iri-reference", "json-pointer", "password", "regex", "relative-json-pointer", "time", "uri", "uri-reference", "uri-template", "uuid", string & {}",
+  "SchemaObjectType: "array", "boolean", "integer", "null", "number", "object", "string"",
+  "SecuritySchemeObject: ApiKeySecuritySchemeObject, HttpSecuritySchemeObject, MutualTlsSecuritySchemeObject, OAuth2SecuritySchemeObject, OpenIdConnectSecuritySchemeObject",
+  "SecuritySchemeType: "apiKey", "http", "mutualTLS", "oauth2", "openIdConnect"",
   "ServerObject: url",
   "ServerVariableObject: default",
   "TagObject: name",
 ]
 `;
 
-exports[`keeps the required fields and string values of OpenAPIV3_2 1`] = `
+exports[`keeps the required fields and union members of OpenAPIV3_2 1`] = `
 [
   "ApiKeySecuritySchemeObject: in, name, type",
   "AuthorizationCodeOAuthFlowObject: authorizationUrl, scopes, tokenUrl",
@@ -80,22 +85,25 @@ exports[`keeps the required fields and string values of OpenAPIV3_2 1`] = `
   "LicenseObject: name",
   "MutualTlsSecuritySchemeObject: type",
   "OAuth2SecuritySchemeObject: flows, type",
+  "OAuthFlowObject: AuthorizationCodeOAuthFlowObject, ClientCredentialsOAuthFlowObject, DeviceAuthorizationOAuthFlowObject, ImplicitOAuthFlowObject, PasswordOAuthFlowObject",
   "OAuthFlowObjectBase: scopes",
   "OpenAPIObject: info, openapi",
   "OpenIdConnectSecuritySchemeObject: openIdConnectUrl, type",
-  "ParameterLocation: cookie, header, path, query, querystring",
+  "ParameterLocation: "cookie", "header", "path", "query", "querystring"",
   "ParameterObject: in, name",
-  "ParameterStyle: cookie, deepObject, form, label, matrix, pipeDelimited, simple, spaceDelimited",
+  "ParameterStyle: "cookie", "deepObject", "form", "label", "matrix", "pipeDelimited", "simple", "spaceDelimited"",
   "PasswordOAuthFlowObject: scopes, tokenUrl",
-  "QueryParameterStyle: deepObject, form, pipeDelimited, spaceDelimited",
+  "QueryParameterStyle: "deepObject", "form", "pipeDelimited", "spaceDelimited"",
   "ReferenceObject: $ref",
   "RequestBodyObject: content",
-  "SchemaObjectFormat: date, date-time, double, duration, email, float, hostname, idn-email, idn-hostname, int32, int64, ipv4, ipv6, iri, iri-reference, json-pointer, password, regex, relative-json-pointer, time, uri, uri-reference, uri-template, uuid",
-  "SchemaObjectType: array, boolean, integer, null, number, object, string",
-  "SecuritySchemeType: apiKey, http, mutualTLS, oauth2, openIdConnect",
+  "SchemaObject: SchemaObjectFields<T>, false, true",
+  "SchemaObjectFormat: "date", "date-time", "double", "duration", "email", "float", "hostname", "idn-email", "idn-hostname", "int32", "int64", "ipv4", "ipv6", "iri", "iri-reference", "json-pointer", "password", "regex", "relative-json-pointer", "time", "uri", "uri-reference", "uri-template", "uuid", string & {}",
+  "SchemaObjectType: "array", "boolean", "integer", "null", "number", "object", "string"",
+  "SecuritySchemeObject: ApiKeySecuritySchemeObject, HttpSecuritySchemeObject, MutualTlsSecuritySchemeObject, OAuth2SecuritySchemeObject, OpenIdConnectSecuritySchemeObject",
+  "SecuritySchemeType: "apiKey", "http", "mutualTLS", "oauth2", "openIdConnect"",
   "ServerObject: url",
   "ServerVariableObject: default",
   "TagObject: name",
-  "XMLNodeType: attribute, cdata, element, none, text",
+  "XMLNodeType: "attribute", "cdata", "element", "none", "text"",
 ]
 `;

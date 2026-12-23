@@ -13,12 +13,12 @@ const program = ts.createProgram([testFile], {
 })
 const checker = program.getTypeChecker()
 
-// An object's required fields, or the string values of a union.
+// An object's required fields, or the members of a union.
 function summarize(symbol: ts.Symbol) {
   const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
   const type = checker.getDeclaredTypeOfSymbol(target)
   const names = type.isUnion()
-    ? type.types.filter((member) => member.isStringLiteral()).map((member) => member.value)
+    ? type.types.map((member) => checker.typeToString(member))
     : type
         .getProperties()
         .filter((field) => !(field.flags & ts.SymbolFlags.Optional))
@@ -68,6 +68,6 @@ it.each([...namespaces])('references every %s member as a type', (_, { exported,
   expect([...referenced].toSorted()).toEqual(exported)
 })
 
-it.each([...namespaces])('keeps the required fields and string values of %s', (_, { summary }) => {
+it.each([...namespaces])('keeps the required fields and union members of %s', (_, { summary }) => {
   expect(summary.filter((line) => !line.endsWith(': '))).toMatchSnapshot()
 })
