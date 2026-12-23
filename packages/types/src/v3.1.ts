@@ -918,9 +918,8 @@ export interface LinkObject extends SpecificationExtensions {
    * A URI reference to an OAS operation. This field is mutually exclusive of
    * the `operationId` field, and MUST point to an Operation Object. Relative
    * `operationRef` values MAY be used to locate an existing Operation Object
-   * in the OpenAPI Description. In a JSON Pointer, write the `/` of a path as
-   * `~1` and `{` and `}` as `%7B` and `%7D`, e.g.
-   * `#/paths/~1users~1%7Bid%7D/get`.
+   * in the OpenAPI Description. After `#`, write the `/` of a path as `~1`
+   * and `{` and `}` as `%7B` and `%7D`, e.g. `#/paths/~1users~1%7Bid%7D/get`.
    */
   operationRef?: string | undefined
   /**
@@ -1484,6 +1483,9 @@ export interface SchemaObjectFields<T = unknown> {
    * `format` is a non-validating annotation by default; tools that do not
    * recognize a format MAY default back to `type` alone. Support for any
    * format registered in the OpenAPI Format Registry is strictly OPTIONAL.
+   *
+   * The 3.0 formats `"binary"` and `"byte"` have no effect on how data is
+   * encoded: use `contentMediaType` and `contentEncoding`.
    */
   format?: SchemaObjectFormat | undefined
 
@@ -1500,6 +1502,8 @@ export interface SchemaObjectFields<T = unknown> {
    * media type is already set as the Media Type Object's key or in an
    * Encoding Object's `contentType`, and SHALL be ignored if it contradicts
    * them. Treated as an annotation rather than validated directly.
+   * Use together with an Encoding Object is NOT RECOMMENDED, because the
+   * default `contentType` does not take it into account.
    */
   contentMediaType?: string | undefined
   /**
