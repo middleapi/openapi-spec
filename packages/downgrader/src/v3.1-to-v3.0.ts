@@ -933,6 +933,30 @@ function partTags(schema: unknown, ctx: Context): Tags[] {
   return parts.filter(isRecord).map((part) => tagsOf(part, ctx))
 }
 
+// Without a `mapping`, a tag names its schema. Many leave it out over schemas
+// that hold the tag to a `const` of another value, which Hey API reads in 3.1,
+// but not the `enum` it becomes.
+function addMapping(discriminator: Record<string, unknown>, branches: unknown, ctx: Context): void {
+  const mapping = new Map<unknown, string>()
+  for (const branch of Array.isArray(branches) ? branches : []) {
+    const ref = getAnnotatedRef(branch, ctx)
+    const tags = partTags(branch, ctx).flatMap(
+      ({ values }) => values.get(discriminator.propertyName as string)?.values ?? [],
+    )
+    if (
+      ref === undefined ||
+      tags.length === 0 ||
+      tags.some((tag) => typeof tag !== 'string' || mapping.has(tag))
+    ) {
+      return
+    }
+    tags.forEach((tag) => mapping.set(tag, ref))
+  }
+  if (mapping.size > 0) {
+    discriminator.mapping = Object.fromEntries(mapping)
+  }
+}
+
 // Whether no value matches two of the branches, however loose they become.
 function isDisjoint(branches: unknown[], ctx: Context): boolean {
   const tags = branches.map((branch) => partTags(branch, ctx))
@@ -1752,6 +1776,9 @@ function finishSchema(
   }
   if (out.discriminator !== undefined && !keepsDiscriminator(schema, ctx)) {
     delete out.discriminator
+  }
+  if (isRecord(out.discriminator) && out.discriminator.mapping === undefined) {
+    addMapping(out.discriminator, schema.oneOf ?? schema.anyOf, ctx)
   }
   if (schema.const !== undefined) {
     out.enum = [clone(schema.const)]
