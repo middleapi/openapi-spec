@@ -587,7 +587,10 @@ export interface ParameterObject extends SpecificationExtensions {
    */
   allowReserved?: boolean | undefined
   /**
-   * The schema defining the type used for the parameter.
+   * The schema defining the type used for the parameter. NOT RECOMMENDED for
+   * `in: "cookie"`, or for `in: "header"` when values contain `;`-separated
+   * parameters or might have non-URL-safe characters: use `content` with a
+   * `text/plain` media type instead.
    */
   schema?: SchemaObject | ReferenceObject | undefined
   /**
@@ -977,7 +980,9 @@ export interface HeaderObject extends SpecificationExtensions {
    */
   explode?: boolean | undefined
   /**
-   * The schema defining the type used for the header.
+   * The schema defining the type used for the header. NOT RECOMMENDED when
+   * values contain `;`-separated parameters or might have non-URL-safe
+   * characters: use `content` with a `text/plain` media type instead.
    */
   schema?: SchemaObject | ReferenceObject | undefined
   /**
