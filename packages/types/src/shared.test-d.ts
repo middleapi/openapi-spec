@@ -207,12 +207,18 @@ export const customScheme = {
 type Suggested<T> = T extends string ? (string extends T ? never : T) : never
 
 export const suggested = {
+  $schema: 'https://json-schema.org/draft/2020-12/schema' satisfies Suggested<
+    OpenAPIV3_1.SchemaObjectFields['$schema']
+  > satisfies Suggested<OpenAPIV3_2.SchemaObjectFields['$schema']>,
   contentEncoding: 'base64' satisfies Suggested<
     OpenAPIV3_1.SchemaObjectFields['contentEncoding']
   > satisfies Suggested<OpenAPIV3_2.SchemaObjectFields['contentEncoding']>,
   format: 'uuid' satisfies Suggested<OpenAPIV3_0.SchemaObject['format']> satisfies Suggested<
     OpenAPIV3_1.SchemaObjectFields['format']
   > satisfies Suggested<OpenAPIV3_2.SchemaObjectFields['format']>,
+  jsonSchemaDialect: 'https://json-schema.org/draft/2020-12/schema' satisfies Suggested<
+    OpenAPIV3_1.OpenAPIObject['jsonSchemaDialect']
+  > satisfies Suggested<OpenAPIV3_2.OpenAPIObject['jsonSchemaDialect']>,
   kind: 'nav' satisfies Suggested<OpenAPIV3_2.TagObject['kind']>,
   scheme: 'bearer' satisfies Suggested<
     OpenAPIV3_0.HttpSecuritySchemeObject['scheme']
