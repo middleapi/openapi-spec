@@ -540,11 +540,9 @@ function toSegment(text: string, index: number): Segment {
   const catchAll = parts[1] === '+'
   let template: Template | undefined
   if (before || after || catchAll) {
-    // The first character sorts the template with more literal text first (a
-    // path is too short to wrap it), and JSON keeps one key from being the
-    // start of another.
-    const key =
-      String.fromCharCode(65535 - before.length - after.length) + JSON.stringify([before, after])
+    // The number sorts the template with more literal text first, as it always
+    // has 10 digits, and JSON keeps one key from being the start of another.
+    const key = 9e9 - before.length - after.length + JSON.stringify([before, after])
     template = { before, after, key }
   }
   return { name: parts[2]!, index, catchAll, template }
