@@ -424,18 +424,15 @@ function filterOf(statics: Map<string, unknown>): Uint8Array {
  */
 function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
   node.pending = undefined
-  // The parts of the previous route, how many of them come before its first
-  // part with `{` once decoded, and the node after each of those, so
-  // that the next route skips parsing the parts it shares with them.
+  // The parts of the previous route, and the node each one was added to, up to
+  // `depth`, so that the next route starts past the parts it shares with them.
+  // Of those, only the one at `start` can be a param, kept in `first`, as a
+  // route waits before any later one.
   let shared: string[] = []
-  let literals = 0
-  const nodes: Node<T>[] = [node]
-  // The part with `{` parsed last, its index, and its segment. Routes
-  // waiting at one node often start with the same param, as in
-  // `/repos/{owner}/{repo}/...`, and reuse its segment instead of parsing it.
-  let lastPart: string | undefined
-  let lastIndex = 0
-  let lastSegment: Segment = ''
+  const nodes: Node<T>[] = []
+  nodes[start] = node
+  let depth = start
+  let first: RouteParam | undefined
 
   next: for (let p = 0; p < pending.length; p += 3) {
     const path = pending[p]
@@ -443,12 +440,17 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
     const data = pending[p + 1] as T
     let params = pending[p + 2] as RouteParam[] | undefined
     let index = start
-    while (index < literals && parts[index] === shared[index]) {
+    while (index < depth && parts[index] === shared[index]) {
       index++
     }
-    let child = nodes[index - start]!
+    depth = index
+    let child = nodes[index]!
     shared = parts
-    literals = parts.length
+    if (index === start) {
+      first = undefined
+    } else if (first !== undefined) {
+      ;(params ??= []).push(first)
+    }
 
     for (; index < parts.length; index++) {
       const part = parts[index]!
@@ -457,44 +459,30 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
       // Past `start`, a route waits before its first param. Literal text with
       // `{`, as in `{}`, is parsed too, but never waits.
       if (segment.includes('{')) {
-        if (index < literals) {
-          literals = index
-        }
         if (index > start && PARAM.test(part)) {
           ;(child.pending ??= []).push(parts, data, params)
           continue next
         }
-        if (part !== lastPart || index !== lastIndex) {
-          lastPart = part
-          lastIndex = index
-          lastSegment = toSegment(part, index)
-        }
-        segment = lastSegment
+        segment = toSegment(part, index)
       }
 
       if (typeof segment === 'string') {
         child = literalChild(child, segment)
-        nodes[index - start + 1] = child
-        continue
+      } else {
+        ;(params ??= []).push(segment)
+        if (segment.catchAll) {
+          addCatchAll(child, parts, index, data, params, segment.template)
+          continue next
+        }
+        first = segment
+        child =
+          segment.template === undefined
+            ? (child.param ??= { ...EMPTY_NODE })
+            : insert((child.templates ??= []), { ...segment.template, node: { ...EMPTY_NODE } })
+                .node
       }
-
-      ;(params ??= []).push(segment)
-
-      if (segment.catchAll) {
-        addCatchAll(child, parts, index, data, params, segment.template)
-        continue next
-      }
-
-      if (segment.template !== undefined) {
-        child = insert((child.templates ??= []), {
-          ...segment.template,
-          node: { ...EMPTY_NODE },
-        }).node
-        continue
-      }
-
-      child.param ??= { ...EMPTY_NODE }
-      child = child.param
+      depth = index + 1
+      nodes[depth] = child
     }
 
     // A copy is exact-size, where the array pushed to reserves room for 17.
