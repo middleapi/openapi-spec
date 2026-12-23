@@ -81,10 +81,13 @@ describe('priority', () => {
       '/f/{+p}/raw',
       '/f/{+p}/{a}/x',
       '/f/{+p}/a/raw',
+      // its sort key would read like the one above if they were joined unquoted
+      '/f/{+p}/raw0a',
     )
 
     expectMatches(router, {
       '/f/1/a/raw': ['/f/{+p}/a/raw', { p: '1' }],
+      '/f/1/raw0a': ['/f/{+p}/raw0a', { p: '1' }],
       '/f/1/b/raw': ['/f/{+p}/raw', { p: '1/b' }],
       '/f/1/x/x': ['/f/{+p}/{a}/x', { p: '1', a: 'x' }],
       '/f/1/2/3/x': ['/f/{+p}/{a}/x', { p: '1/2', a: '3' }],

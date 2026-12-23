@@ -263,11 +263,13 @@ export interface PathsObject extends SpecificationExtensions {
    * A relative path to an individual endpoint. The field name MUST begin with
    * a forward slash (`/`). The path is appended (no relative URL resolution)
    * to the expanded URL from the Server Object's `url` field in order to
-   * construct the full URL. Path templating is allowed. When matching URLs,
-   * concrete (non-templated) paths would be matched before their templated
-   * counterparts. Templated paths with the same hierarchy but different
-   * templated names MUST NOT exist as they are identical. In case of
-   * ambiguous matching, it is up to the tooling to decide which one to use.
+   * construct the full URL. Path templating is allowed. Each template
+   * expression MUST correspond to a path parameter in the Path Item itself or
+   * in each of its Operations. When matching URLs, concrete (non-templated)
+   * paths would be matched before their templated counterparts. Templated
+   * paths with the same hierarchy but different templated names MUST NOT exist
+   * as they are identical. In case of ambiguous matching, it is up to the
+   * tooling to decide which one to use.
    */
   [path: `/${string}`]: PathItemObject
 }
@@ -473,6 +475,11 @@ export type ParameterLocation = 'cookie' | 'header' | 'path' | 'query'
  *   using form parameters; the representation of nested array or object
  *   properties is not defined (`query`).
  *
+ * With `"spaceDelimited"`, `"pipeDelimited"` and `"deepObject"`, names and
+ * values that contain the delimiter need an extra escape convention of your
+ * own. It is RECOMMENDED to document that convention or to avoid these
+ * styles.
+ *
  * @see {@link https://spec.openapis.org/oas/v3.0.4.html#style-values}
  */
 export type ParameterStyle =
@@ -585,7 +592,10 @@ export interface ParameterObject extends SpecificationExtensions {
    */
   allowReserved?: boolean | undefined
   /**
-   * The schema defining the type used for the parameter.
+   * The schema defining the type used for the parameter. NOT RECOMMENDED for
+   * `in: "cookie"`, or for `in: "header"` when values contain `;`-separated
+   * parameters or might have non-URL-safe characters: use `content` with a
+   * `text/plain` media type instead.
    */
   schema?: SchemaObject | ReferenceObject | undefined
   /**
@@ -890,7 +900,9 @@ export interface LinkObject extends SpecificationExtensions {
    * A URI reference to an OAS operation. This field is mutually exclusive of
    * the `operationId` field, and MUST point to an Operation Object. Relative
    * `operationRef` values MAY be used to locate an existing Operation Object
-   * in the OpenAPI Description.
+   * in the OpenAPI Description. In a JSON Pointer, write the `/` of a path as
+   * `~1` and `{` and `}` as `%7B` and `%7D`, e.g.
+   * `#/paths/~1users~1%7Bid%7D/get`.
    */
   operationRef?: string | undefined
   /**
@@ -906,6 +918,11 @@ export interface LinkObject extends SpecificationExtensions {
    * `path.id` for an `id` parameter in the path), whereas the value can be a
    * constant or a runtime expression to be evaluated and passed to the linked
    * operation.
+   *
+   * Runtime expressions start with `$url`, `$method`, `$statusCode`,
+   * `$request.` or `$response.`, e.g. `$request.path.id` or
+   * `$response.body#/uuid`. They can be embedded into a string value with
+   * `{}`.
    */
   parameters?: Record<string, unknown> | undefined
   /**
@@ -975,7 +992,9 @@ export interface HeaderObject extends SpecificationExtensions {
    */
   explode?: boolean | undefined
   /**
-   * The schema defining the type used for the header.
+   * The schema defining the type used for the header. NOT RECOMMENDED when
+   * values contain `;`-separated parameters or might have non-URL-safe
+   * characters: use `content` with a `text/plain` media type instead.
    */
   schema?: SchemaObject | ReferenceObject | undefined
   /**
@@ -1136,6 +1155,7 @@ export interface SchemaObject<T = unknown> extends SpecificationExtensions {
   /**
    * This string SHOULD be a valid regular expression, according to the
    * Ecma-262 Edition 5.1 regular expression dialect. Applies only to strings.
+   * It is not anchored: use `^` and `$` to match the whole string.
    */
   pattern?: string | undefined
   /**
@@ -1222,9 +1242,11 @@ export interface SchemaObject<T = unknown> extends SpecificationExtensions {
    */
   properties?: Record<string, SchemaObject | ReferenceObject> | undefined
   /**
-   * Describes properties of an object instance not covered by `properties`.
-   * The value can be a boolean or an object. The inline or referenced schema
-   * MUST be of a Schema Object and not a standard JSON Schema.
+   * Describes properties of an object instance not covered by `properties` in
+   * the same schema, so properties declared elsewhere, such as in `allOf`,
+   * count as additional. The value can be a boolean or an object. The inline
+   * or referenced schema MUST be of a Schema Object and not a standard JSON
+   * Schema.
    *
    * @default true
    */
@@ -1326,8 +1348,9 @@ export interface SchemaObject<T = unknown> extends SpecificationExtensions {
  * deserialization, and validation.
  *
  * The Discriminator Object is legal only when using one of the composite
- * keywords `oneOf`, `anyOf`, `allOf`. Note that `discriminator` MUST NOT
- * change the validation outcome of the schema.
+ * keywords `oneOf`, `anyOf`, `allOf`. When it is adjacent to `oneOf` or
+ * `anyOf`, all possible schemas MUST be listed explicitly. Note that
+ * `discriminator` MUST NOT change the validation outcome of the schema.
  *
  * @see {@link https://spec.openapis.org/oas/v3.0.4.html#discriminator-object}
  */

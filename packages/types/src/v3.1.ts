@@ -313,10 +313,12 @@ export interface PathsObject extends SpecificationExtensions {
    * A relative path to an individual endpoint. The field name MUST begin with
    * a forward slash (`/`). The path is appended (no relative URL resolution)
    * to the expanded URL from the Server Object's `url` field in order to
-   * construct the full URL. Path templating is allowed. When matching URLs,
-   * concrete (non-templated) paths would be matched before their templated
-   * counterparts. Templated paths with the same hierarchy but different
-   * templated names MUST NOT exist as they are identical. In case of
+   * construct the full URL. Path templating is allowed. Each template
+   * expression MUST correspond to a path parameter in the Path Item itself or
+   * in each of its Operations, unless the Path Item is empty. When matching
+   * URLs, concrete (non-templated) paths would be matched before their
+   * templated counterparts. Templated paths with the same hierarchy but
+   * different templated names MUST NOT exist as they are identical. In case of
    * ambiguous matching, it is up to the tooling to decide which one to use.
    */
   [path: `/${string}`]: PathItemObject
@@ -596,7 +598,9 @@ export interface ParameterObject extends SpecificationExtensions {
    */
   allowReserved?: boolean | undefined
   /**
-   * The schema defining the type used for the parameter.
+   * The schema defining the type used for the parameter. NOT RECOMMENDED for
+   * `in: "cookie"`: use `content` with a `text/plain` media type when the
+   * percent-encoding or delimiter rules of `schema` are not appropriate.
    */
   schema?: SchemaObject | undefined
   /**
@@ -760,7 +764,8 @@ export interface EncodingObject extends SpecificationExtensions {
    * ignored if the request body media type is not
    * `application/x-www-form-urlencoded` or `multipart/form-data`. If a value
    * is explicitly defined, then the value of `contentType` (implicit or
-   * explicit) SHALL be ignored.
+   * explicit) SHALL be ignored. No percent-encoding is applied in
+   * `multipart/form-data`, whatever this field says.
    *
    * @default false
    */
@@ -913,7 +918,9 @@ export interface LinkObject extends SpecificationExtensions {
    * A URI reference to an OAS operation. This field is mutually exclusive of
    * the `operationId` field, and MUST point to an Operation Object. Relative
    * `operationRef` values MAY be used to locate an existing Operation Object
-   * in the OpenAPI Description.
+   * in the OpenAPI Description. In a JSON Pointer, write the `/` of a path as
+   * `~1` and `{` and `}` as `%7B` and `%7D`, e.g.
+   * `#/paths/~1users~1%7Bid%7D/get`.
    */
   operationRef?: string | undefined
   /**
@@ -929,6 +936,11 @@ export interface LinkObject extends SpecificationExtensions {
    * `path.id` for an `id` parameter in the path), whereas the value can be a
    * constant or an expression to be evaluated and passed to the linked
    * operation.
+   *
+   * Runtime expressions start with `$url`, `$method`, `$statusCode`,
+   * `$request.` or `$response.`, e.g. `$request.path.id` or
+   * `$response.body#/uuid`. They can be embedded into a string value with
+   * `{}`.
    */
   parameters?: Record<string, unknown> | undefined
   /**
@@ -1169,7 +1181,10 @@ export interface SchemaObjectFields<T = unknown> {
   $schema?: string | undefined
   /**
    * A URI identifying the schema resource. The nearest parent `$id` serves as
-   * the base URI for relative references within the schema.
+   * the base URI for relative references within the schema. This includes
+   * `#/components/...`, which then points into this schema instead of the
+   * OpenAPI document. References from outside to anything inside the schema
+   * SHOULD start from its `$id`.
    */
   $id?: string | undefined
   /**
@@ -1237,11 +1252,13 @@ export interface SchemaObjectFields<T = unknown> {
    */
   if?: SchemaObject | undefined
   /**
-   * Applied when the instance validates against `if`.
+   * Applied when the instance validates against `if`. Has no effect without
+   * `if`.
    */
   then?: SchemaObject | undefined
   /**
-   * Applied when the instance fails validation against `if`.
+   * Applied when the instance fails validation against `if`. Has no effect
+   * without `if`.
    */
   else?: SchemaObject | undefined
   /**
@@ -1272,12 +1289,15 @@ export interface SchemaObjectFields<T = unknown> {
   properties?: Record<string, SchemaObject> | undefined
   /**
    * A map of ECMA-262 regular expressions to subschemas validating the values
-   * of all properties whose names match each expression.
+   * of all properties whose names match each expression. The expressions are
+   * not anchored.
    */
   patternProperties?: Record<string, SchemaObject> | undefined
   /**
    * A subschema applied to the values of all object properties not covered by
-   * `properties` or `patternProperties`.
+   * `properties` or `patternProperties` in the same schema. Properties declared
+   * elsewhere, such as in `allOf`, count as additional; use
+   * `unevaluatedProperties` to take them into account.
    */
   additionalProperties?: SchemaObject | undefined
   /**
@@ -1353,6 +1373,7 @@ export interface SchemaObjectFields<T = unknown> {
   minLength?: number | undefined
   /**
    * A string instance is valid if the ECMA-262 regular expression matches it.
+   * It is not anchored: use `^` and `$` to match the whole string.
    */
   pattern?: string | undefined
   /**
@@ -1375,12 +1396,12 @@ export interface SchemaObjectFields<T = unknown> {
   uniqueItems?: boolean | undefined
   /**
    * The maximum number of items matching `contains`. MUST be a non-negative
-   * integer.
+   * integer. Has no effect without `contains`.
    */
   maxContains?: number | undefined
   /**
    * The minimum number of items matching `contains`. MUST be a non-negative
-   * integer.
+   * integer. Has no effect without `contains`.
    *
    * @default 1
    */
@@ -1483,7 +1504,8 @@ export interface SchemaObjectFields<T = unknown> {
   contentMediaType?: string | undefined
   /**
    * A subschema describing the structure of the string's decoded content.
-   * Treated as an annotation rather than validated directly.
+   * SHOULD be ignored if `contentMediaType` is not present. Treated as an
+   * annotation rather than validated directly.
    */
   contentSchema?: SchemaObject | undefined
 
@@ -1548,8 +1570,9 @@ export type SchemaObject<T = unknown> = boolean | SchemaObjectFields<T>
  * deserialization, and validation.
  *
  * The Discriminator Object is legal only when using one of the composite
- * keywords `oneOf`, `anyOf`, `allOf`. Note that `discriminator` MUST NOT
- * change the validation outcome of the schema.
+ * keywords `oneOf`, `anyOf`, `allOf`. When it is adjacent to `oneOf` or
+ * `anyOf`, all possible schemas MUST be listed explicitly. Note that
+ * `discriminator` MUST NOT change the validation outcome of the schema.
  *
  * @see {@link https://spec.openapis.org/oas/v3.1.2.html#discriminator-object}
  */

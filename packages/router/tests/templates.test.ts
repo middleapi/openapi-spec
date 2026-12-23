@@ -60,6 +60,7 @@ describe('params with text around them in a segment', () => {
       '/q/{a}.{b}',
       '/p/{name}-{version}.zip',
       '/a/{x}{y}',
+      '/a/{x}{{y}',
       '/{a}-{b}-{c}',
       '/f/{+p}/{a}.{b}',
       '/f/{+p}/x/{a}.{b}/y',
@@ -79,10 +80,11 @@ describe('params with text around them in a segment', () => {
   })
 
   it('accepts one param in a segment beside braces that are not a param', () => {
-    expectMatches(routerOf('/a/{x}.{}', '/b/{x}.{y', '/c/{x}/{y}.{z'), {
+    expectMatches(routerOf('/a/{x}.{}', '/b/{x}.{y', '/c/{x}/{y}.{z', '/d/{{x}}'), {
       '/a/1.%7B%7D': ['/a/{x}.{}', { x: '1' }],
       '/b/1.%7By': ['/b/{x}.{y', { x: '1' }],
       '/c/1/2.%7Bz': ['/c/{x}/{y}.{z', { x: '1', y: '2' }],
+      '/d/%7B1%7D': ['/d/{{x}}', { x: '1' }],
     })
   })
 
@@ -137,12 +139,21 @@ describe('params with text around them in a segment', () => {
     }
   })
 
-  it('keeps two apart whose text around the param reads the same joined', () => {
-    const router = routerOf('/ab{x}', '/a{x}b')
+  it('keeps two apart whose text is the same before the param, or joined', () => {
+    const router = routerOf('/{x}.json', '/{x}.yaml', '/ab{x}', '/a{x}b')
 
     expectMatches(router, {
+      '/1.json': ['/{x}.json', { x: '1' }],
+      '/1.yaml': ['/{x}.yaml', { x: '1' }],
       '/ab1': ['/ab{x}', { x: '1' }],
       '/a1b': ['/a{x}b', { x: '1' }],
+    })
+  })
+
+  it('compares the segments after two with the same text, whatever their param names', () => {
+    expectMatches(routerOf('/v{a}/{b}', '/v{c}/raw'), {
+      '/v1/raw': ['/v{c}/raw', { c: '1' }],
+      '/v1/x': ['/v{a}/{b}', { a: '1', b: 'x' }],
     })
   })
 
@@ -163,9 +174,10 @@ describe('params with text around them in a segment', () => {
   })
 
   it('matches after a catch-all param', () => {
-    const router = routerOf('/files/{+path}/{name}.json', '/files/{+path}')
+    const router = routerOf('/files/{+path}/{name}.json', '/files/{+path}/a.json', '/files/{+path}')
 
     expectMatches(router, {
+      '/files/a/b/a.json': ['/files/{+path}/a.json', { path: 'a/b' }],
       '/files/a/b/c.json': ['/files/{+path}/{name}.json', { path: 'a/b', name: 'c' }],
       '/files/a/b/c.xml': ['/files/{+path}', { path: 'a/b/c.xml' }],
       '/files/c.json': ['/files/{+path}', { path: 'c.json' }],
@@ -219,6 +231,8 @@ describe('a catch-all param with text around it', () => {
       '/files/x.json': undefined,
       '/files/xa/b.xml': undefined,
       '/files/a/b.json': undefined,
+      '/files/ax/b.json': undefined,
+      '/files/xa/b.jsonl': undefined,
       '/files/xa': undefined,
       '/files': undefined,
       // the same text before and after still needs a value between them

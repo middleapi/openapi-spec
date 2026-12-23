@@ -43,10 +43,11 @@ type Pattern = string | Template | undefined
 interface CatchAll<T> extends Route<T> {
   readonly tail: readonly Pattern[]
   /**
-   * Sorts the more specific of two catch-alls at a node first. For each
-   * segment after the param, from the last: `0` for a literal, `1` and its key
-   * for a template, or `2` for a param. Then `3`, so a longer tail sorts first,
-   * and last `0` and the key of `template`, or `1` without one.
+   * Tells catch-alls at a node apart, and sorts the more specific of two first.
+   * For each segment after the param, from the last: `0` and its text for a
+   * literal, `1` and its key for a template, or `2` for a param. Then `3`, so
+   * a longer tail sorts first, and last `0` and the key of `template`, or `1`
+   * without one.
    */
   readonly key: string
   /** The literal text around the catch-all param in its segments, as in `x{+path}.json`. */
@@ -489,7 +490,10 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
       }
 
       if (segment.template !== undefined) {
-        child = templateChild(child, segment.template)
+        child = insert((child.templates ??= []), {
+          ...segment.template,
+          node: { ...EMPTY_NODE },
+        }).node
         continue
       }
 
@@ -520,7 +524,7 @@ function addCatchAll<T>(
     const after = toSegment(parts[i]!, i - parts.length)
     if (typeof after === 'string') {
       tail.push(after)
-      order = `0${order}`
+      order = `0${JSON.stringify(after)}${order}`
     } else {
       tail.push(after.template)
       params.push(after)
@@ -528,34 +532,23 @@ function addCatchAll<T>(
     }
   }
 
-  // A stable sort keeps a route with the same segments as an earlier one
-  // after it, where it never matches.
-  const catchAlls = (node.catchAlls ??= [])
-  catchAlls.push({ data, params: params.slice(), tail, key: order, template })
-  catchAlls.sort(byKey)
+  insert((node.catchAlls ??= []), { data, params: params.slice(), tail, key: order, template })
 }
 
 /**
- * The child for `template`: the one already there for the same literal text,
- * whatever the param name, or a new one, sorted in by `key`.
+ * Adds `entry` to templates or catch-alls, which are sorted by `key`, most
+ * specific first. Returns it, or the one already there with the same key.
  */
-function templateChild<T>(node: Node<T>, template: Template): Node<T> {
-  const templates = (node.templates ??= [])
-  for (const entry of templates) {
-    if (entry.key === template.key) {
-      return entry.node
-    }
+function insert<E extends { readonly key: string }>(sorted: E[], entry: E): E {
+  let index = 0
+  while (index < sorted.length && sorted[index]!.key < entry.key) {
+    index++
   }
 
-  const child = { ...EMPTY_NODE }
-  templates.push({ ...template, node: child })
-  templates.sort(byKey)
-  return child
-}
-
-/** Sorts templates and catch-alls, most specific first. */
-function byKey(a: { readonly key: string }, b: { readonly key: string }): number {
-  return a.key < b.key ? -1 : a.key > b.key ? 1 : 0
+  if (sorted[index]?.key !== entry.key) {
+    sorted.splice(index, 0, entry)
+  }
+  return sorted[index]!
 }
 
 function literalChild<T>(node: Node<T>, segment: string): Node<T> {
