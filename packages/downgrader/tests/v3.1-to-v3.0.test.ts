@@ -868,12 +868,30 @@ describe('downgradeSchemaV31ToV30', () => {
       ).toEqual({
         oneOf: [{ type: 'string' }, { type: 'number' }, onlyNull],
       })
+      // Null gets a branch of its own, once, as Zod writes a nullable member.
+      const nullable: OpenAPIV3_1.SchemaObject[] = [
+        { type: ['string', 'null'] },
+        { type: ['number', 'null'] },
+      ]
+      expect(downgradeSchemaV31ToV30({ anyOf: nullable })).toEqual({
+        oneOf: [{ type: 'string' }, { type: 'number' }, onlyNull],
+      })
+      expect(
+        downgradeSchemaV31ToV30({ anyOf: [nullable[0]!, { type: 'object' }, { type: 'null' }] }),
+      ).toEqual({ anyOf: [{ type: 'string' }, { type: 'object' }, onlyNull] })
+      // Null passes the `type` of the first, but not its `not`.
+      expect(
+        downgradeSchemaV31ToV30({
+          anyOf: [{ type: ['string', 'null'], not: { type: 'null' } }, nullable[1]!],
+        }),
+      ).toEqual({
+        anyOf: [{ type: 'string', nullable: true, not: onlyNull }, { type: 'number' }, onlyNull],
+      })
       // An integer is a number too, and a `oneOf` with a type or null twice
       // would match no value of it.
       const kept: OpenAPIV3_1.SchemaObject[] = [
         { type: ['integer', 'number'] },
         { anyOf: [{ oneOf: [{ type: 'null' }, { type: 'null' }] }, { type: 'number' }] },
-        { anyOf: [{ type: ['string', 'null'] }, { type: ['number', 'null'] }] },
         { anyOf: [{ type: 'string' }, { type: 'object' }] },
         {
           anyOf: [
@@ -1851,17 +1869,11 @@ describe('downgradeSchemaV31ToV30', () => {
       ],
       type: 'integer',
     })
-    // Null matches a branch that admits it, which a `type` beside it would reject.
     expect(
       downgradeSchemaV31ToV30({
         anyOf: [{ const: 'a' }, { type: ['string', 'null'], enum: ['b', null] }],
       }),
-    ).toEqual({
-      anyOf: [
-        { type: 'string', enum: ['a'] },
-        { type: 'string', enum: ['b', null], nullable: true },
-      ],
-    })
+    ).toEqual({ type: 'string', nullable: true, enum: ['a', 'b', null] })
     const unions: OpenAPIV3_1.SchemaObject[][] = [
       [{ const: 'a' }, { const: 1 }],
       [{ const: 'a' }, { type: 'string' }],
@@ -2017,7 +2029,7 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
-  it('keeps nullable enum branches apart inside a nullable schema, as one enum would reject null', () => {
+  it('gives null its own branch inside a nullable schema, as one enum would reject null', () => {
     const schema = {
       type: 'string',
       nullable: true,
@@ -2027,7 +2039,15 @@ describe('downgradeSchemaV31ToV30', () => {
         { type: 'string', pattern: '^x' },
       ],
     }
-    expect(downgradeSchemaV31ToV30(schema as OpenAPIV3_1.SchemaObject)).toEqual(schema)
+    expect(downgradeSchemaV31ToV30(schema as OpenAPIV3_1.SchemaObject)).toEqual({
+      type: 'string',
+      nullable: true,
+      anyOf: [
+        { type: 'string', enum: ['a', 'b'] },
+        { type: 'string', pattern: '^x' },
+        { type: 'boolean', nullable: true, enum: [null] },
+      ],
+    })
   })
 
   it('keeps a oneOf of literals that share a value whatever the order of its keys', () => {
@@ -2626,10 +2646,10 @@ describe('downgradeSchemaV31ToV30', () => {
       downgradeSchemaV31ToV30({ anyOf: [ref, { type: 'null' }, refB, { type: 'null' }] }),
     ).toEqual({ anyOf: [ref, nullBranch, refB, nullBranch] })
     // Other `enum`s that are copies still differ.
-    const nullableA = { type: 'string', nullable: true, enum: ['a', null] }
+    const list = { type: 'array', items: {}, enum: [['a']] }
     expect(
-      downgradeSchemaV31ToV30({ anyOf: [ref, { enum: ['a', null] }, { enum: ['a', null] }] }),
-    ).toEqual({ anyOf: [ref, nullableA, nullableA] })
+      downgradeSchemaV31ToV30({ anyOf: [ref, { type: 'array', enum: [['a']] }, list] } as any),
+    ).toEqual({ anyOf: [ref, list, list] })
     // A `oneOf` rejects a value that two branches match.
     expect(downgradeSchemaV31ToV30({ oneOf: file.anyOf })).toEqual({ oneOf: [binary, binary] })
   })

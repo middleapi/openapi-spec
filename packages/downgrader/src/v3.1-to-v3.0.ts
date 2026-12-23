@@ -1311,20 +1311,46 @@ function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boo
 // The branches of an `anyOf`, where another `anyOf`, as Zod nests one for each
 // `.or()`, or a union of scalars that `scalarOneOf` wrote, as Zod nests a `type`
 // list, gives way to its own branches when it adds nothing else to them. Kiota
-// skips a union inside another. One beside only null stays, since NSwag reads
-// null only from such a pair.
+// skips a union inside another. Null gets a branch of its own, since code
+// generators ignore `nullable` in a branch, as Zod writes a nullable member. One
+// beside only null stays, since NSwag reads null only from such a pair.
 function joinUnions(out: Record<string, unknown>): unknown[] {
   const branches = out.anyOf as unknown[]
-  return branches.filter((branch) => !isNullBranch(branch, out)).length < 2
-    ? branches
-    : branches.flatMap((branch) => {
-        const name = scalarUnions.has(branch) ? 'oneOf' : 'anyOf'
-        return isRecord(branch) &&
-          Array.isArray(branch[name]) &&
-          hasOnly(branch, (key) => key === name || repeats(out, branch, key))
-          ? branch[name]
-          : [branch]
-      })
+  if (branches.filter((branch) => !isNullBranch(branch, out)).length < 2) {
+    return branches
+  }
+  const joined = branches.flatMap((branch) => {
+    const name = scalarUnions.has(branch) ? 'oneOf' : 'anyOf'
+    return isRecord(branch) &&
+      Array.isArray(branch[name]) &&
+      hasOnly(branch, (key) => key === name || repeats(out, branch, key))
+      ? branch[name]
+      : [branch]
+  })
+  if (!joined.some(takesNull)) {
+    return joined
+  }
+  const others = joined.map((branch) => (takesNull(branch) ? withoutNull(branch) : branch))
+  return joined.some((branch) => isNullBranch(branch, out)) ? others : [...others, onlyNull()]
+}
+
+// Whether a converted schema takes null beside other values.
+function takesNull(schema: unknown): schema is Record<string, unknown> {
+  return (
+    isRecord(schema) &&
+    schema.nullable === true &&
+    !isOnlyNull(schema.enum) &&
+    (schema.enum === undefined || (Array.isArray(schema.enum) && schema.enum.includes(null))) &&
+    !NOT_NULLABLE_KEYWORDS.some((name) => name !== 'enum' && schema[name] !== undefined)
+  )
+}
+
+function withoutNull(schema: Record<string, unknown>): Record<string, unknown> {
+  const { nullable: _, ...rest } = schema
+  if (Array.isArray(rest.enum)) {
+    rest.enum = rest.enum.filter((value) => value !== null)
+  }
+  return rest
 }
 
 function matchesNothing(branch: unknown): boolean {

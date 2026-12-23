@@ -245,6 +245,7 @@ Code generators read a small union better than a large one, and a `oneOf` better
 - A branch that matches nothing, such as the `{ not: {} }` that oRPC 1.x and Zod write for `undefined`, is dropped, unless no other is left.
 - Neighboring branches of an `anyOf` that become equal are kept once.
 - An `anyOf` or a `type` list that is a branch of an `anyOf`, as for `a.or(b).or(c)`, gives way to its own branches, unless it adds other keywords or only null is beside it.
+- A nullable branch of an `anyOf`, as for `a.nullable().or(b)`, gives its null a branch of its own, as code generators ignore `nullable` there.
 - A union of one branch, as written or left over, gives way to that branch when only annotations sit beside it.
 - A branch that matches every value because it held only `contentMediaType` removes the `anyOf`, and so do branches that all hold only `format`, as Zod 3 writes an IP address.
 - The branches of a `type` list take the keywords that belong to their type, such as `items` for `"array"` and `pattern` for `"string"`. Zod generators and datamodel-code-generator drop or misread them beside the union. `format` stays beside it.
