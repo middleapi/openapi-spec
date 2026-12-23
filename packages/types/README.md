@@ -76,8 +76,8 @@ for (const [path, item] of Object.entries({ ...doc.paths } as Record<string, Pat
 const record: Record<string, unknown> = { ...doc }
 
 // Extension fields (`x-`) are `unknown`. To type your own, add them to one object, such
-// as `InfoObject`, or to `SpecificationExtensions` for every object except schemas from
-// 3.1 on. The file has to import from the same module
+// as `InfoObject`, or to `SpecificationExtensions` for every object that takes extensions,
+// except schemas from 3.1 on. Do this in a file that imports from the same module
 declare module '@openapi-spec/types/v3.1' {
   interface SpecificationExtensions {
     'x-internal'?: boolean
