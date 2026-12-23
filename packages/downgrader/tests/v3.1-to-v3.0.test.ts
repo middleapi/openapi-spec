@@ -2416,6 +2416,24 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({ oneOf: [{ type: 'string', format: 'binary' }, { type: 'integer' }] })
   })
 
+  it('drops an anyOf whose branches all hold only format, as Zod 3 writes an IP address', () => {
+    const anyOf = [{ format: 'ipv4' }, { format: 'ipv6' }]
+    expect(downgradeSchemaV31ToV30({ type: 'string', anyOf })).toEqual({ type: 'string' })
+    expect(
+      downgradeSchemaV31ToV30({ anyOf: [{ type: 'string', anyOf }, { type: 'null' }] }),
+    ).toEqual({ type: 'string', nullable: true })
+    // An email or an empty string, where the format is meant to reject values.
+    const email: OpenAPIV3_1.SchemaObject = {
+      type: 'string',
+      anyOf: [{ format: 'email' }, { maxLength: 0 }],
+    }
+    expect(downgradeSchemaV31ToV30(email)).toEqual(email)
+    const described = { anyOf: [{ format: 'ipv4', description: 'd' }, { format: 'ipv6' }] }
+    expect(downgradeSchemaV31ToV30(described)).toEqual(described)
+    const one: OpenAPIV3_1.SchemaObject = { type: 'string', anyOf: [{ format: 'ipv4' }] }
+    expect(downgradeSchemaV31ToV30(one)).toEqual(one)
+  })
+
   it('drops an anyOf branch equal to the one before it, as oRPC 1.x files with several media types become', () => {
     // oRPC 1.x's Zod 4 converter for `z.file().mime(['application/pdf', 'image/png'])`.
     const file: OpenAPIV3_1.SchemaObject = {

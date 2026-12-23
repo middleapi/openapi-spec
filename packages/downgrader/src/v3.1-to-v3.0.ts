@@ -220,9 +220,16 @@ const SCHEMA_FIELDS = defineFields({
   },
   // Zod writes a file with several media types as an `anyOf` of branches
   // that hold only `contentMediaType`, an annotation, so it matches every
-  // value. Its branches would each become a binary string in 3.0.
+  // value. Its branches would each become a binary string in 3.0. Zod 3 writes
+  // an IP address as an `anyOf` of only `format`s, also annotations, to which
+  // code generators give no type. One `format` beside other branches is meant
+  // to reject values, as for an email or an empty string, so it stays.
   anyOf: (item, ctx, schema) =>
-    Array.isArray(item) && item.some(isMediaTypeOnly) ? DROP : convertBranches(item, ctx, schema),
+    Array.isArray(item) &&
+    (item.some((branch) => holdsOnly(branch, 'contentMediaType')) ||
+      (item.length > 1 && item.every((branch) => holdsOnly(branch, 'format'))))
+      ? DROP
+      : convertBranches(item, ctx, schema),
   // An empty one rejects every value, which `finishSchema` keeps another way.
   enum: (item) => (Array.isArray(item) && item.length === 0 ? DROP : clone(item)),
   // `finishSchema` builds it from a tuple.
@@ -1528,12 +1535,8 @@ function sharedType(values: unknown[]): string | undefined {
   return values.every((value) => valueType(value) === type) ? type : undefined
 }
 
-function isMediaTypeOnly(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    typeof value.contentMediaType === 'string' &&
-    hasOnly(value, (key) => key === 'contentMediaType')
-  )
+function holdsOnly(value: unknown, name: string): boolean {
+  return isRecord(value) && typeof value[name] === 'string' && hasOnly(value, (key) => key === name)
 }
 
 // 3.0 marks encoded and raw binary strings with `format` instead. A string
