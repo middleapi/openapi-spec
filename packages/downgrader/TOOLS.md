@@ -35,7 +35,7 @@ Four shapes come up often:
 - Reads a required property with `nullable: true` as never null. Pass `--strict-nullable`. Even then, it leaves null out of an array item or map value that is a nullable array or record.
 - Writes the null branch of a property as a model named after the property, which renames a component of that name that comes later, such as `Company` to `Company1`. It also makes a discriminator's tag required when the tag has a `default`, such as Pydantic's `Literal["a"] = "a"`. With `msgspec.Struct` output, it writes `const` values as `Enum`s, which msgspec refuses for a number or boolean, in a union with another string or integer, or as the tag of a union of structs. Pass `--enum-field-as-literal one` to avoid all of these.
 
-### `@effect/openapi-generator` 4.1
+### `@effect/openapi-generator` 4.2
 
 - Leaves null out of a nullable file in a multipart body.
 
@@ -127,12 +127,6 @@ We tried 7.28.
 
 **Null in an array item or map value** that is a nullable `$ref` is left out of a map's type in `swift5`, and up to 7.27 out of the types of the TypeScript clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map.
 
-**The null branch alone**, such as `z.null()` as an array item. A property or component has another form, which every client we tried reads as a nullable boolean:
-
-- `java`, `spring` and `csharp` do not compile one.
-- `php` rejects an array or map of them, unless it is empty.
-- `python-flask`, `python-aiohttp` and `scala-http4s` stop at one, as at any nullable string enum written inline.
-
 **`format: byte`**, such as `z.base64()`:
 
 - `rust` and `spring` do not compile a required nullable one, and `rust-axum` none that is nullable and has a `pattern`.
@@ -145,6 +139,8 @@ We tried 7.28.
 - `java` and `go` do not compile a `default` beside a union of several types, such as `z.union([z.string(), z.number()]).default("a")`.
 - `go` does not compile a `default` on a nullable enum, such as `z.enum(["a"]).nullable().default("a")`.
 - `csharp` does not compile a union with an `enum` in a branch.
+- `python-flask`, `python-aiohttp` and `scala-http4s` stop at a nullable string enum written inline, and `scala-http4s` also at a body or parameter that is only null.
+- `rust` does not compile a `oneOf` with an array whose `title` has a space.
 - `java` does not compile an `anyOf` with a map in a branch, such as `extra` in the 400 response of a Litestar API.
 - `java` with `native` or `jersey3` rejects null in a tuple with a nullable member.
 - `php` throws on an array whose items are a `$ref` with siblings, and `rust-server` writes no code for one.
