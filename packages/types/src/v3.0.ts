@@ -547,8 +547,10 @@ export interface ParameterObject extends SpecificationExtensions {
    * parameters that would otherwise be omitted entirely, which the server
    * SHOULD interpret as the parameter being unused. If `style` is used, and
    * if behavior is n/a (cannot be serialized), the value SHALL be ignored.
-   * This field is valid only for `query` parameters. Use of this field is NOT
-   * RECOMMENDED, and it is likely to be removed in a later revision.
+   * Interactions between this field and the parameter's Schema Object are
+   * implementation-defined. This field is valid only for `query` parameters.
+   * Use of this field is NOT RECOMMENDED, and it is likely to be removed in a
+   * later revision.
    *
    * @default false
    */
@@ -573,8 +575,11 @@ export interface ParameterObject extends SpecificationExtensions {
    * When true, parameter values are serialized using reserved expansion, as
    * defined by RFC6570, which allows RFC3986's reserved character set, as
    * well as percent-encoded triples, to pass through unchanged, while still
-   * percent-encoding all other disallowed characters. This field only applies
-   * to parameters with an `in` value of `query`.
+   * percent-encoding all other disallowed characters. Applications are still
+   * responsible for percent-encoding reserved characters that are not allowed
+   * in the query string (`[`, `]`, `#`), or have a special meaning in
+   * `application/x-www-form-urlencoded` (`-`, `&`, `+`). This field only
+   * applies to parameters with an `in` value of `query`.
    *
    * @default false
    */
@@ -718,15 +723,20 @@ export interface EncodingObject extends SpecificationExtensions {
    * parameters for each value of the array, or key-value-pair of the map. For
    * other types of properties this field has no effect. When `style` is
    * `"form"`, the default value is `true`; for all other styles, the default
-   * value is `false`. This field SHALL be ignored if the request body media
-   * type is not `application/x-www-form-urlencoded`.
+   * value is `false`. Note that despite `false` being the default for
+   * `deepObject`, the combination of `false` with `deepObject` is undefined.
+   * This field SHALL be ignored if the request body media type is not
+   * `application/x-www-form-urlencoded`.
    */
   explode?: boolean | undefined
   /**
    * When true, parameter values are serialized using reserved expansion, as
    * defined by RFC6570, which allows RFC3986's reserved character set, as
    * well as percent-encoded triples, to pass through unchanged, while still
-   * percent-encoding all other disallowed characters. This field SHALL be
+   * percent-encoding all other disallowed characters. Applications are still
+   * responsible for percent-encoding reserved characters that are not allowed
+   * in the query string (`[`, `]`, `#`), or have a special meaning in
+   * `application/x-www-form-urlencoded` (`-`, `&`, `+`). This field SHALL be
    * ignored if the request body media type is not
    * `application/x-www-form-urlencoded`.
    *

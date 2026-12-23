@@ -115,10 +115,9 @@ export const doc: OpenAPIObject = {
       },
       header: {
         'x-comment':
-          'expecting defaults: deprecated=false, style=simple, explode=false, allowReserved=false',
+          'expecting defaults: required=false, deprecated=false, style=simple, explode=false',
         'name': 'header',
-        'in': 'path',
-        'required': true,
+        'in': 'header',
         'schema': {},
       },
       cookie_media_type: {

@@ -49,7 +49,6 @@ import { doc as infoSummaryV32 } from '../../types/tests/schema-tests-3.2/info-s
 import { doc as jsonSchemaDialectV32 } from '../../types/tests/schema-tests-3.2/json-schema-dialect'
 import { doc as licenseIdentifierV32 } from '../../types/tests/schema-tests-3.2/license-identifier'
 import { doc as linkObjectExamplesV32 } from '../../types/tests/schema-tests-3.2/link-object-examples'
-import { doc as mediaTypeExamplesV32 } from '../../types/tests/schema-tests-3.2/media-type-examples'
 import { doc as megaV32 } from '../../types/tests/schema-tests-3.2/mega'
 import { doc as minimalCompV32 } from '../../types/tests/schema-tests-3.2/minimal-comp'
 import { doc as minimalHooksV32 } from '../../types/tests/schema-tests-3.2/minimal-hooks'
@@ -126,8 +125,9 @@ export const corpusV31: Corpus<OpenAPIV3_1.OpenAPIObject> = [
   ['webhook-example', webhookExampleV31],
 ]
 
-// Left out: security-scheme-object-examples, whose external `$ref` the
-// validator cannot resolve.
+// Left out, as the validator cannot resolve their references:
+// - media-type-examples, with a `$dynamicRef` to a JSON Pointer
+// - security-scheme-object-examples, with an external `$ref`
 export const corpusV32: Corpus<OpenAPIV3_2.OpenAPIObject> = [
   ['examples/3-2-query-example', exampleQueryExampleV32],
   ['examples/3-2-tags-example', exampleTagsExampleV32],
@@ -141,7 +141,6 @@ export const corpusV32: Corpus<OpenAPIV3_2.OpenAPIObject> = [
   ['json-schema-dialect', jsonSchemaDialectV32],
   ['license-identifier', licenseIdentifierV32],
   ['link-object-examples', linkObjectExamplesV32],
-  ['media-type-examples', mediaTypeExamplesV32],
   ['mega', megaV32],
   ['minimal-comp', minimalCompV32],
   ['minimal-hooks', minimalHooksV32],
