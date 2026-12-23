@@ -1508,7 +1508,8 @@ export interface SchemaObjectFields<T = unknown> {
    * as a string instance, replacing the OpenAPI 3.0 `format: "byte"` usage.
    * Raw binary data (OpenAPI 3.0 `format: "binary"`) is instead represented
    * by omitting `type` and `contentEncoding` and using `contentMediaType`.
-   * Treated as an annotation rather than validated directly.
+   * Treated as an annotation rather than validated directly. In a URL,
+   * `base64url` avoids percent-encoding the already encoded value.
    */
   contentEncoding?: 'base64' | 'base64url' | (string & {}) | undefined
   /**
