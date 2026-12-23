@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`keeps the required fields, key patterns and union members of OpenAPIV3_0 1`] = `
+exports[`v3.0.ts > keeps the exported types, with their required fields, key patterns and union members 1`] = `
 [
   "ApiKeySecuritySchemeObject: [\`x-\${string}\`], in, name, type",
   "AuthorizationCodeOAuthFlowObject: [\`x-\${string}\`], authorizationUrl, scopes, tokenUrl",
@@ -51,7 +51,7 @@ exports[`keeps the required fields, key patterns and union members of OpenAPIV3_
 ]
 `;
 
-exports[`keeps the required fields, key patterns and union members of OpenAPIV3_1 1`] = `
+exports[`v3.1.ts > keeps the exported types, with their required fields, key patterns and union members 1`] = `
 [
   "ApiKeySecuritySchemeObject: [\`x-\${string}\`], in, name, type",
   "AuthorizationCodeOAuthFlowObject: [\`x-\${string}\`], authorizationUrl, scopes, tokenUrl",
@@ -104,7 +104,7 @@ exports[`keeps the required fields, key patterns and union members of OpenAPIV3_
 ]
 `;
 
-exports[`keeps the required fields, key patterns and union members of OpenAPIV3_2 1`] = `
+exports[`v3.2.ts > keeps the exported types, with their required fields, key patterns and union members 1`] = `
 [
   "ApiKeySecuritySchemeObject: [\`x-\${string}\`], in, name, type",
   "AuthorizationCodeOAuthFlowObject: [\`x-\${string}\`], authorizationUrl, scopes, tokenUrl",
