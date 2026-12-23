@@ -143,8 +143,11 @@ const nullPairs = new Map<object, Record<string, unknown>>()
 // Converted schemas with an `anyOf` or `oneOf` of several branches, for
 // `mergeEnums` and `mergeNullable`. They run once the whole input is converted,
 // since a cycle can meet a branch before its conversion is done.
-const nullableUnions: [schema: Record<string, unknown>, input: object, key: 'anyOf' | 'oneOf'][] =
-  []
+const nullableUnions: {
+  readonly schema: Record<string, unknown>
+  readonly input: object
+  readonly key: 'anyOf' | 'oneOf'
+}[] = []
 
 // Input schemas whose `allOf`, `anyOf` or `oneOf` a `$ref` kept as written
 // points into. They keep every branch, so the `$ref` still resolves to the same one.
@@ -155,7 +158,7 @@ const branchTargets = new Set<unknown>()
 // warns on them. They are removed once the whole input is converted, since a
 // cycle can meet a member before its conversion is done, and `mergeNullable`
 // can empty one, as an `anyOf` of such a member and null.
-const allOfSchemas: [schema: Record<string, unknown>, input: object][] = []
+const allOfSchemas: { readonly schema: Record<string, unknown>; readonly input: object }[] = []
 
 // Input schemas a `$ref` kept as written points to, for `scalarOneOf`.
 const refTargets = new Set<unknown>()
@@ -311,18 +314,25 @@ const PATH_ITEM_FIELDS = defineFields({
 // For a Path Item whose `$ref` `finishMergedPathItem` replaces.
 const MERGED_PATH_ITEM_FIELDS = new Map(PATH_ITEM_FIELDS).set('$ref', DROP)
 
-// Keywords that mean the same in both versions beside a single scalar `type`.
+// Keywords that need no finishing beside a single `type`.
 const PLAIN_KEYWORDS = new Set([
+  'additionalProperties',
   'description',
   'example',
   'format',
+  'items',
   'maximum',
+  'maxItems',
   'maxLength',
   'minimum',
+  'minItems',
   'minLength',
   'pattern',
+  'properties',
+  'required',
   'title',
   'type',
+  'uniqueItems',
 ])
 
 const COMPONENTS_FIELDS = defineFields({
@@ -648,7 +658,7 @@ function convertTuple(
   } else {
     // Merged like any other `anyOf` once the whole input is converted.
     const union = { anyOf: [first, ...rest] }
-    nullableUnions.push([union, prefixItems, 'anyOf'])
+    nullableUnions.push({ schema: union, input: prefixItems, key: 'anyOf' })
     out.items = union
   }
   return closed && rest.length === 0 && !isLoose(first)
@@ -1022,11 +1032,17 @@ function loosen(
   }
   return (
     loose ||
-    isLoose(out.items) ||
-    isLoose(out.additionalProperties) ||
-    (isRecord(out.properties) && Object.values(out.properties).some(isLoose)) ||
+    holdsLoose(out) ||
     (Array.isArray(out.allOf) && out.allOf.some(isLoose)) ||
     (Array.isArray(out.anyOf) && out.anyOf.some(isLoose))
+  )
+}
+
+function holdsLoose(out: Record<string, unknown>): boolean {
+  return (
+    isLoose(out.items) ||
+    isLoose(out.additionalProperties) ||
+    (isRecord(out.properties) && Object.values(out.properties).some(isLoose))
   )
 }
 
@@ -1062,7 +1078,7 @@ function repeatsType(schema: Record<string, unknown>, ctx: Context): boolean {
 // 3.0 takes one type, which `SCHEMA_FIELDS` keeps, and marks null with
 // `nullable` instead.
 function convertType(out: Record<string, unknown>, type: unknown): void {
-  if (typeof type === 'string' && type !== 'null') {
+  if (type === undefined || (typeof type === 'string' && type !== 'null')) {
     return
   }
   const types = (Array.isArray(type) ? type : [type]).filter((item) => typeof item === 'string')
@@ -1803,14 +1819,19 @@ function hasSubschemas(schema: Record<string, unknown>): boolean {
   )
 }
 
-// Whether nothing is left to finish, as in most schemas of a real document.
-function isPlainScalar(schema: Record<string, unknown>): boolean {
+// Whether nothing is left to finish, as in most schemas of a real document. A
+// tuple and an array of anything still need their `items`.
+function isFinished(out: Record<string, unknown>, schema: Record<string, unknown>): boolean {
   for (const key in schema) {
     if (!PLAIN_KEYWORDS.has(key)) {
       return false
     }
   }
-  return schema.type !== 'array' && ONE_OF_TYPES.has(schema.type as string)
+  return (
+    typeof schema.type === 'string' &&
+    schema.type !== 'null' &&
+    (out.items !== undefined || (schema.items === undefined && schema.type !== 'array'))
+  )
 }
 
 function finishSchema(
@@ -1818,7 +1839,16 @@ function finishSchema(
   schema: Record<string, unknown>,
   ctx: Context,
 ): void {
-  if (isPlainScalar(schema)) {
+  if (isFinished(out, schema)) {
+    if (holdsLoose(out)) {
+      LOOSE.add(out)
+      markLoose(schema)
+    }
+    return
+  }
+  // The null of a nullable value, the most common schema that is not finished yet.
+  if (schema.type === 'null' && Object.keys(schema).length === 1) {
+    Object.assign(out, onlyNull())
     return
   }
   // 3.0 ignores the siblings of a `$ref`, but not the members of an `allOf`.
@@ -1873,7 +1903,7 @@ function finishSchema(
     schema.readOnly === true ||
     schema.writeOnly === true
   if (Array.isArray(out.allOf)) {
-    allOfSchemas.push([out, schema])
+    allOfSchemas.push({ schema: out, input: schema })
   }
   // Code generators read a missing one as allowing no other properties.
   if (schema.patternProperties !== undefined && out.additionalProperties === undefined) {
@@ -1998,10 +2028,10 @@ function finishSchema(
   }
   // Two named reads, as reading `out[key]` in a loop here costs a few percent of a conversion.
   if (Array.isArray(out.anyOf)) {
-    nullableUnions.push([out, schema, 'anyOf'])
+    nullableUnions.push({ schema: out, input: schema, key: 'anyOf' })
   }
   if (Array.isArray(out.oneOf)) {
-    nullableUnions.push([out, schema, 'oneOf'])
+    nullableUnions.push({ schema: out, input: schema, key: 'oneOf' })
   }
   if (loose) {
     LOOSE.add(out)
@@ -2040,7 +2070,7 @@ function nullPair(value: unknown): Record<string, unknown> | undefined {
   if (!isRecord(value)) {
     return undefined
   }
-  const notes = nullableNotes(value.allOf)
+  const notes = value.allOf === undefined ? undefined : nullableNotes(value.allOf)
   if (value.type !== 'null' && value.nullable !== true && notes === undefined) {
     return undefined
   }
@@ -2504,7 +2534,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         refTargets.add(pair)
       }
     }
-    for (const [schema, input, key] of nullableUnions) {
+    for (const { schema, input, key } of nullableUnions) {
       if (!branchTargets.has(input) && dropBranches(schema, key)) {
         const isTarget = refTargets.has(input)
         mergeEnums(schema, key)
@@ -2518,7 +2548,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         }
       }
     }
-    for (const [schema, input] of allOfSchemas) {
+    for (const { schema, input } of allOfSchemas) {
       if (
         Array.isArray(schema.allOf) &&
         schema.allOf.some(isEmptyRecord) &&
