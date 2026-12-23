@@ -966,8 +966,9 @@ describe('downgradeSchemaV31ToV30', () => {
       const kept: OpenAPIV3_1.SchemaObject[] = [
         { description: 'd', anyOf: [{ type: 'string', description: 'e' }, { type: 'null' }] },
         { maxLength: 3, anyOf: [{ type: 'string', maxLength: 5 }, { type: 'null' }] },
-        // A `type` beside the pair rejects null, so `nullable` would widen it.
+        // A `type` or `enum` beside the pair rejects null, so `nullable` would widen it.
         { type: 'string', anyOf: [{ type: 'string' }, { type: 'null' }] },
+        { enum: ['a', 1], anyOf: [{ type: 'string', enum: ['a', 1] }, { type: 'null' }] },
         // An enum of null with a type that rejects it is not a null branch.
         { anyOf: [{ type: 'integer' }, { type: 'string', enum: [null] }] },
         { anyOf: [{ type: 'string' }, { type: 'integer', enum: [null] }] },
@@ -1810,6 +1811,19 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('keeps nullable enum branches apart inside a nullable schema, as one enum would reject null', () => {
+    const schema = {
+      type: 'string',
+      nullable: true,
+      anyOf: [
+        { type: 'string', nullable: true, enum: ['a', null] },
+        { type: 'string', nullable: true, enum: ['b', null] },
+        { type: 'string', pattern: '^x' },
+      ],
+    }
+    expect(downgradeSchemaV31ToV30(schema as OpenAPIV3_1.SchemaObject)).toEqual(schema)
+  })
+
   it('keeps a oneOf of literals that share a value whatever the order of its keys', () => {
     // Equal objects match both branches, which the oneOf rejects.
     const objects = { oneOf: [{ const: { a: 1, b: 2 } }, { const: { b: 2, a: 1 } }] }
@@ -2190,6 +2204,14 @@ describe('downgradeSchemaV31ToV30', () => {
         contentMediaType: 'image/png',
       }),
     ).toEqual({ type: 'string', format: 'binary' })
+    // Text in another encoding is not raw bytes.
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'string',
+        contentEncoding: 'base64url',
+        contentMediaType: 'image/png',
+      }),
+    ).toEqual({ type: 'string' })
     // A string with a contentSchema holds structured text, such as JSON in a server-sent event.
     expect(
       downgradeSchemaV31ToV30({
