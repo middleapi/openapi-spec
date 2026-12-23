@@ -7,6 +7,7 @@ import type {
   ResponseObject,
   ResponsesObject,
   SchemaObject,
+  TagObject,
 } from './v3.2'
 
 export const streamingApi = {
@@ -283,6 +284,7 @@ export const numericStatusCode = {
 } satisfies ResponsesObject
 
 export const callbackExtensions = {
+  '{callbackUrl}': {},
   '{$request.body#/callbackUrl}': {
     post: { responses: { 200: { description: 'OK' } } },
   },
@@ -293,3 +295,12 @@ export const callbackKeyIsExpression = {
   // @ts-expect-error: A Callback Object key is a runtime expression or a URL.
   onEvent: {},
 } satisfies CallbackObject
+
+// Fields that suggest well-known values accept any string.
+export const customFormat = {
+  contentEncoding: 'quoted-printable',
+  format: 'slug',
+  type: 'string',
+} satisfies SchemaObject
+
+export const customTagKind = { kind: 'group', name: 'pets' } satisfies TagObject

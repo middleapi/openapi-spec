@@ -58,6 +58,7 @@ const status = {
 
 - Type names follow the specification's section names: `InfoObject`, `PathItemObject`, `SchemaObject`, and so on.
 - Fields the specification marks as deprecated carry an `@deprecated` tag.
+- Open-ended fields with well-known values, like `format`, suggest them in your editor and accept any other string.
 - Rules the type system can express are enforced: allowed fields, value shapes, and version-specific literals such as `style` values. Rules it cannot express, like mutually exclusive fields or "at least one of", are stated in the JSDoc instead.
 
 The types are checked against the official example documents and the specification's own schema test corpus. See [tests/README.md](https://github.com/middleapi/openapi-spec/blob/main/packages/types/tests/README.md).

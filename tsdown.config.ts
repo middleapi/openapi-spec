@@ -18,4 +18,6 @@ export default defineConfig({
   platform: 'neutral',
   target: 'es2022',
   dts: { generator: 'oxc' },
+  // The declarations keep their docs. In the code, comments only make the import slower.
+  outputOptions: { comments: { jsdoc: false } },
 })

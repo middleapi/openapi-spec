@@ -270,7 +270,9 @@ export class Router<T> {
     const segments = split(decoded, encoded && decoded === path)
     const found = find(root, segments, 1)
 
-    if (found === undefined) {
+    // `split` takes the first char for a `/`, so `*users/1`, which Node accepts
+    // in a request, would match `/users/{id}`.
+    if (found === undefined || pathname[0] !== '/') {
       return undefined
     }
 
