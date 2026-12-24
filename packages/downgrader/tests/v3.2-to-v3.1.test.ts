@@ -720,5 +720,6 @@ describe('unusual input', () => {
       allOf: {},
       properties: 'none',
     })
+    expect(convert({ jsonSchemaDialect: 1 } as any).jsonSchemaDialect).toBe(1)
   })
 })

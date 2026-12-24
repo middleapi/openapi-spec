@@ -7188,11 +7188,12 @@ describe('unusual input', () => {
 
   it('tolerates malformed input without throwing', () => {
     const doc = {
-      openapi: '3.1.2',
+      'openapi': '3.1.2',
       info,
-      security: 'all',
-      paths: { '/a': { get: { security: [null, 'x'], parameters: 'none', responses: [] } } },
-      components: {
+      'x-none': null,
+      'security': 'all',
+      'paths': { '/a': { get: { security: [null, 'x'], parameters: 'none', responses: [] } } },
+      'components': {
         schemas: {
           S: { properties: 'none', allOf: {}, example: { a: 1, b: undefined } },
           R: { $ref: 1 },
@@ -7202,6 +7203,7 @@ describe('unusual input', () => {
           N: { anyOf: [null, { const: 'a' }, { const: 'b' }] },
           O: { anyOf: null, oneOf: [{ anyOf: [{ type: 'string' }, {}] }, { type: 'null' }] },
           T: { type: [] },
+          P: { anyOf: [{ $ref: '#/x-none/a' }, { type: 'null' }] },
         },
         requestBodies: { B: { content: { 'text/plain': null } }, C: { content: 'none' } },
       },
@@ -7222,6 +7224,7 @@ describe('unusual input', () => {
       N: { anyOf: [null, { type: 'string', enum: ['a', 'b'] }] },
       O: { anyOf: null, oneOf: [{ anyOf: [{ type: 'string' }, {}] }, onlyNull] },
       T: {},
+      P: { anyOf: [{ $ref: '#/x-none/a' }, onlyNull] },
     })
     expect(out.components?.requestBodies).toEqual({
       B: { content: { 'text/plain': null } },
