@@ -7190,7 +7190,9 @@ describe('unusual input', () => {
           W: { anyOf: [{ type: 'string', allOf: 'x' }, { type: 'null' }] },
           N: { anyOf: [null, { const: 'a' }, { const: 'b' }] },
           O: { anyOf: null, oneOf: [{ anyOf: [{ type: 'string' }, {}] }, { type: 'null' }] },
+          T: { type: [] },
         },
+        requestBodies: { B: { content: { 'text/plain': null } } },
       },
     }
     const out = downgradeSpecV31ToV30(doc as any)
