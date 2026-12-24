@@ -227,7 +227,7 @@ An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as
 | ------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
 | Has a single `type`                                                | That branch with `nullable: true`, and null in its `enum` when it has one.   |
 | Accepts every value, such as `{}`                                  | The union is removed, and the branch's annotations stay.                     |
-| A `$ref` to a schema that already admits null                      | In an `anyOf`, the `$ref`, or an `allOf` of it beside annotations.           |
+| A `$ref` to a schema that already admits null                      | The `$ref`, or an `allOf` of it beside annotations.                          |
 | Anything else, such as a `$ref`, an `allOf` of objects, or a union | Both branches stay, as a `oneOf` when the other one is known to reject null. |
 
 - A nullable `type` that only repeats those of the pair beside it, as SmallRye writes, is removed.
@@ -236,7 +236,7 @@ An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as
 - A description beside the `$ref` of a pair, as Zod and utoipa write one, moves around the pair, where code generators read it.
 - An `allOf` of a `$ref` and then `{ type: ["object", "null"] }`, as Hono's Zod OpenAPI writes a nullable reference, rejects null, as the `$ref` does. It is read as such a pair too. With more keywords beside the `type`, as for `User.extend({ ... }).nullable()`, the `allOf` stays, and its `type` and `nullable` are repeated beside it, where code generators read them.
 - A nullable `enum` without null, such as `{ type: ["string", "null"], enum: ["a"] }`, rejects null. It gains the null that its `type` names.
-- A `oneOf` of null and `{}`, as drf-spectacular writes a nullable JSON field, rejects null, as both match it. It is read as an `anyOf`.
+- A `oneOf` of null and a schema that admits null rejects null, as both match it. drf-spectacular writes a nullable JSON field so, and ASP.NET a `JsonNode?`. It is read as an `anyOf`.
 - A null branch may carry a `title`, `description`, `example`, or extensions. They describe only null, so they are dropped when the branches merge.
 - An `anyOf` does not become a `oneOf` where [NSwag](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/TOOLS.md#nswag) would write a type it never defines: over a `$ref` to a `oneOf` of objects, and in a schema that a `$ref` points to.
 

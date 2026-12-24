@@ -102,6 +102,7 @@ Four shapes come up often:
 - Reads a `oneOf` as its first branch, so the C# client throws on a value of another branch, such as of a `z.discriminatedUnion()`.
 - Does not compile a boolean `const` with a `default`, such as `z.literal(true).default(true)`, or a number one that is not whole.
 - Stops at a document with a bound over 7.9e28, as `z.float32()` and `z.float64()` write. `z.number().meta({ format: "float" })` has none.
+- Its C# client does not compile a form field that is a `$ref` to a file, as ASP.NET writes an `IFormFile`, unless another field holds its file inline.
 - Its C# client writes a string `const` as an enum, so it sends the value for an optional property left unset, unless `GenerateOptionalPropertiesAsNullable` is on.
 
 ### oapi-codegen 2.9
