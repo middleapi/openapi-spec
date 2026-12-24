@@ -1481,6 +1481,79 @@ describe('downgradeSchemaV31ToV30', () => {
       }
     })
 
+    it('joins the scalars of one type in an allOf, as Zod writes .and()', () => {
+      const a = { type: 'string', pattern: 'a' } as const
+      const b = { type: 'string', pattern: 'b' } as const
+      const nullable = { nullable: true }
+      const cases: [OpenAPIV3_1.SchemaObject, OpenAPIV3_0.SchemaObject][] = [
+        [{ allOf: [{ type: 'string' }] }, { type: 'string' }],
+        [{ allOf: [a, { type: 'string', enum: ['a'] }, b] }, { ...a, enum: ['a'], allOf: [b] }],
+        [
+          {
+            description: 'd',
+            allOf: [
+              { type: 'number', minimum: 0 },
+              { type: 'number', maximum: 9 },
+            ],
+          },
+          { description: 'd', type: 'number', minimum: 0, maximum: 9 },
+        ],
+        [
+          { anyOf: [{ allOf: [a, b] }, { type: 'null' }] },
+          { ...a, ...nullable, allOf: [{ ...b, ...nullable }] },
+        ],
+        [
+          { allOf: [{ type: ['string', 'null'], minLength: 1 }, { type: ['string', 'null'] }] },
+          { type: 'string', ...nullable, minLength: 1 },
+        ],
+        // Only one of these takes null, so the whole does not.
+        [
+          { allOf: [{ type: ['string', 'null'] }, a] },
+          { allOf: [{ type: 'string', ...nullable }, a] },
+        ],
+        [
+          { type: ['string', 'null'], allOf: [a] },
+          { type: 'string', ...nullable, allOf: [a] },
+        ],
+        [
+          { allOf: [{ type: 'integer' }, { type: 'number' }] },
+          { allOf: [{ type: 'integer' }, { type: 'number' }] },
+        ],
+        // An `enum` without null rejects it.
+        [
+          {
+            anyOf: [
+              {
+                allOf: [
+                  { type: 'string', enum: ['a', 'b'] },
+                  { type: 'string', enum: ['a'] },
+                ],
+              },
+              { type: 'null' },
+            ],
+          },
+          {
+            oneOf: [
+              { type: 'string', enum: ['a', 'b'], allOf: [{ type: 'string', enum: ['a'] }] },
+              onlyNull,
+            ],
+          },
+        ],
+        [
+          { allOf: [b], anyOf: [{ allOf: [a, b] }, { type: 'null' }] },
+          { ...b, oneOf: [{ ...a, allOf: [b] }, onlyNull] },
+        ],
+        // Every value but null.
+        [
+          { not: { oneOf: [{ allOf: [{}, {}] }, { type: 'null' }] } },
+          { not: { oneOf: [{}, onlyNull] } },
+        ],
+      ]
+      for (const [input, output] of cases) {
+        expect(downgradeSchemaV31ToV30(input)).toStrictEqual(output)
+      }
+    })
+
     it('keeps the description beside a pair over the one in its branch, as Zod writes .describe().nullable().describe()', () => {
       const inner = { title: 'A', description: 'a', default: 'x', example: 'x' }
       const outer = { description: 'b', default: null }

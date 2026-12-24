@@ -1407,7 +1407,9 @@ function dropBranches(
       out,
       getRef(branch) === undefined || isEmptyRecord(out) ? branch : { allOf: kept },
     )
-    joinChecks(out)
+    if (Array.isArray(out.allOf)) {
+      joinChecks(out)
+    }
   }
   return false
 }
@@ -1543,29 +1545,59 @@ function typeChecks(schema: Record<string, unknown>, key: 'anyOf' | 'oneOf'): vo
   }
 }
 
-function isCheck(member: unknown): member is Record<string, unknown> {
+// Whether a member of an `allOf` holds only checks and annotations, and maybe
+// the given `type`, with its `enum` and `nullable`.
+function isCheck(member: unknown, type?: unknown): member is Record<string, unknown> {
   return (
-    isRecord(member) && hasOnly(member, (name) => SCALAR_CHECKS.has(name) || isAnnotation(name))
+    isRecord(member) &&
+    hasOnly(
+      member,
+      (name) =>
+        SCALAR_CHECKS.has(name) ||
+        isAnnotation(name) ||
+        (type !== undefined && member.type === type && ['type', 'enum', 'nullable'].includes(name)),
+    )
   )
+}
+
+function hasTypeOf(member: unknown, schema: Record<string, unknown>): boolean {
+  return isRecord(member) && member.type === schema.type && member.nullable === schema.nullable
 }
 
 // Zod writes a string with several patterns, and Effect the checks after a
 // description, as members of an `allOf` that have no `type`, which code
-// generators read as a value of any type. Each joins the schema when none of
-// its keywords is taken there, and gets the schema's `type` when one is. Empty
-// members go, whatever the `type`.
+// generators read as a value of any type. Zod's `.and()` and TypeBox's
+// `Intersect` write the `type` in each member instead, which NSwag and Kiota
+// read as a class. Each joins the schema when none of its keywords is taken
+// there, and gets the schema's `type` when one is. Empty members go, whatever
+// the `type`.
 function joinChecks(schema: Record<string, unknown>): void {
-  const { type, nullable, allOf } = schema
+  const { allOf } = schema
   if (!Array.isArray(allOf)) {
     return
   }
-  const isScalar = isCheckedType(type)
+  const [first] = allOf
+  if (
+    schema.type === undefined &&
+    isRecord(first) &&
+    isCheckedType(first.type) &&
+    allOf.every((member) => hasTypeOf(member, first))
+  ) {
+    schema.type = first.type
+    if (first.nullable === true) {
+      schema.nullable = true
+    }
+  }
+  const { type, nullable } = schema
   const members: unknown[] = []
   for (const member of allOf) {
     if (isEmptyRecord(member)) {
       continue
     }
-    if (!isScalar || !isCheck(member)) {
+    if (
+      !isCheckedType(type) ||
+      !(isCheck(member) || (hasTypeOf(member, schema) && isCheck(member, type)))
+    ) {
       members.push(member)
     } else if (
       Object.keys(member).every(
@@ -1622,6 +1654,9 @@ function mergeNullable(
     Object.assign(out, { ...other, ...out })
     return
   }
+  if (Array.isArray(other.allOf)) {
+    joinChecks(other)
+  }
   if (
     typeof other.type === 'string' &&
     // Zod writes a nullable nullish value as a nullable branch beside null.
@@ -1631,14 +1666,18 @@ function mergeNullable(
       (name) =>
         name !== 'enum' &&
         Object.hasOwn(other, name) &&
-        !(name === 'allOf' && Array.isArray(other.allOf) && other.allOf.every(isCheck)),
+        !(
+          name === 'allOf' &&
+          Array.isArray(other.allOf) &&
+          other.allOf.every((member) => isCheck(member, other.type) && !hasEnum(member))
+        ),
     ) &&
-    // A `type` beside the pair rejects the null that this one admits.
+    // A `type` or `allOf` beside the pair rejects the null that this one admits.
     Object.keys(other).every(
       (name) =>
         !Object.hasOwn(out, name) ||
         isAnnotation(name) ||
-        (name !== 'type' && repeats(out, other, name)),
+        (name !== 'type' && name !== 'allOf' && repeats(out, other, name)),
     ) &&
     // `additionalProperties` reads the `properties` beside it.
     !(Object.hasOwn(other, 'additionalProperties') && Object.hasOwn(out, 'properties')) &&
@@ -1649,7 +1688,9 @@ function mergeNullable(
     if (Array.isArray(other.enum) && !other.enum.includes(null)) {
       out.enum = [...other.enum, null]
     }
-    joinChecks(out)
+    if (Array.isArray(other.allOf)) {
+      out.allOf = other.allOf.map((member) => ({ ...member, nullable: true }))
+    }
   } else if (out.oneOf === undefined) {
     // A `$ref` kept as written rejects null when its target does, with or
     // without a `type`, an inline union when each of its branches does, and an
@@ -2632,7 +2673,9 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         if (schema.enum === undefined && (schema[key] as unknown[]).filter(hasEnum).length > 1) {
           mergeEnums(schema, key)
         }
-        typeChecks(schema, key)
+        if (schema.type !== undefined) {
+          typeChecks(schema, key)
+        }
         const branches = schema[key]
         // A `oneOf` with null twice rejects null, so only a pair can merge.
         if (Array.isArray(branches) && (key === 'anyOf' || branches.length === 2)) {
