@@ -137,7 +137,7 @@ We tried 7.28.
 
 - `python`, and `java` with `native`, throw on every typed oRPC error, as they find both branches to match: only the value of `defined` tells them apart. The oRPC option `errorResponseBodySchema: (errors, status, defaultSchema) => ({ anyOf: defaultSchema().oneOf })` helps in `python`.
 - `java` with `native` or `jersey3` coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`.
-- `java` and `go` do not compile a `default` beside a union of several types, such as `z.union([z.string(), z.number()]).default("a")`.
+- `java` and `go` do not compile a `default` beside a union, such as `z.union([z.string(), z.number()]).default("a")` or `z.url().or(z.literal("")).default("")`.
 - `go` does not compile a `default` on a nullable enum, such as `z.enum(["a"]).nullable().default("a")`.
 - `csharp` does not compile a union with an `enum` in a branch.
 - `python-flask`, `python-aiohttp` and `scala-http4s` stop at a nullable string enum written inline, and `scala-http4s` also at a body or parameter that is only null.
