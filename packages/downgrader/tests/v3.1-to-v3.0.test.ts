@@ -2915,7 +2915,9 @@ describe('downgradeSchemaV31ToV30', () => {
   })
 
   it('keeps a pair of null and a union that a $ref points to or that takes null twice', () => {
-    const union = { anyOf: [{ type: 'string' }, { type: 'array', items: {} }, { type: 'null' }] }
+    const union: OpenAPIV3_1.SchemaObject = {
+      anyOf: [{ type: 'string' }, { type: 'array', items: {} }, { type: 'null' }],
+    }
     expect(
       downgradeSpecV31ToV30({
         openapi: '3.1.2',
