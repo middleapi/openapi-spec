@@ -2354,12 +2354,11 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toHaveProperty('anyOf')
     // So would a value that stays in a branch of its own.
     for (const other of [{ const: 'b', default: 'b' }, { const: 1 }]) {
-      const out = downgradeSchemaV31ToV30({ anyOf: [{ const: 'a', description: 'A' }, other] })
-      expect(out.anyOf ?? out.oneOf).toContainEqual({
-        type: 'string',
-        enum: ['a'],
-        description: 'A',
-      })
+      expect(
+        Object.values(
+          downgradeSchemaV31ToV30({ anyOf: [{ const: 'a', description: 'A' }, other] }),
+        )[0],
+      ).toContainEqual({ type: 'string', enum: ['a'], description: 'A' })
     }
   })
 

@@ -1832,8 +1832,9 @@ const NOTED_KEYWORDS = new Set(['type', 'enum', 'title', 'description'])
 // Discord and schemars write an enum with documented values as a union of
 // `const`s that each have a `title` or a `description`. When every branch is
 // one, or null, those move to the extensions that code generators read, with
-// one item per value. A `title` that is no identifier, such as `Very low`,
-// names nothing in code, but still describes its value.
+// one item per value. OpenAPI Generator writes the names as they are, so a
+// `title` such as `Very low`, `class`, or Python's `None` describes its value
+// instead.
 function enumNotes(
   out: Record<string, unknown>,
   branches: unknown[],
