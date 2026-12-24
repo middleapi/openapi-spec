@@ -684,11 +684,12 @@ function matchesCatchAll<T>(
   const end = segments.length - tail.length
 
   // The catch-all param needs a segment. Those after it are compared before its
-  // text, as they rule out most of many routes at one node, such as Google's.
+  // text, as they rule out most of many routes at one node, such as Google's, and
+  // from the last, as Azure's all start with `/{+scope}/providers/Microsoft.`.
   if (end <= index) {
     return false
   }
-  for (let i = 0; i < tail.length; i++) {
+  for (let i = tail.length - 1; i >= 0; i--) {
     if (!matchesPart(tail[i], segments[end + i]!)) {
       return false
     }
