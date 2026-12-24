@@ -2236,7 +2236,7 @@ function binaryFormat(schema: Record<string, unknown>): string | undefined {
     schema.contentSchema === undefined &&
     schema.const === undefined &&
     schema.enum === undefined &&
-    (schema.type === undefined || !/^text\/|\bjson\b/i.test(schema.contentMediaType as string))
+    (schema.type === undefined || !isText(schema.contentMediaType as string))
     ? 'binary'
     : undefined
 }
@@ -2705,6 +2705,10 @@ const BINARY_MEDIA_TYPE =
 // Not JSON Lines or a JSON text sequence, such as `application/x-ndjson`, whose
 // text holds many JSON values.
 const JSON_MEDIA_TYPE = /\bjson\b(?!-)/i
+
+function isText(mediaType: string): boolean {
+  return /^text\//i.test(mediaType) || JSON_MEDIA_TYPE.test(mediaType)
+}
 
 // 3.1 writes a file in a form as an empty schema whose `encoding` names a media
 // type, as TypeSpec does. Code generators read a file only from a binary string.
