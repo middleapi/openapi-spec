@@ -621,8 +621,7 @@ function isTagged(schema: Record<string, unknown>, ctx: Context, seen: Set<unkno
 // which would exceed the call stack, counts as loose.
 function losesInTarget(ref: string, target: unknown, ctx: Context): boolean {
   if (ctx.inlining.has(target)) {
-    hasOneWay ||= isOneWay(target, ctx)
-    return isLooseUnfinished(target)
+    return isLooseUnfinished(target, ctx)
   }
   if (ctx.inlining.size >= 100) {
     return true
@@ -634,8 +633,11 @@ function losesInTarget(ref: string, target: unknown, ctx: Context): boolean {
   return loose
 }
 
-function isLooseUnfinished(schema: unknown): boolean {
-  metUnfinished.add(schema)
+function isLooseUnfinished(schema: unknown, ctx: Context): boolean {
+  if (!metUnfinished.has(schema)) {
+    metUnfinished.add(schema)
+    hasOneWay ||= isOneWay(schema, ctx)
+  }
   return knownLoose.has(schema)
 }
 
@@ -2536,8 +2538,8 @@ function finishSchema(
   }
 }
 
-function revisitSchema(out: object, schema: object): void {
-  if (isLooseUnfinished(schema)) {
+function revisitSchema(out: object, schema: object, ctx: Context): void {
+  if (isLooseUnfinished(schema, ctx)) {
     LOOSE.add(out)
   }
 }
