@@ -4,7 +4,7 @@
 
 Four shapes come up often:
 
-- **The null branch** is `{ type: "boolean", nullable: true, enum: [null] }`, which only null matches. 3.0 has no `"null"` type, so `{ type: "null" }`, such as `z.null()`, becomes it. It was a string up to 0.11, and a † marks what we saw then and have not tried again.
+- **The null branch** is `{ type: "boolean", nullable: true, enum: [null] }`, which only null matches. 3.0 has no `"null"` type, so `{ type: "null" }`, such as `z.null()`, becomes it. It was a string up to 0.11.
 - **A nullable `$ref`**, such as Zod's `.nullable()` on a schema with its own id, becomes a `oneOf` of the `$ref` and the null branch. A nullable union becomes a `oneOf` or `anyOf` with it.
 - **A nullable enum**, such as `z.enum(["a"]).nullable()`, becomes `{ type: "string", nullable: true, enum: ["a", null] }`. 3.0 needs the null in both places.
 - **Exclusive bounds**, such as `z.number().positive()`, become `minimum: 0, exclusiveMinimum: true`, as 3.0 has no numeric `exclusiveMinimum`.
@@ -28,7 +28,7 @@ Four shapes come up often:
 
 ### CreateAPI 0.2 (3.0 only)
 
-- † Stops at the null branch with `Enum "…" has no values`. With `--allow-errors`, it drops the schema or property that holds it.
+- Reads the null branch as a boolean, so a nullable `$ref` or union also takes any boolean.
 
 ### datamodel-code-generator
 
@@ -216,7 +216,7 @@ We tried 7.29.
 
 ### Speakeasy
 
-- † Reads the null branch as a string, so a nullable `$ref` also takes any string, and a nullable union of scalars with a string becomes `any`.
+- Reads the null branch by its type, so a nullable `$ref` should also take any boolean. We last tried it with the string of 0.11, when a nullable union with a string became `any`.
 - Fails on a recursive component with a property that is the null branch alone.
 
 ### Swagger Codegen 3.0.86 (3.0 only)
@@ -317,7 +317,7 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 ### CATS 15.3
 
-- † Fills the null branch with a random string, and expects the API to take it.
+- Fills the null branch with `true` or `false`, and expects the API to take it.
 
 ### RESTler 9
 
