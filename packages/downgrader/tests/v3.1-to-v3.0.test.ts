@@ -912,6 +912,8 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgradeSchemaV31ToV30(json('#', { description: 'Any JSON' }))).toEqual({
         description: 'Any JSON',
       })
+      // TypeBox writes a recursive schema with an `$id`.
+      expect(downgradeSchemaV31ToV30(json('T0', { $id: 'T0' }))).toEqual({})
       // Inside an array, this one still rejects a string of three characters.
       expect(downgradeSchemaV31ToV30(json('#', { maxLength: 2 }))).toHaveProperty('anyOf')
       const self = '#/components/schemas/Json'

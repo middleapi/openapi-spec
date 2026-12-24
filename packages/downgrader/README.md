@@ -251,7 +251,7 @@ Code generators read a small union better than a large one, and a `oneOf` better
 - A nullable branch of an `anyOf`, as for `a.nullable().or(b)`, gives its null a branch of its own, as code generators ignore `nullable` there.
 - A union of one branch, as written or left over, gives way to that branch when only annotations sit beside it.
 - A branch that matches every value because it held only `contentMediaType` removes the `anyOf`, and so do branches that all hold only `format`, as Zod 3 writes an IP address.
-- A `type` list or a union of all six types with nothing else in them, as Payload writes a JSON field and Connect a `google.protobuf.Value`, is removed, since it accepts any value. So is one whose arrays and objects hold the union itself, as for `z.json()`, which OpenAPI Generator writes as an empty class in TypeScript and Rust.
+- A `type` list or a union of all six types with nothing else in them, as Payload writes a JSON field and Connect a `google.protobuf.Value`, is removed, since it accepts any value. So is one whose arrays and objects hold the union itself, as for `z.json()`, which OpenAPI Generator writes as an empty type in TypeScript and Rust.
 - The branches of a `type` list take the keywords that belong to their type, such as `items` for `"array"` and `pattern` for `"string"`. Zod generators and datamodel-code-generator drop or misread them beside the union. `format` stays beside it, and one such as `int64` is also written in the number branch, since clients in Java, Go, and C# read an integer without one as 32-bit.
 - Item schemas of a tuple that differ only in annotations, as those of a described `[price, quantity]` pair, become one schema without them.
 

@@ -2614,7 +2614,10 @@ function convertOnce(root: unknown, convert: Convert): unknown {
       const isSelf = (ref: string | undefined): boolean =>
         ref !== undefined &&
         resolvePointer(ref, ctx) === input &&
-        hasOnly(input as Record<string, unknown>, (name) => name === key || isInputAnnotation(name))
+        hasOnly(
+          input as Record<string, unknown>,
+          (name) => name === key || IDENTIFIER_KEYWORDS.has(name) || isInputAnnotation(name),
+        )
       if (!branchTargets.has(input) && dropBranches(schema, key, isSelf)) {
         const isTarget = refTargets.has(input)
         mergeEnums(schema, key)
