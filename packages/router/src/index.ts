@@ -97,7 +97,10 @@ interface MethodRoutes<T> {
   /**
    * A bit for the length and last char of each path in `statics`, so that most
    * request paths for routes with params skip hashing to look there. The length
-   * picks the number, and the char a bit in it, as `<<` counts modulo 32.
+   * picks the number, and the char a bit in it, as `<<` counts modulo 32. The
+   * `% 42` before it gives each lowercase letter its own bit and keeps most
+   * digits off them, so that `/orders/123` does not look like a path ending in
+   * `s`.
    */
   readonly shapes: Int32Array
 }
@@ -210,7 +213,7 @@ export class Router<T> {
       ;((routes.root ??= { ...EMPTY_NODE }).pending ??= []).push(path, data, undefined)
     } else if (!routes.statics.has(key)) {
       routes.statics.set(key, data)
-      routes.shapes[key.length & 127]! |= 1 << key.charCodeAt(key.length - 1)
+      routes.shapes[key.length & 127]! |= 1 << (key.charCodeAt(key.length - 1) % 42)
     }
   }
 
@@ -230,7 +233,7 @@ export class Router<T> {
 
     // No static path holds `%`, so a path with it never matches here, and
     // neither does one whose length and last char no static path has.
-    if (shapes[path.length & 127]! & (1 << path.charCodeAt(path.length - 1))) {
+    if (shapes[path.length & 127]! & (1 << (path.charCodeAt(path.length - 1) % 42))) {
       const data = statics.get(path)
       // A route's data can be `undefined` too.
       if (data !== undefined || statics.has(path)) {
