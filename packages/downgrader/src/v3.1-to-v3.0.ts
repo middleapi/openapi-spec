@@ -1787,7 +1787,7 @@ function dropOuterNull(schema: Record<string, unknown>, ctx: Context, isTarget: 
     (key === 'oneOf' &&
       (others.length !== branches.length - 1 ||
         !others.every((branch) => branchRejectsNull(branch, ctx)) ||
-        (isTarget && !areDisjoint(others))))
+        (isTarget && !areDisjoint(others, ctx))))
   ) {
     return
   }
@@ -1804,13 +1804,19 @@ function isUnion(schema: unknown): boolean {
   return isRecord(schema) && (schema.anyOf !== undefined || schema.oneOf !== undefined)
 }
 
-// Whether no value matches two of the branches, by their types.
-function areDisjoint(branches: unknown[]): boolean {
-  const types = new Set(branches.map((branch) => isRecord(branch) && branch.type))
+// Whether no value matches two of the branches, by their types, read through a
+// `$ref`.
+function areDisjoint(branches: unknown[], ctx: Context): boolean {
+  const types = new Set(
+    branches.map((branch) => {
+      const target = throughRef(branch, ctx)
+      return isObject(branch, ctx) ? 'object' : isRecord(target) && target.type
+    }),
+  )
   return (
     branches.length === 1 ||
     (types.size === branches.length &&
-      !types.has(undefined) &&
+      [...types].every((type) => typeof type === 'string') &&
       !(types.has('integer') && types.has('number')))
   )
 }
@@ -1883,12 +1889,14 @@ function typeUnion(
 
 // An `anyOf` of objects and null, as Pydantic writes one, gets `type: "object"`
 // and `nullable: true`, without which NSwag misses the null. A pair of null and an
-// `anyOf` of objects, as Zod nests them, becomes the same, since Kiota skips a union
-// inside another and then reads only null. A `oneOf` inside stays, as ogen reads it
-// only there.
-function nullableObjects(
+// `anyOf`, as Zod nests them, becomes one union, since Kiota skips a union inside
+// another and then reads only null. It stays where the branches are neither all
+// objects nor of different types, as NSwag reads null only from such a pair, unless
+// a `$ref` points to it. A `oneOf` inside stays, as ogen reads it only there.
+function joinNullable(
   schema: Record<string, unknown>,
   ctx: Context,
+  isTarget: boolean,
   isBranchTarget: boolean,
 ): void {
   const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
@@ -1909,13 +1917,17 @@ function nullableObjects(
     !isBranchTarget &&
     isRecord(inner) &&
     Array.isArray(inner.anyOf) &&
-    areObjects(inner.anyOf) &&
     hasOnly(inner, (name) => name === 'anyOf' || isAnnotation(name)) &&
     hasOnly(schema, (name) => name === key || isAnnotation(name))
   ) {
-    const anyOf = [...inner.anyOf, none]
-    delete schema[key]
-    Object.assign(schema, { ...inner, ...schema, type: 'object', nullable: true, anyOf })
+    const joined = [...inner.anyOf, none]
+    const { anyOf: _, ...notes } = inner
+    if (areObjects(inner.anyOf)) {
+      delete schema[key]
+      Object.assign(schema, { ...notes, ...schema, type: 'object', nullable: true, anyOf: joined })
+    } else if (key === 'anyOf' ? isTarget : areDisjoint(inner.anyOf, ctx)) {
+      Object.assign(schema, { ...notes, ...schema, [key]: joined })
+    }
   }
 }
 
@@ -2962,14 +2974,15 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     for (const { schema, input, key } of composed) {
       if (key !== 'allOf') {
         const isBranchTarget = branchTargets.has(input)
+        const isTarget = refTargets.has(input)
         typeUnion(schema, key, isBranchTarget)
         const branches = schema.anyOf ?? schema.oneOf
         // Most unions are a pair of a `$ref` and null, which has nothing to join.
         if (Array.isArray(branches) && (branches.length > 2 || isUnion(branches[0]))) {
           if (!isBranchTarget) {
-            dropOuterNull(schema, ctx, refTargets.has(input))
+            dropOuterNull(schema, ctx, isTarget)
           }
-          nullableObjects(schema, ctx, isBranchTarget)
+          joinNullable(schema, ctx, isTarget, isBranchTarget)
         }
       } else if (!branchTargets.has(input)) {
         joinChecks(schema)
