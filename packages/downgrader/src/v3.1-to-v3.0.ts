@@ -2378,7 +2378,7 @@ function convertContent(value: unknown, ctx: Context): unknown {
 }
 
 const BINARY_MEDIA_TYPE =
-  /^(?:(?:audio|font|image|video)\/|application\/(?:octet-stream|pdf|zip|vnd\.openxmlformats))/i
+  /^(?:(?:audio|font|image|video)\/|application\/(?:x-)?(?:g?zip|msword|octet-stream|pdf|tar|vnd\.(?:ms-|openxmlformats)))/i
 
 // Not JSON Lines or a JSON text sequence, such as `application/x-ndjson`, whose
 // text holds many JSON values.
