@@ -304,3 +304,9 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 ### Tcases for OpenAPI 4.1 (3.0 only)
 
 - Reads the null branch as true, false, or null, and expects the API to take each.
+
+## Language models
+
+### Gemini API (`google-genai` 3.12)
+
+- `response_schema` and a function's `parameters` take only part of 3.0. They reject `$ref`, `oneOf`, `allOf`, `not`, exclusive bounds, and an `enum` with null or a number. Give the JSON Schema of 3.1 to `response_json_schema` and `parameters_json_schema` instead.
