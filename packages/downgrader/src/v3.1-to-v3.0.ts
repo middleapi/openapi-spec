@@ -172,7 +172,7 @@ let hasInnerRef = false
 // null, or a union that may become that.
 const maybeOnlyNull: Record<string, unknown>[] = []
 
-// Converted schemas with a `default`, whose `type` a union may still give.
+// Converted schemas that may have a `default`, whose `type` a union may still give.
 const withDefault: Record<string, unknown>[] = []
 
 // Pairs of null and a `$ref` that became the `$ref`, with their branches.
@@ -1803,7 +1803,7 @@ function typeUnion(
         isBranchTarget ||
         others.length !== branches.length - 1 ||
         (others.length === 1 && schema.default !== undefined)
-      const taken = isKept ? undefined : branchesWithNull(others)
+      const taken = isKept ? undefined : branchesWithNull(others, false)
       if (taken !== undefined) {
         schema[key] = taken
         if (taken.length === 1) {
@@ -1817,11 +1817,11 @@ function typeUnion(
 // Beside a nullable `type`, one of the branches can take null instead of a
 // branch of its own, which Kiota reads as a boolean, datamodel-code-generator as
 // an enum, and Hey API's Zod schemas as any value. It is copied, as other schemas
-// can share it.
-function branchesWithNull(branches: unknown[]): unknown[] | undefined {
+// can share it. A union can hold itself, so only one inside another is read.
+function branchesWithNull(branches: unknown[], isInner: boolean): unknown[] | undefined {
   if (branches.every(rejectsNull)) {
     for (const [index, branch] of branches.entries()) {
-      const taker = withNull(branch as Record<string, unknown>)
+      const taker = withNull(branch as Record<string, unknown>, isInner)
       if (taker !== undefined) {
         return branches.map((other, at) => (at === index ? taker : other))
       }
@@ -1830,12 +1830,16 @@ function branchesWithNull(branches: unknown[]): unknown[] | undefined {
   return undefined
 }
 
-function withNull(schema: Record<string, unknown>): Record<string, unknown> | undefined {
+function withNull(
+  schema: Record<string, unknown>,
+  isInner: boolean,
+): Record<string, unknown> | undefined {
   const [key, ...others] = NOT_NULLABLE_KEYWORDS.filter((name) => Object.hasOwn(schema, name))
   const taker: Record<string, unknown> = { ...schema, nullable: true }
   if (key !== undefined) {
-    const inner = others.length === 0 && (key === 'anyOf' || key === 'oneOf') && schema[key]
-    const branches = Array.isArray(inner) ? branchesWithNull(inner) : undefined
+    const inner = !isInner && others.length === 0 && (key === 'anyOf' || key === 'oneOf')
+    const branches =
+      inner && Array.isArray(schema[key]) ? branchesWithNull(schema[key], true) : undefined
     if (branches === undefined) {
       return undefined
     }
@@ -2856,8 +2860,13 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     // 3.0 requires a `default` to match the `type` beside it. ogen stops at any
     // other, and OpenAPI Generator at some, such as the `"Files"` Elysia writes
     // for an array of files.
+    for (const { schema } of composed) {
+      // One that moved here from a branch.
+      withDefault.push(schema)
+    }
     for (const schema of withDefault) {
       if (
+        schema.default !== undefined &&
         typeof schema.type === 'string' &&
         !isOfType(schema.default, schema.type) &&
         !(schema.default === null && schema.nullable === true)
