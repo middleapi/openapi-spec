@@ -1563,8 +1563,9 @@ function hasTypeOf(member: unknown, schema: Record<string, unknown>): boolean {
 // `Intersect` write the `type` in each member instead, and malli's `:and` in one
 // beside a `{}`, which NSwag and Kiota read as a class. Each joins the schema
 // when none of its keywords is taken there, and gets the schema's `type` when one
-// is. Empty members, such as one that held only the `if` and `then` 3.0 lacks, go
-// whatever the `type`, since Redocly warns on them.
+// is. A member of only annotations, as authors write beside a `$ref`, joins any
+// schema. So does an empty one, such as one that held only the `if` and `then` 3.0
+// lacks, which Redocly warns on.
 function joinChecks(schema: Record<string, unknown>): void {
   const { allOf } = schema
   if (!Array.isArray(allOf)) {
@@ -1582,24 +1583,23 @@ function joinChecks(schema: Record<string, unknown>): void {
     }
   }
   const { type, nullable } = schema
+  const isChecked = isCheckedType(type)
   const members: unknown[] = []
   for (const member of allOf) {
-    if (isEmptyRecord(member)) {
-      continue
-    }
+    const joins = isChecked
+      ? isCheck(member) || (hasTypeOf(member, schema) && isCheck(member, type))
+      : isRecord(member) && hasOnly(member, isAnnotation)
     if (
-      !isCheckedType(type) ||
-      !(isCheck(member) || (hasTypeOf(member, schema) && isCheck(member, type)))
-    ) {
-      members.push(member)
-    } else if (
+      joins &&
       Object.keys(member).every(
         (name) => !Object.hasOwn(schema, name) || repeats(schema, member, name),
       )
     ) {
       Object.assign(schema, member)
-    } else {
+    } else if (joins && isChecked) {
       members.push({ type, ...(nullable === true && { nullable }), ...member })
+    } else {
+      members.push(member)
     }
   }
   if (members.length === 0) {

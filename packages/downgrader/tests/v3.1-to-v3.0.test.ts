@@ -1466,7 +1466,7 @@ describe('downgradeSchemaV31ToV30', () => {
       // Others stay, as does every member when a `$ref` points to one.
       const kept: OpenAPIV3_1.SchemaObject[] = [
         { type: 'string', allOf: [{ not: { pattern: 'a' } }] },
-        { type: 'array', items: {}, allOf: [{ description: 'a' }] },
+        { type: 'array', items: {}, allOf: [{ minItems: 1 }] },
         { allOf: [{ minLength: 1 }, { maxLength: 2 }] },
         {
           type: 'object',
@@ -1478,6 +1478,34 @@ describe('downgradeSchemaV31ToV30', () => {
       ]
       for (const schema of kept) {
         expect(downgradeSchemaV31ToV30(schema)).toStrictEqual(schema)
+      }
+    })
+
+    it('moves the annotations in an allOf beside it, as generators read them there as a value of any type', () => {
+      const ref = { $ref: '#/components/schemas/Pet' }
+      const object: { type: 'object'; required: string[] } = { type: 'object', required: ['a'] }
+      const cases: [OpenAPIV3_1.SchemaObject, OpenAPIV3_0.SchemaObject][] = [
+        [
+          { allOf: [ref, { description: 'd', examples: ['a'] }] },
+          { description: 'd', example: 'a', allOf: [ref] },
+        ],
+        [{ allOf: [{ readOnly: true }, ref, object] }, { readOnly: true, allOf: [ref, object] }],
+        [
+          { title: 'T', allOf: [ref, { title: 'T' }] },
+          { title: 'T', allOf: [ref] },
+        ],
+        // One that is there with another value stays.
+        [
+          { title: 'T', allOf: [ref, { title: 'U' }] },
+          { title: 'T', allOf: [ref, { title: 'U' }] },
+        ],
+        [
+          { type: 'string', title: 'T', allOf: [{ title: 'U' }] },
+          { type: 'string', title: 'T', allOf: [{ type: 'string', title: 'U' }] },
+        ],
+      ]
+      for (const [input, output] of cases) {
+        expect(downgradeSchemaV31ToV30(input)).toStrictEqual(output)
       }
     })
 
@@ -3100,7 +3128,7 @@ describe('downgradeSchemaV31ToV30', () => {
         allOf: [ref, { description: 'd' }],
         contentMediaType: 'application/json',
       }),
-    ).toEqual({ allOf: [ref, { description: 'd' }] })
+    ).toEqual({ description: 'd', allOf: [ref] })
     expect(downgradeSchemaV31ToV30({ ...ref, contentMediaType: 'application/xml' })).toEqual({
       allOf: [ref],
     })
