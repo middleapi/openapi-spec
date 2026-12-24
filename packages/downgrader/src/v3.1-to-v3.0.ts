@@ -2145,9 +2145,36 @@ function hasNullBranch(branches: unknown): boolean {
   )
 }
 
+// The nullable `$ref` that a `$ref` leads to, as Zod names the `Node.nullable()`
+// of a recursive schema, takes its place. Code generators write such a
+// component as a type of its own, which NSwag never defines.
+function inlineNullableRef(value: unknown, ctx: Context): unknown {
+  const ref = getRef(value)
+  if (!ref?.startsWith('#/components/')) {
+    return value
+  }
+  const pair = resolvePointer(ref, ctx)
+  const branches = isRecord(pair) ? (pair.anyOf ?? pair.oneOf) : undefined
+  if (
+    !Array.isArray(branches) ||
+    branches.length !== 2 ||
+    !branches.some(isNullSchema) ||
+    !branches.some((branch) => getRef(branch) !== undefined) ||
+    !hasOnly(
+      pair as Record<string, unknown>,
+      (key) => key === 'anyOf' || key === 'oneOf' || isInputAnnotation(key),
+    ) ||
+    getAnnotatedRef(value, ctx) === undefined
+  ) {
+    return value
+  }
+  const { $ref: _, ...notes } = value as Record<string, unknown>
+  return { ...(pair as object), ...notes }
+}
+
 // For a schema that is no branch of a union: see `maybeOnlyNull`.
 function convertStandalone(value: unknown, ctx: Context): unknown {
-  const out = convertSchema(value, ctx)
+  const out = convertSchema(inlineNullableRef(value, ctx), ctx)
   if (
     isRecord(out) &&
     (out.anyOf !== undefined || out.oneOf !== undefined || isOnlyNull(out.enum))
@@ -2179,7 +2206,7 @@ function convertSchema(value: unknown, ctx: Context): unknown {
 // raw bytes are no JSON value that a `type` could reject, and code generators
 // read a file only from a string.
 function convertBody(value: unknown, ctx: Context): unknown {
-  const out = convertSchema(value, ctx)
+  const out = convertSchema(inlineNullableRef(value, ctx), ctx)
   return isRecord(value) &&
     typeof value.contentMediaType === 'string' &&
     !JSON_MEDIA_TYPE.test(value.contentMediaType) &&
