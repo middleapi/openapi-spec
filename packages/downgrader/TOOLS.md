@@ -289,6 +289,10 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 - Python's openapi-schema-validator, jsonschema-rs with draft 4 rules, and openapi_parser from 2.6 do so, as 3.0.3 defined it. 3.0.4 counts `1.0` as an integer.
 
+### libopenapi-validator 0.17, which vacuum and wiretap run (3.0 only)
+
+- Rejects null for a nullable string with several patterns, such as `z.string().startsWith("a").endsWith("z").nullable()`.
+
 ### openapi-spec-validator, which openapi-core runs
 
 - Fails with `RecursionError` on a described `$ref` to a recursive schema, also when 3.1 writes it as an `allOf`. Load the document with `Config(spec_validator_cls=None)`.
