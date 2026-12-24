@@ -681,20 +681,21 @@ function matchesCatchAll<T>(
 ): boolean {
   const end = segments.length - tail.length
 
-  // The catch-all param needs a segment. Its text starts the first of its
-  // segments and ends the last, which leaves a non-empty value between them
-  // unless it takes just one.
-  let matches =
-    end > index &&
-    (end === index + 1
-      ? matchesTemplate(template, segments[index]!)
-      : segments[index]!.startsWith(template.before) && segments[end - 1]!.endsWith(template.after))
-
+  // The catch-all param needs a segment. Those after it are compared before its
+  // text, as they rule out most of many routes at one node, such as Google's.
+  let matches = end > index
   for (let i = 0; matches && i < tail.length; i++) {
     matches = matchesPart(tail[i], segments[end + i]!)
   }
 
-  return matches
+  // The text starts the first of the param's segments and ends the last, which
+  // leaves a non-empty value between them unless it takes just one.
+  return (
+    matches &&
+    (end === index + 1
+      ? matchesTemplate(template, segments[index]!)
+      : segments[index]!.startsWith(template.before) && segments[end - 1]!.endsWith(template.after))
+  )
 }
 
 function toParams<T>(route: Route<T>, segments: readonly string[]): Record<string, string> {
