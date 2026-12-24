@@ -1035,6 +1035,17 @@ describe('downgradeSchemaV31ToV30', () => {
         description: 'd',
         oneOf: [{ type: 'string' }, { type: 'number' }, onlyNull],
       })
+      // Zod's `.describe('a').nullable().describe('b')`.
+      expect(
+        downgradeSchemaV31ToV30({
+          description: 'b',
+          anyOf: [{ title: 't', description: 'a', type: ['string', 'number'] }, { type: 'null' }],
+        }),
+      ).toEqual({
+        title: 't',
+        description: 'b',
+        oneOf: [{ type: 'string' }, { type: 'number' }, onlyNull],
+      })
       expect(
         downgradeSchemaV31ToV30({
           anyOf: [
@@ -1106,10 +1117,6 @@ describe('downgradeSchemaV31ToV30', () => {
             { anyOf: [{ type: 'string' }, { type: 'number' }], minLength: 1 },
             { type: 'null' },
           ],
-        },
-        {
-          description: 'a',
-          anyOf: [{ type: ['string', 'number'], description: 'b' }, { type: 'null' }],
         },
         {
           anyOf: [
