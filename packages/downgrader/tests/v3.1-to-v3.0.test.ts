@@ -583,20 +583,14 @@ describe('downgradeSpecV31ToV30', () => {
       [ref, ref],
       [schemas.Form, plainForm],
     ] as const) {
-      expect(
-        convert({ components: { requestBodies: requestBodies(schema), schemas } }).components,
-      ).toMatchObject({
-        requestBodies: {
-          A: {
-            content: {
-              'multipart/form-data': { schema: { type: 'object', properties: converted } },
-              'application/json': { schema: plain },
-              'application/xml': { schema: plain },
-            },
-          },
-        },
-        schemas: { Form: plainForm },
-      })
+      const out = convert({ components: { requestBodies: requestBodies(schema), schemas } })
+      const { content } = out.components?.requestBodies?.A as OpenAPIV3_0.RequestBodyObject
+      expect(Object.values(content).map((mediaType) => mediaType.schema)).toStrictEqual([
+        { type: 'object', properties: converted },
+        plain,
+        plain,
+      ])
+      expect(out.components?.schemas).toStrictEqual({ Form: plainForm })
     }
 
     // None has a part to type.
