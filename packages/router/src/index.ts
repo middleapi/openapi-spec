@@ -433,17 +433,15 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
 
     if (typeof segment !== 'string') {
       ;(params ??= []).push(segment)
-      if (segment.catchAll) {
-        addCatchAll(node, trimTrailingSlash(path.slice(start)).split('/'), data, params, segment)
-        continue
-      }
     }
 
-    // A trailing slash is the end too.
-    if (next < path.length) {
+    if (typeof segment !== 'string' && segment.catchAll) {
+      addCatchAll(node, trimTrailingSlash(path.slice(start)).split('/'), data, params!, segment)
+    } else if (next < path.length) {
       ;(child.pending ??= []).push(path, next, data, params)
     } else {
-      // A copy is exact-size, where the array pushed to reserves room for 17.
+      // The route ends here, with or without a trailing slash. A copy is
+      // exact-size, where the array pushed to reserves room for 17.
       child.route ??= { data, params: params?.slice() }
     }
   }
