@@ -647,7 +647,13 @@ function markLoose(schema: unknown): void {
 }
 
 function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
-  if (!isInlined(ref, ctx)) {
+  // Most name a component of the document, which stays.
+  const isNamed =
+    schemaRoot === undefined &&
+    ref.startsWith('#/components/schemas/') &&
+    ref.lastIndexOf('/') === 20 &&
+    !ref.includes('%')
+  if (isNamed || !isInlined(ref, ctx)) {
     // The schema before each `allOf`, `anyOf` or `oneOf` in the path.
     for (let at = ref.indexOf('Of/'); at !== -1; at = ref.indexOf('Of/', at + 1)) {
       branchTargets.add(resolvePointer(ref.slice(0, ref.lastIndexOf('/', at)), ctx))
@@ -2364,21 +2370,19 @@ function finishRare(
     // Code generators read `{ not: {} }` there as a map of any value, but `false` as closed.
     out.additionalProperties = jsonKey(additional) === '{"not":{}}' ? false : additional
   }
-  const names = schema.propertyNames === undefined ? undefined : enumNames(schema, ctx)
+  // Zod writes this beside every record. Property names are strings anyway.
+  const isAnyName = isPlain(schema.propertyNames, 'string')
+  const names = schema.propertyNames === undefined || isAnyName ? undefined : enumNames(schema, ctx)
   if (names !== undefined) {
     const value = isRecord(out.additionalProperties) ? out.additionalProperties : {}
     out.properties = Object.fromEntries(names.map((name) => [name, value]))
     out.additionalProperties = false
   }
   let loose = isDraft07Tuple && !exactTuple
-  // Property names are strings anyway, and `unevaluatedProperties` does nothing
-  // beside `additionalProperties`.
+  // `unevaluatedProperties` does nothing beside `additionalProperties`.
   const kept: Record<string, unknown> = {
     prefixItems: exactTuple,
-    propertyNames:
-      names !== undefined ||
-      acceptsAll(schema.propertyNames) ||
-      isPlain(schema.propertyNames, 'string'),
+    propertyNames: names !== undefined || isAnyName || acceptsAll(schema.propertyNames),
     unevaluatedProperties:
       schema.additionalProperties !== undefined || isUnevaluatedAdditional(schema),
   }
@@ -2662,30 +2666,38 @@ function hasNullBranch(branches: unknown): boolean {
   )
 }
 
-// The nullable `$ref` that `ref` leads to, as Zod names the `Node.nullable()` of
-// a recursive schema, takes the place of `value`. Code generators write such a
-// component as a type of its own, which NSwag never defines.
-function namedPair(value: unknown, ref: string, ctx: Context): object | undefined {
-  const pair = ref.startsWith('#/components/') ? resolvePointer(ref, ctx) : undefined
-  const key = isRecord(pair) && pair.anyOf !== undefined ? 'anyOf' : 'oneOf'
-  const branches = isRecord(pair) ? pair[key] : undefined
+// A component that is a nullable `$ref`, as Zod names the `Node.nullable()` of a
+// recursive schema, takes the place of `value`, a `$ref` to it. Code generators
+// write such a component as a type of its own, which NSwag never defines.
+function namedPair(
+  value: unknown,
+  pair: Record<string, unknown>,
+  ctx: Context,
+): object | undefined {
+  const key = pair.anyOf !== undefined ? 'anyOf' : 'oneOf'
+  const branches = pair[key]
   if (
     !Array.isArray(branches) ||
     branches.length !== 2 ||
     !branches.some(isNullSchema) ||
     !branches.some((branch) => getAnnotatedRef(branch, ctx) !== undefined) ||
-    !isAnnotatedOnly(pair as Record<string, unknown>, key) ||
+    !isAnnotatedOnly(pair, key) ||
     getAnnotatedRef(value, ctx) === undefined
   ) {
     return undefined
   }
   const { $ref: _, ...notes } = value as Record<string, unknown>
-  return { ...(pair as object), ...notes }
+  return { ...pair, ...notes }
 }
 
 function convertPlaced(value: unknown, ctx: Context): unknown {
   const ref = getRef(value)
-  return convertSchema((ref !== undefined && namedPair(value, ref, ctx)) || value, ctx)
+  const target = ref?.startsWith('#/components/') ? resolvePointer(ref, ctx) : undefined
+  const pair =
+    isRecord(target) && (target.anyOf ?? target.oneOf) !== undefined
+      ? namedPair(value, target, ctx)
+      : undefined
+  return convertSchema(pair ?? value, ctx)
 }
 
 // For a schema that is no branch of a union: see `maybeOnlyNull`.
@@ -3135,7 +3147,11 @@ function convertOnce(root: unknown, convert: Convert): unknown {
       if (key !== 'allOf') {
         const isBranchTarget = branchTargets.has(input)
         const isTarget = refTargets.has(input)
-        typeUnion(schema, key, isBranchTarget)
+        // Most unions are of `$ref`s or objects, and share no scalar type.
+        const first = (schema[key] as unknown[] | undefined)?.[0]
+        if (isRecord(first) && first.type !== undefined && first.type !== 'object') {
+          typeUnion(schema, key, isBranchTarget)
+        }
         const branches = schema.anyOf ?? schema.oneOf
         // Most unions are a pair of a `$ref` and null, which has nothing to join, or
         // have no null, which comes last.
