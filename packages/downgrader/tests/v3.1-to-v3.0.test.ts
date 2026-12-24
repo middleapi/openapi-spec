@@ -2525,6 +2525,13 @@ describe('downgradeSchemaV31ToV30', () => {
           anyOf: [email, { type: 'string', maxLength: 0 }, onlyNull],
         },
       ],
+      [
+        { anyOf: [{ type: 'boolean' }, { const: true, title: 'T' }] },
+        {
+          type: 'boolean',
+          anyOf: [{ type: 'boolean' }, { type: 'boolean', enum: [true], title: 'T' }],
+        },
+      ],
       // With an `allOf` in the union, or around it.
       [
         {
