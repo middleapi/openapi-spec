@@ -568,7 +568,8 @@ describe('downgradeSpecV31ToV30', () => {
     const requestBodies = (schema: OpenAPIV3_1.SchemaObject | OpenAPIV3_1.ReferenceObject) => ({
       A: {
         content: {
-          'multipart/form-data': { schema, encoding },
+          // The case of a media type does not matter.
+          'Multipart/Form-Data': { schema, encoding },
           // Another use of the schema can hold any value.
           'application/json': { schema },
           'application/xml': { schema, encoding },
@@ -4386,8 +4387,12 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgradeSchemaV31ToV30({ type: ['integer', 'object'], discriminator })).toEqual({
         anyOf: [{ type: 'integer' }, { type: 'object' }],
       })
-      // A base object keeps it, and so does a `$ref` beside branches.
       const base = { type: 'object', properties: { type: { type: 'string' } } } as const
+      expect(downgradeSchemaV31ToV30({ ...base, ...ref, discriminator })).toEqual({
+        ...base,
+        allOf: [ref],
+      })
+      // A base object keeps it, and so does a `$ref` beside branches.
       expect(downgradeSchemaV31ToV30({ ...base, discriminator })).toEqual({
         ...base,
         discriminator,
@@ -7198,7 +7203,7 @@ describe('unusual input', () => {
           O: { anyOf: null, oneOf: [{ anyOf: [{ type: 'string' }, {}] }, { type: 'null' }] },
           T: { type: [] },
         },
-        requestBodies: { B: { content: { 'text/plain': null } } },
+        requestBodies: { B: { content: { 'text/plain': null } }, C: { content: 'none' } },
       },
     }
     const out = downgradeSpecV31ToV30(doc as any)
@@ -7220,6 +7225,7 @@ describe('unusual input', () => {
     })
     expect(out.components?.requestBodies).toEqual({
       B: { content: { 'text/plain': null } },
+      C: { content: 'none' },
     })
   })
 })
