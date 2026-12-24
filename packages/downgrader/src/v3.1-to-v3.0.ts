@@ -1297,11 +1297,12 @@ function acceptsNull(schema: unknown): boolean {
   )
 }
 
-// A 3.1 schema that null passes: one that `acceptsNull`, or only annotations
-// beside an `anyOf` with such a branch, as Zod and Pydantic write a nullable
-// schema, or beside nothing at all.
+// A 3.1 schema that null passes: `true`, one that `acceptsNull`, or only
+// annotations beside an `anyOf` with such a branch, as Zod and Pydantic write a
+// nullable schema, or beside nothing at all.
 function admitsNull(schema: unknown): boolean {
   return (
+    schema === true ||
     acceptsNull(schema) ||
     (isRecord(schema) &&
       hasOnly(
