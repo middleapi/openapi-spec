@@ -11,24 +11,25 @@ Four shapes come up often:
 
 ## Code generators
 
+### Tools that read the null branch as a boolean
+
+In these, a nullable `$ref` or union also takes any boolean:
+
+- `@alova/wormhole` 1.5, `@nahkies/openapi-code-generator` 0.27, `@nestia/migrate` 14, and CreateAPI 0.2 (3.0 only).
+- `@alt-stack/zod-openapi`, clientele, feTS, `@himenon/openapi-typescript-code-generator`, and openapi-typescript-codegen, which have more notes below.
+
 ### aiopenapi3
 
 - Fails to load a document that holds the null branch.
 
 ### `@alt-stack/zod-openapi` 1.9
 
-- Reads the null branch as a nullable boolean, so a nullable `$ref`, or a nullable union, also takes any boolean.
 - Reads the null of a nullable string enum as the string `"null"`, but types it as `null`, so a component that holds one, or refers to one that does, does not compile.
 - Leaves null out of the type of a component that is a nullable object, with the same result.
 
 ### clientele 3.0
 
-- Reads the null branch as a nullable boolean, so a nullable `$ref`, or a nullable union, also takes any boolean.
 - Stops at a component that is a nullable enum. In a map value, it types one as `Any`.
-
-### CreateAPI 0.2 (3.0 only)
-
-- Reads the null branch as a boolean, so a nullable `$ref` or union also takes any boolean.
 
 ### datamodel-code-generator
 
@@ -45,7 +46,7 @@ Four shapes come up often:
 
 ### feTS 0.8
 
-- Its client reads the null branch as a nullable boolean, so a nullable `$ref`, or a nullable union, also takes any boolean, and a nullable enum as any string. In 3.1, it types a `const`, a `type` list and a tuple as `unknown`.
+- Its client reads a nullable enum as any string. In 3.1, it types a `const`, a `type` list and a tuple as `unknown`.
 
 ### guardrail 1.0.0-M1
 
@@ -66,7 +67,7 @@ Four shapes come up often:
 
 ### `@himenon/openapi-typescript-code-generator` 2.0 (3.0 only)
 
-- Types the null branch as `boolean | null`, so a nullable `$ref` or union also takes any boolean. It types a nullable enum as `string | null` or `number | null` too.
+- Types a nullable enum as `string | null` or `number | null`.
 
 ### Jane
 
@@ -91,10 +92,6 @@ Four shapes come up often:
 ### Modelina 5
 
 - Ignores `nullable`, and in most languages reads the null of a nullable enum as the string `"null"`. In 3.1 it accepts only `openapi: 3.1.0`, and in 3.0 only versions up to `3.0.3`.
-
-### `@nahkies/openapi-code-generator` 0.27
-
-- Reads the null branch as a boolean, so a nullable `$ref` or union also takes any boolean, in its types and its Zod schemas.
 
 ### ng-openapi-gen 1.1
 
@@ -191,7 +188,6 @@ We tried 7.29.
 
 ### openapi-typescript-codegen 0.32
 
-- Reads the null branch as a nullable boolean, so a nullable `$ref`, or a nullable union, also takes any boolean.
 - Writes the enum of a property under the property's name, so one on a property named `object`, such as `object: z.literal("list")`, does not compile. Pass `--useUnionTypes`.
 
 ### openapi-zod-client 1.18
@@ -264,7 +260,7 @@ We tried 7.29.
 
 ### Zod 4.6 (`z.fromJSONSchema`)
 
-- With `defaultTarget: "openapi-3.0"`, throws on a property, array item or map value that is only null, such as `z.null()`.
+- With `defaultTarget: "openapi-3.0"`, throws on a component, property, array item or map value that is only null, such as `z.null()`.
 
 ## Validators and gateways
 
@@ -278,6 +274,7 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 - JSON::Validator 5, in Mojolicious::Plugin::OpenAPI and OpenAPI::Client, reads `true` as 1, so `.positive()` rejects 1. It also rejects a document with a `multipleOf` of 1 or less.
 - FastMCP before 4.2 copies the `true` into its tools' schemas, which MCP clients reject. In 3.1, it fails on a boolean schema, such as a tuple's `items: false`.
 - Speakeasy's `openapi spec validate` 1.26 reports it as an error.
+- openapi-ts-json-schema 3.0 copies the `true` into its JSON Schemas, which Ajv rejects.
 
 ### Validators that coerce
 
