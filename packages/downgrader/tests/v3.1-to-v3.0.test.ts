@@ -1466,6 +1466,7 @@ describe('downgradeSchemaV31ToV30', () => {
       // Others stay, as does every member when a `$ref` points to one.
       const kept: OpenAPIV3_1.SchemaObject[] = [
         { type: 'string', allOf: [{ not: { pattern: 'a' } }] },
+        { type: 'string', allOf: [{ type: 'integer', minimum: 1 }] },
         {
           type: 'object',
           properties: {
@@ -2052,6 +2053,22 @@ describe('downgradeSchemaV31ToV30', () => {
           anyOf: [{ description: 'b', anyOf: mixed }, { type: 'null' }],
         }),
       ).toEqual({ description: 'a', oneOf: [...mixed, onlyNull] })
+      expect(
+        downgradeSchemaV31ToV30({
+          anyOf: [{ description: 'b', oneOf: mixed }, { type: 'null' }],
+        }),
+      ).toEqual({ description: 'b', oneOf: [...mixed, onlyNull] })
+      const both = { anyOf: mixed, oneOf: mixed }
+      expect(downgradeSchemaV31ToV30({ oneOf: [both, { type: 'null' }] })).toEqual({
+        oneOf: [{ anyOf: mixed, oneOf: mixed }, onlyNull],
+      })
+      // Null matches two branches of the inner union, so it matches one of the outer.
+      const twice: OpenAPIV3_1.SchemaObject = {
+        oneOf: [{ type: ['string', 'null'] }, { type: 'null' }],
+      }
+      expect(downgradeSchemaV31ToV30({ oneOf: [twice, { type: 'null' }] })).toEqual({
+        oneOf: [{ oneOf: [{ type: 'string', nullable: true }, onlyNull] }, onlyNull],
+      })
       // A value could match two branches.
       const overlapping: OpenAPIV3_1.SchemaObject[] = [...mixed, { type: 'string', format: 'uri' }]
       expect(
@@ -2461,7 +2478,10 @@ describe('downgradeSchemaV31ToV30', () => {
         oneOf: [{ anyOf: [branch, { type: 'number' }] }, { type: 'null' }],
       }),
     ).toEqual({
-      oneOf: [{ type: 'string', nullable: true, enum: ['a', 'b'] }, { type: 'number' }, onlyNull],
+      oneOf: [
+        { anyOf: [{ type: 'string', nullable: true, enum: ['a', 'b'] }, { type: 'number' }] },
+        onlyNull,
+      ],
     })
   })
 
@@ -2716,6 +2736,8 @@ describe('downgradeSchemaV31ToV30', () => {
                 name: { type: 'array', items: { $ref: '#/components/schemas/Name' } },
                 either: { type: 'array', items: { $ref: '#/components/schemas/Either' } },
                 id: { type: 'array', items: { $ref: '#/components/schemas/MaybeId' } },
+                inner: { type: 'array', items: { $ref: '#/components/schemas/Inner' } },
+                objects: { type: 'array', items: { $ref: '#/components/schemas/InnerObjects' } },
                 inline: { anyOf: [stop, none] },
                 described: { description: 'a', anyOf: [{ description: 'b', ...stop }, none] },
               },
@@ -2742,6 +2764,8 @@ describe('downgradeSchemaV31ToV30', () => {
             Typed: { anyOf: [{ type: 'object', anyOf: [pet, dog, none] }, none] },
             NoNull: { anyOf: [{ anyOf: [missing, text] }, none] },
             Third: { anyOf: [{ oneOf: [pet, dog, none] }, text, none] },
+            Inner: { anyOf: [{ oneOf: [pet, text] }, none] },
+            InnerObjects: { anyOf: [{ oneOf: [pet, dog] }, none] },
             Checked: { anyOf: [{ maxProperties: 1, anyOf: [missing, text, none] }, none] },
             Around: { maxProperties: 1, anyOf: [{ anyOf: [missing, text, none] }, none] },
           },
@@ -2761,6 +2785,8 @@ describe('downgradeSchemaV31ToV30', () => {
           name: { type: 'array', items: { $ref: '#/components/schemas/Name' } },
           either: { type: 'array', items: { $ref: '#/components/schemas/Either' } },
           id: { type: 'array', items: { $ref: '#/components/schemas/MaybeId' } },
+          inner: { type: 'array', items: { $ref: '#/components/schemas/Inner' } },
+          objects: { type: 'array', items: { $ref: '#/components/schemas/InnerObjects' } },
           inline: { oneOf: [text, texts, onlyNull] },
           described: { description: 'a', oneOf: [text, texts, onlyNull] },
         },
@@ -2790,6 +2816,8 @@ describe('downgradeSchemaV31ToV30', () => {
       Typed: { oneOf: [{ type: 'object', anyOf: [pet, dog, onlyNull] }, onlyNull] },
       NoNull: { anyOf: [{ anyOf: [missing, text] }, onlyNull] },
       Third: { anyOf: [{ oneOf: [pet, dog, onlyNull] }, text, onlyNull] },
+      Inner: { anyOf: [pet, text, onlyNull] },
+      InnerObjects: { anyOf: [{ oneOf: [pet, dog] }, onlyNull] },
       Checked: { anyOf: [{ maxProperties: 1, anyOf: [missing, text, onlyNull] }, onlyNull] },
       Around: { maxProperties: 1, anyOf: [{ anyOf: [missing, text, onlyNull] }, onlyNull] },
     })
@@ -5329,7 +5357,7 @@ describe('downgradeSchemaV31ToV30', () => {
       Id: { type: 'string' },
       Ref: { oneOf: [user, none], description: 'd' },
       All: { oneOf: [user, none] },
-      Union: { oneOf: [{ oneOf: [user, id] }, none], description: 'd' },
+      Union: { oneOf: [user, id, none], description: 'd' },
       Any: { oneOf: [user, id, none] },
       Not: {},
       Null: {
