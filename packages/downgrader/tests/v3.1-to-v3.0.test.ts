@@ -1559,6 +1559,16 @@ describe('downgradeSchemaV31ToV30', () => {
           { allOf: [{ type: ['string', 'null'], minLength: 1 }, { type: ['string', 'null'] }] },
           { type: 'string', ...nullable, minLength: 1 },
         ],
+        // Limits that cannot join take null without a `type`.
+        [
+          {
+            anyOf: [
+              { type: 'object', minProperties: 1, allOf: [{ minProperties: 2 }] },
+              { type: 'null' },
+            ],
+          },
+          { type: 'object', ...nullable, minProperties: 1, allOf: [{ minProperties: 2 }] },
+        ],
         // malli's `[:and :string [:fn f]]`, and a description or check beside the type.
         [{ allOf: [{ type: 'string' }, {}] }, { type: 'string' }],
         [
