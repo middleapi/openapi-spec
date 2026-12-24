@@ -1499,20 +1499,20 @@ function matchesNothing(branch: unknown): boolean {
 }
 
 // The member of a branch that is an `allOf` of one, as a described `$ref`
-// becomes, which Zod and utoipa write for a nullable reference. Its annotations
-// move to the union around it. Code generators read a description only there,
-// and Kiota the type of the `$ref`.
+// becomes, which Zod and utoipa write for a nullable reference. The annotations
+// that the union around it lacks move there. Code generators read a description
+// only there, and Kiota the type of the `$ref`.
 function unwrapAllOf(branch: unknown, out: Record<string, unknown>): unknown {
   if (
     !isRecord(branch) ||
     !Array.isArray(branch.allOf) ||
     branch.allOf.length !== 1 ||
-    !canJoin(branch, out, 'allOf')
+    !hasOnly(branch, (name) => name === 'allOf' || isAnnotation(name))
   ) {
     return branch
   }
   const { allOf, ...annotations } = branch
-  Object.assign(out, annotations)
+  Object.assign(out, { ...annotations, ...out })
   return (allOf as unknown[])[0]
 }
 
@@ -1520,7 +1520,8 @@ function unwrapAllOf(branch: unknown, out: Record<string, unknown>): unknown {
 // `{ type: "null" }`. Code generators read that pair in 3.0 as a union or an
 // empty class, so the branch takes its place with `nullable: true`, as 3.0
 // writes it, when the schema around it has none of its keywords with another
-// value. An `enum` takes null as one more value, which 3.0 needs beside
+// value. An annotation there, as Zod writes for a description after
+// `.nullable()`, describes the pair as a whole, so it wins. An `enum` takes null as one more value, which 3.0 needs beside
 // `nullable`. A branch that stays, such as a `$ref`, makes the pair a `oneOf`
 // when it rejects null, as null then matches one branch only. NSwag reads that
 // `oneOf` as nullable, and the `anyOf` as an empty class. typia and Litestar
@@ -1547,9 +1548,9 @@ function mergeNullable(
   // Pydantic for `Optional[Any]`, makes the `anyOf` accept every value too.
   // Code generators read the pair as a union with a string, or as a type they
   // never define. Zod writes the description of such a value in the branch.
-  if (canJoin(other, out)) {
+  if (hasOnly(other, isAnnotation)) {
     delete out[key]
-    Object.assign(out, other)
+    Object.assign(out, { ...other, ...out })
     return
   }
   if (
@@ -1560,14 +1561,17 @@ function mergeNullable(
     !NOT_NULLABLE_KEYWORDS.some((name) => name !== 'enum' && Object.hasOwn(other, name)) &&
     // A `type` beside the pair rejects the null that this one admits.
     Object.keys(other).every(
-      (name) => !Object.hasOwn(out, name) || (name !== 'type' && repeats(out, other, name)),
+      (name) =>
+        !Object.hasOwn(out, name) ||
+        isAnnotation(name) ||
+        (name !== 'type' && repeats(out, other, name)),
     ) &&
     // `additionalProperties` reads the `properties` beside it.
     !(Object.hasOwn(other, 'additionalProperties') && Object.hasOwn(out, 'properties')) &&
     !(Object.hasOwn(other, 'properties') && Object.hasOwn(out, 'additionalProperties'))
   ) {
     delete out[key]
-    Object.assign(out, other, { nullable: true })
+    Object.assign(out, { ...other, ...out, nullable: true })
     if (Array.isArray(other.enum) && !other.enum.includes(null)) {
       out.enum = [...other.enum, null]
     }
