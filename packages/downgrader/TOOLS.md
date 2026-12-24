@@ -97,7 +97,7 @@ Four shapes come up often:
 
 ### NSwag
 
-- Writes a type it never defines for an `allOf` that holds a `$ref` to a `oneOf`, as a described `$ref` becomes, and for a `$ref` in a property, array item or map value to a component that is a `oneOf`, unless the first branch is a plain scalar. 3.1 has both problems too.
+- Writes a type it never defines for an `allOf` that holds a `$ref` to a `oneOf`, as a described `$ref` becomes, and for a `$ref` in a property, array item or map value to a component that is a `oneOf`, unless the first branch is a plain scalar. 3.1 has both problems too. Writing the `oneOf` of each component as an `anyOf` avoids them: NSwag then writes an empty class, and 55 of 67 real clients that failed compile.
 - Writes an `allOf` that holds an inline scalar or enum, as a described `$ref` into `$defs` becomes, as a class that derives from `string`, which does not compile. So it does in 3.1.
 - Reads a `oneOf` as its first branch, so the C# client throws on a value of another branch, such as of a `z.discriminatedUnion()`.
 - Does not compile a boolean `const` with a `default`, such as `z.literal(true).default(true)`, or a number one that is not whole.

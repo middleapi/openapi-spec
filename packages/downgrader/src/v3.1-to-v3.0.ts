@@ -168,6 +168,9 @@ let schemaRoot: unknown
 // `$recursiveRef`, for `pointInnerRefs`.
 let hasInnerRef = false
 
+// Whether a schema is `readOnly` or `writeOnly`, for `requiresOneWay`.
+let hasOneWay = false
+
 // Converted properties, components, array items, and map values that are only
 // null, or a union that may become that.
 const maybeOnlyNull: Record<string, unknown>[] = []
@@ -274,12 +277,14 @@ const SCHEMA_FIELDS = defineFields({
   not: convertSchema,
   oneOf: convertBranches,
   properties: map(convertStandalone),
+  readOnly: convertOneWay,
   // 3.0 requires at least one entry. Some write `required: true` on a property,
   // which means nothing in 3.1, and stops ogen and OpenAPI Generator.
   required: (item) => (Array.isArray(item) && item.length > 0 ? clone(item) : DROP),
   // Kept in place when it names one type besides `null`. `convertType`
   // rewrites any other.
   type: (item) => singleType(item) ?? DROP,
+  writeOnly: convertOneWay,
 })
 
 const PARAMETER_FIELDS = defineFields({
@@ -616,6 +621,7 @@ function isTagged(schema: Record<string, unknown>, ctx: Context, seen: Set<unkno
 // which would exceed the call stack, counts as loose.
 function losesInTarget(ref: string, target: unknown, ctx: Context): boolean {
   if (ctx.inlining.has(target)) {
+    hasOneWay ||= isOneWay(target, ctx)
     return isLooseUnfinished(target)
   }
   if (ctx.inlining.size >= 100) {
@@ -900,23 +906,49 @@ function tagsOf(schema: Record<string, unknown>, ctx: Context): Tags {
 
 // Whether 3.0 requires the property in one direction only, as it applies
 // `required` to a `readOnly` property in responses only, and to a `writeOnly`
-// one in requests only. Read through `$ref`s, as 3.0 reads each target in its
-// place.
+// one in requests only. Read through `$ref`s, `allOf`s and unions, as a
+// nullable one can give way to its branch.
 function isOneWay(value: unknown, ctx: Context): boolean {
-  const visited = new Set<unknown>()
-  let part = value
-  while (isRecord(part) && !visited.has(part)) {
+  const parts = new Set([value])
+  for (const part of parts) {
+    if (!isRecord(part)) {
+      continue
+    }
     if (part.readOnly === true || part.writeOnly === true) {
       return true
     }
     const ref = getRef(part)
-    if (ref === undefined) {
-      return false
+    if (ref !== undefined) {
+      parts.add(resolvePointer(ref, ctx))
     }
-    visited.add(part)
-    part = resolvePointer(ref, ctx)
+    for (const branches of [part.allOf, part.anyOf, part.oneOf]) {
+      if (Array.isArray(branches)) {
+        branches.forEach((branch) => parts.add(branch))
+      }
+    }
   }
   return false
+}
+
+function convertOneWay(item: unknown): unknown {
+  hasOneWay ||= item === true
+  return clone(item)
+}
+
+// Whether 3.0 lets a request or a response leave out a property that 2020-12
+// requires everywhere.
+function requiresOneWay(
+  schema: Record<string, unknown>,
+  out: Record<string, unknown>,
+  ctx: Context,
+): boolean {
+  const { required } = schema
+  const properties = schema.properties ?? out.properties
+  return (
+    Array.isArray(required) &&
+    isRecord(properties) &&
+    required.some((name) => isOneWay(properties[name as string], ctx))
+  )
 }
 
 // Whether no value matches both: they have different types, other than an
@@ -2309,10 +2341,7 @@ function finishRare(
     out.properties = Object.fromEntries(names.map((name) => [name, value]))
     out.additionalProperties = false
   }
-  // 3.0 requires a `readOnly` property in responses only and a `writeOnly` one
-  // in requests only, where 2020-12 requires both everywhere.
-  let loose =
-    (isDraft07Tuple && !exactTuple) || schema.readOnly === true || schema.writeOnly === true
+  let loose = isDraft07Tuple && !exactTuple
   // Property names are strings anyway, and `unevaluatedProperties` does nothing
   // beside `additionalProperties`.
   const kept: Record<string, unknown> = {
@@ -2387,7 +2416,7 @@ function finishSchema(
     schema.type !== 'null' &&
     (schema.type !== 'array' || out.items !== undefined)
   ) {
-    if (LOOSE.size > 0 && holdsLoose(out)) {
+    if ((LOOSE.size > 0 && holdsLoose(out)) || (hasOneWay && requiresOneWay(schema, out, ctx))) {
       LOOSE.add(out)
       markLoose(schema)
     }
@@ -2426,7 +2455,11 @@ function finishSchema(
     Array.isArray(schema.enum) &&
     !includesJson(schema.enum, schema.const)
   const lost = isRare && finishRare(out, schema, ctx)
-  let loose = loosen(out, schema, ctx) || lost || constOutsideEnum
+  let loose =
+    loosen(out, schema, ctx) ||
+    lost ||
+    constOutsideEnum ||
+    (hasOneWay && requiresOneWay(schema, out, ctx))
   // Written 3.0-style in a 3.1 document, `nullable` can only mean what it means
   // in 3.0.
   let { type } = schema
@@ -2982,6 +3015,7 @@ function convertRoot(root: unknown, convert: Convert): unknown {
 
 function convertOnce(root: unknown, convert: Convert): unknown {
   hasInnerRef = false
+  hasOneWay = false
   try {
     const ctx = createContext(root)
     schemaRoot = convert === convertSchema ? root : undefined
