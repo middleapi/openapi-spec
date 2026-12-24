@@ -257,7 +257,7 @@ export class Router<T> {
 
     // `split` takes the first char for a `/`, so `*users/1`, which Node accepts
     // in a request, would match `/users/{id}`.
-    return found !== undefined && pathname.charCodeAt(0) === 47
+    return found !== undefined && pathname[0] === '/'
       ? { data: found.data, params: found.params && toParams(found, segments) }
       : undefined
   }
@@ -558,8 +558,8 @@ function matchesParam({ before, after }: RouteParam, segment: string): boolean {
   return (
     segment.length - after.length > before.length &&
     (before === '' ||
-      (segment.charCodeAt(before.length - 1) === before.charCodeAt(before.length - 1) &&
-        segment.charCodeAt(0) === before.charCodeAt(0) &&
+      (segment[before.length - 1] === before[before.length - 1] &&
+        segment[0] === before[0] &&
         segment.lastIndexOf(before, 0) === 0)) &&
     segment.endsWith(after)
   )
@@ -571,7 +571,7 @@ function matchesPart(expected: Pattern, segment: string): boolean {
 }
 
 function trimTrailingSlash(path: string): string {
-  return path.charCodeAt(path.length - 1) === 47 ? path.slice(0, -1) : path
+  return path.endsWith('/') ? path.slice(0, -1) : path
 }
 
 /**
