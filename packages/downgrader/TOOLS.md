@@ -155,6 +155,8 @@ We tried 7.28.
 - `java` does not compile a parameter that is a `$ref` to a string with two patterns, such as a named `z.string().regex(/a/).regex(/b/)`. Written inline it compiles.
 - `php` reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one.
 - `ruby` rejects a whole number in a union with a number, such as `1` for `z.union([z.string(), z.number()])`.
+- `rust` and `go` do not compile an array item or map value that is a described `$ref` to an array or map, such as `z.array(Tags.describe("a"))`, where `Tags` is a named array. `kotlin` does not compile the map value. In 3.1, only the map value fails.
+- `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response.
 - `php` throws on an array whose items are a `$ref` with siblings, and `rust-server` writes no code for one.
 - `csharp` breaks on a string `const` with a `format`.
 - `typescript-fetch` does not compile an array item or map value that is a nullable discriminated union. It reads one in a property.
