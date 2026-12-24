@@ -1085,7 +1085,8 @@ function loosen(
         (schema.oneOf as unknown[]).some((branch) => {
           const ref = getRef(branch)
           const target = ref === undefined ? branch : resolvePointer(ref, ctx)
-          return admitsNull(target) && (target as { type?: unknown }).type !== 'null'
+          // `type: ["null"]`, as OpenStack writes it, is null alone too.
+          return admitsNull(target) && String((target as { type?: unknown }).type) !== 'null'
         })))
   ) {
     if (!isDisjoint(schema.oneOf as unknown[], ctx)) {
