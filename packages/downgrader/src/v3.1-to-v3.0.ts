@@ -1871,7 +1871,9 @@ function enumNotes(
   }
   const areNames =
     new Set(titles).size === titles.length &&
-    titles.every((title) => typeof title === 'string' && /^(?!None$)[A-Z]\w*$/.test(title))
+    titles.every(
+      (title) => typeof title === 'string' && /^(?!(?:None|True|False)$)[A-Z]\w*$/.test(title),
+    )
   const notes = areNames
     ? descriptions
     : descriptions.map((description, index) => description ?? titles[index])

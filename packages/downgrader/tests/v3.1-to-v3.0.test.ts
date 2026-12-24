@@ -2332,7 +2332,7 @@ describe('downgradeSchemaV31ToV30', () => {
       'x-enum-descriptions': ['', '', 'C'],
     })
     // Titles that cannot name every value in code describe it.
-    for (const title of ['Very high', 'Low', 'None', 'class', undefined]) {
+    for (const title of ['Very high', 'Low', 'None', 'True', 'class', undefined]) {
       expect(
         downgradeSchemaV31ToV30({
           anyOf: [
