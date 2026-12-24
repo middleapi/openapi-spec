@@ -283,6 +283,10 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 - Do not support `nullable`, so request validation lets no null through, and rejects every request with a property that is the null branch alone.
 
+### Kong (`openapi2kong` of go-apiops 0.5)
+
+- Hands each schema as it is to the `request-validator` plugin, set to draft 4, which has no `nullable`. So a nullable schema rejects null. From 3.1 null passes, but `const` and exclusive bounds are not checked.
+
 ### Microcks 1.15
 
 - Rejects null for a nullable object, and for any nullable schema in an array item, a map value or a `not`.
