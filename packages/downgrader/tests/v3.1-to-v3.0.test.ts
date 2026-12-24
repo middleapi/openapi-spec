@@ -2655,6 +2655,96 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('replaces a pair of null and a union that takes null with the union, for Kiota and ogen', () => {
+    const onlyNull = { type: 'boolean', nullable: true, enum: [null] }
+    const none = { type: 'null' } as const
+    const text = { type: 'string' } as const
+    const texts = { type: 'array', items: text } as const
+    const pet = { $ref: '#/components/schemas/Pet' }
+    const missing = { $ref: '#/components/schemas/Missing' }
+    const dog = { type: 'object', required: ['bark'] } as OpenAPIV3_1.SchemaObject
+    const stop = { oneOf: [text, texts, none] }
+    expect(
+      convert({
+        components: {
+          schemas: {
+            Pet: { type: 'object' },
+            // OpenAI writes `nullable` in a branch and beside the `oneOf`.
+            Stop: { default: null, nullable: true, oneOf: [{ ...text, nullable: true }, texts] },
+            Request: {
+              type: 'object',
+              properties: {
+                stop: { $ref: '#/components/schemas/Stop' },
+                pet: { type: 'array', items: { $ref: '#/components/schemas/MaybePet' } },
+                size: { type: 'array', items: { $ref: '#/components/schemas/Size' } },
+                counts: { type: 'array', items: { $ref: '#/components/schemas/Counts' } },
+                name: { type: 'array', items: { $ref: '#/components/schemas/Name' } },
+                either: { type: 'array', items: { $ref: '#/components/schemas/Either' } },
+                inline: { anyOf: [stop, none] },
+                described: { description: 'a', anyOf: [{ description: 'b', ...stop }, none] },
+              },
+            },
+            // A `$ref` points to these, so they take an `anyOf`, where no value
+            // matches two branches.
+            MaybePet: { anyOf: [{ oneOf: [pet, none] }, none] },
+            Counts: { anyOf: [{ oneOf: [{ type: 'integer' }, texts, none] }, none] },
+            Size: { anyOf: [{ oneOf: [{ type: 'integer' }, { type: 'number' }, none] }, none] },
+            Name: { anyOf: [{ oneOf: [texts, { ...texts, minItems: 1 }, none] }, none] },
+            Either: { anyOf: [{ oneOf: [pet, text, none] }, none] },
+            Any: { anyOf: [{ anyOf: [missing, text, none] }, none] },
+            Texts: { anyOf: [{ anyOf: [text, { ...text, format: 'email' }, none] }, none] },
+            Objects: { anyOf: [{ anyOf: [pet, dog, none] }, none] },
+            // The `oneOf` may reject null, where the pair takes it.
+            Unknown: { anyOf: [{ oneOf: [missing, text, none] }, none] },
+            Twice: { anyOf: [{ oneOf: [pet, dog, none, none] }, none] },
+            // Null stays out of the union.
+            Typed: { anyOf: [{ type: 'object', anyOf: [pet, dog, none] }, none] },
+            NoNull: { anyOf: [{ anyOf: [missing, text] }, none] },
+            Checked: { anyOf: [{ maxProperties: 1, anyOf: [missing, text, none] }, none] },
+            Around: { maxProperties: 1, anyOf: [{ anyOf: [missing, text, none] }, none] },
+          },
+        },
+      } as any).components?.schemas,
+    ).toStrictEqual({
+      Pet: { type: 'object' },
+      Stop: { default: null, anyOf: [text, texts, onlyNull] },
+      Request: {
+        type: 'object',
+        properties: {
+          stop: { $ref: '#/components/schemas/Stop' },
+          pet: { type: 'array', items: { $ref: '#/components/schemas/MaybePet' } },
+          size: { type: 'array', items: { $ref: '#/components/schemas/Size' } },
+          counts: { type: 'array', items: { $ref: '#/components/schemas/Counts' } },
+          name: { type: 'array', items: { $ref: '#/components/schemas/Name' } },
+          either: { type: 'array', items: { $ref: '#/components/schemas/Either' } },
+          inline: { oneOf: [text, texts, onlyNull] },
+          described: { description: 'a', oneOf: [text, texts, onlyNull] },
+        },
+      },
+      MaybePet: { anyOf: [pet, onlyNull] },
+      Counts: { anyOf: [{ type: 'integer' }, texts, onlyNull] },
+      Size: { anyOf: [{ oneOf: [{ type: 'integer' }, { type: 'number' }, onlyNull] }, onlyNull] },
+      Name: { anyOf: [{ oneOf: [texts, { ...texts, minItems: 1 }, onlyNull] }, onlyNull] },
+      Either: { anyOf: [{ oneOf: [pet, text, onlyNull] }, onlyNull] },
+      Any: { anyOf: [missing, text, onlyNull] },
+      Texts: {
+        type: 'string',
+        nullable: true,
+        anyOf: [
+          { ...text, nullable: true },
+          { ...text, format: 'email' },
+        ],
+      },
+      Objects: { type: 'object', nullable: true, anyOf: [pet, dog, onlyNull] },
+      Unknown: { anyOf: [{ oneOf: [missing, text, onlyNull] }, onlyNull] },
+      Twice: { anyOf: [{ oneOf: [pet, dog, onlyNull, onlyNull] }, onlyNull] },
+      Typed: { oneOf: [{ type: 'object', anyOf: [pet, dog, onlyNull] }, onlyNull] },
+      NoNull: { anyOf: [{ anyOf: [missing, text] }, onlyNull] },
+      Checked: { anyOf: [{ maxProperties: 1, anyOf: [missing, text, onlyNull] }, onlyNull] },
+      Around: { maxProperties: 1, anyOf: [{ anyOf: [missing, text, onlyNull] }, onlyNull] },
+    })
+  })
+
   it('types a nullable union of objects, whose null NSwag misses otherwise', () => {
     const onlyNull = { type: 'boolean', nullable: true, enum: [null] }
     const none = { type: 'null' } as const
@@ -5115,8 +5205,8 @@ describe('downgradeSchemaV31ToV30', () => {
       Owner: { anyOf: [{ $ref: '#/components/schemas/Wrapped' }, onlyNull] },
       Inner: { oneOf: [user, onlyNull] },
       InnerOwner: { anyOf: [{ $ref: '#/components/schemas/Inner' }, onlyNull] },
-      Both: { anyOf: [{ oneOf: [{ allOf: [user, extra] }, onlyNull] }, onlyNull] },
-      BothRef: { anyOf: [{ oneOf: [user, onlyNull] }, onlyNull] },
+      Both: { oneOf: [{ allOf: [user, extra] }, onlyNull] },
+      BothRef: { oneOf: [user, onlyNull] },
       Target: { type: 'object', nullable: true, anyOf: [{ type: 'object' }, extra, onlyNull] },
       Pointer: { type: 'array', items: { $ref: '#/components/schemas/Target' } },
       Not: {},
