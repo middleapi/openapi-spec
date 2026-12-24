@@ -39,6 +39,10 @@ Four shapes come up often:
 
 - Leaves null out of a nullable file in a multipart body.
 
+### Fabrikt 30.1
+
+- Writes a nullable `$ref` as `Any`, or as `Boolean` when it is an `anyOf` and names a union. Give it the 3.1 document, which it reads right (`Pet?`), except a schema that is only `type: "null"`, where it stops.
+
 ### guardrail 1.0.0-M1
 
 - Reads each inline string `enum` in a `oneOf` as an empty class that takes any value and writes it back as `{}`. It types inline 3.1 schemas as untyped JSON, so 3.1 does not help.
