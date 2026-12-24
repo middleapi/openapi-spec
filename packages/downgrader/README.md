@@ -201,6 +201,7 @@ Accepts the default OAS dialect, which adds `discriminator`, `xml`, `externalDoc
 | An array without `items`, or a `required` that is empty or no list                                             | `items: {}`, and no `required`, as 3.0 demands.                                                                                                                                    |
 | [`contentEncoding`][js-content-encoding] and [`contentMediaType`][js-content-media-type]                       | `format: "byte"` for `base64` or `byte`, and `format: "binary"` for `binary` or a media type alone. Beside `contentSchema`, `const` or `enum` it marks text and is removed.        |
 | [`$ref`][js-ref] with siblings                                                                                 | `allOf: [{ $ref }]` beside the siblings, which 3.0 would ignore. See [References](#references).                                                                                    |
+| `pattern`, `format`, and bounds in an `allOf` beside a scalar `type`, as Zod writes several patterns           | Moved beside the `type`, unless one is there already. The member then gets the `type`, as code generators ignore one without.                                                      |
 | [`$defs`][js-defs] and `definitions`                                                                           | Removed. Each `$ref` into them is replaced by its converted target.                                                                                                                |
 | [`discriminator`][3.0-schema-discriminator]                                                                    | Kept over named components. See [References](#references).                                                                                                                         |
 | Boolean subschemas                                                                                             | `{}` for `true` and `{ not: {} }` for `false`, except in `additionalProperties`, which allows booleans.                                                                            |
@@ -226,7 +227,7 @@ An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as
 | Has a single `type`                                                | That branch with `nullable: true`, and null in its `enum` when it has one.   |
 | Accepts every value, such as `{}`                                  | The union is removed, and the branch's annotations stay.                     |
 | A `$ref` to a schema that already admits null                      | In an `anyOf` with nothing beside it, the `$ref` alone.                      |
-| Anything else, such as a `$ref`, an `allOf` of several, or a union | Both branches stay, as a `oneOf` when the other one is known to reject null. |
+| Anything else, such as a `$ref`, an `allOf` of objects, or a union | Both branches stay, as a `oneOf` when the other one is known to reject null. |
 
 - A nullable `type` that only repeats those of the pair beside it, as SmallRye writes, is removed.
 - Both branches also stay when the schema around the pair has a `type` or an `enum` that the other branch has too, or another keyword with a different value. An annotation there, such as a `description`, replaces the branch's own.
