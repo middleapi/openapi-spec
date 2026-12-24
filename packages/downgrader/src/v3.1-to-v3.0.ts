@@ -1680,6 +1680,7 @@ function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void 
     if (
       !isRecord(branch) ||
       !Array.isArray(branch.enum) ||
+      branch.nullable === true ||
       !(out.type === undefined || out.type === branch.type) ||
       !Object.keys(branch).every(
         (name) => name === 'type' || name === 'enum' || repeats(out, branch, name),

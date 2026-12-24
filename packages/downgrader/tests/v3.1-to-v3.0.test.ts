@@ -2239,6 +2239,22 @@ describe('downgradeSchemaV31ToV30', () => {
         onlyNull,
       ],
     })
+    // One with null stays too, since the `nullable` of the union does not reach it.
+    const nullable: OpenAPIV3_1.SchemaObject = { type: ['string', 'null'], enum: ['a', null] }
+    expect(
+      downgradeSchemaV31ToV30({
+        type: ['string', 'null'],
+        minLength: 1,
+        oneOf: [nullable, { const: 'b' }, { type: 'number' }],
+      }),
+    ).toMatchObject({
+      nullable: true,
+      oneOf: [
+        { type: 'string', nullable: true, enum: ['a', null] },
+        { type: 'string', enum: ['b'] },
+        { type: 'number' },
+      ],
+    })
     // A branch stays as written when no other enum shares its `type`.
     const described: OpenAPIV3_1.SchemaObject = { type: 'string', enum: ['a'], description: 'D' }
     expect(
