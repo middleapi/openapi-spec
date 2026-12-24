@@ -71,7 +71,7 @@ Four shapes come up often:
 ### Kiota
 
 - Reads the null branch as a boolean, so array items that are a nullable `$ref` come out as booleans.
-- Skips a branch that is an `allOf` with a `$ref`, as a described `$ref` in a longer union becomes, or another union. So a nullable union of objects comes out as an enum with only null. The C# client throws on any other value there. From 3.1 it reads such a union as `UntypedNode`.
+- Skips a branch that is an `allOf` with a `$ref`, as a described `$ref` in a longer union becomes, or another union. So a nullable tagged union of objects, as Zod and Pydantic write one, comes out as an enum with only null. The C# client throws on any other value there. From 3.1 it reads such a union as `UntypedNode`.
 - Reads a property that several objects of a union share, such as a tag, with one of their enums, so it drops the tag of a value from the others. Python, C#, Java and TypeScript do this for an `anyOf`, TypeScript also for a `oneOf`, and Python for a `oneOf` inside another union.
 - Reads an array of a union of scalars, such as FastAPI's `loc`, as an array of the first type by name, so it throws on the others. From 3.1 it reads the first branch's type instead.
 - Reads an array of `format: byte` strings, such as `z.array(z.base64())`, as one byte array.

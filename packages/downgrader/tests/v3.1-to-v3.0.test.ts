@@ -1989,33 +1989,35 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({ anyOf: [{ type: ['string', 'number', 'null'] }, ...objects] }),
       ).toEqual({ anyOf: [{ type: 'string' }, { type: 'number' }, ...objects, onlyNull] })
-      expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: objects }, { type: 'null' }] })).toEqual({
-        oneOf: [{ anyOf: objects }, onlyNull],
-      })
+      // Objects get their `type`, for Kiota and NSwag.
+      const nullableObjects = { type: 'object', nullable: true, anyOf: [...objects, onlyNull] }
+      expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: objects }, { type: 'null' }] })).toEqual(
+        nullableObjects,
+      )
       expect(
         downgradeSchemaV31ToV30({
           description: 'd',
           anyOf: [{ anyOf: objects }, { type: 'null' }],
         }),
-      ).toEqual({ description: 'd', oneOf: [{ anyOf: objects }, onlyNull] })
+      ).toEqual({ description: 'd', ...nullableObjects })
       expect(
         downgradeSchemaV31ToV30({
           anyOf: [{ description: 'd', anyOf: objects }, { type: 'null' }],
         }),
-      ).toEqual({ oneOf: [{ description: 'd', anyOf: objects }, onlyNull] })
-      // A pair that a `$ref` points to keeps the `anyOf`, as Spacefast writes a component.
+      ).toEqual({ description: 'd', ...nullableObjects })
+      // Spacefast writes such a component.
       const rule = (schemas: Record<string, OpenAPIV3_1.SchemaObject>) =>
         convert({
           components: {
             schemas: { Rule: { anyOf: [{ anyOf: objects }, { type: 'null' }] }, ...schemas },
           },
         }).components?.schemas?.Rule
-      expect(rule({})).toEqual({ oneOf: [{ anyOf: objects }, onlyNull] })
+      expect(rule({})).toEqual(nullableObjects)
       expect(
         rule({
           Traffic: { type: 'object', properties: { rule: { $ref: '#/components/schemas/Rule' } } },
         }),
-      ).toEqual({ anyOf: [{ anyOf: objects }, onlyNull] })
+      ).toEqual(nullableObjects)
       // A scalar beside an object.
       const mixed: OpenAPIV3_1.SchemaObject[] = [{ type: 'string' }, { type: 'object' }]
       expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: mixed }, { type: 'null' }] })).toEqual({
@@ -2650,6 +2652,61 @@ describe('downgradeSchemaV31ToV30', () => {
         { type: 'string', enum: ['b'] },
       ],
       type: 'string',
+    })
+  })
+
+  it('types a nullable union of objects, whose null NSwag misses otherwise', () => {
+    const onlyNull = { type: 'boolean', nullable: true, enum: [null] }
+    const none = { type: 'null' } as const
+    const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+    const inline = { type: 'object' } as const
+    const typed = { type: 'object', nullable: true }
+    const nullablePet = { type: ['object', 'null'] } as OpenAPIV3_1.SchemaObject
+    const text = { type: 'string' } as const
+    const nested = { oneOf: [ref('Pet'), ref('Dog')] }
+    expect(
+      convert({
+        components: {
+          schemas: {
+            Pet: { type: 'object' },
+            Dog: { allOf: [ref('Pet'), { required: ['bark'] }] },
+            Loose: { allOf: [nullablePet] },
+            // Pydantic's `Pet | Dog | None`.
+            Flat: { anyOf: [ref('Pet'), ref('Dog'), inline, none], description: 'd' },
+            // Zod's `z.union([Pet, Dog]).nullable()`.
+            Nested: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, none] },
+            // A `$ref` points into the union.
+            Pointed: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, none] },
+            Pointer: { type: 'array', items: ref('Pointed/anyOf/0/anyOf/1') },
+            Checked: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')], maxProperties: 1 }, none] },
+            Around: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, none], maxProperties: 1 },
+            OneOf: { oneOf: [ref('Pet'), ref('Dog'), none] },
+            InnerOneOf: { anyOf: [nested, none] },
+            NotNullable: { anyOf: [ref('Pet'), ref('Dog')] },
+            Typed: { type: 'object', anyOf: [ref('Pet'), ref('Dog'), none] },
+            WithText: { anyOf: [ref('Pet'), text, none] },
+            WithLoose: { anyOf: [ref('Pet'), ref('Loose'), none] },
+            WithUnknown: { anyOf: [ref('Pet'), ref('Missing'), none] },
+          },
+        },
+      }).components?.schemas,
+    ).toStrictEqual({
+      Pet: { type: 'object' },
+      Dog: { allOf: [ref('Pet'), { required: ['bark'] }] },
+      Loose: typed,
+      Flat: { ...typed, anyOf: [ref('Pet'), ref('Dog'), inline, onlyNull], description: 'd' },
+      Nested: { ...typed, anyOf: [ref('Pet'), ref('Dog'), onlyNull] },
+      Pointed: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, onlyNull] },
+      Pointer: { type: 'array', items: ref('Pointed/anyOf/0/anyOf/1') },
+      Checked: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')], maxProperties: 1 }, onlyNull] },
+      Around: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, onlyNull], maxProperties: 1 },
+      OneOf: { oneOf: [ref('Pet'), ref('Dog'), onlyNull] },
+      InnerOneOf: { anyOf: [nested, onlyNull] },
+      NotNullable: { anyOf: [ref('Pet'), ref('Dog')] },
+      Typed: { type: 'object', anyOf: [ref('Pet'), ref('Dog'), onlyNull] },
+      WithText: { anyOf: [ref('Pet'), text, onlyNull] },
+      WithLoose: { anyOf: [ref('Pet'), ref('Loose'), onlyNull] },
+      WithUnknown: { anyOf: [ref('Pet'), ref('Missing'), onlyNull] },
     })
   })
 
@@ -5060,7 +5117,7 @@ describe('downgradeSchemaV31ToV30', () => {
       InnerOwner: { anyOf: [{ $ref: '#/components/schemas/Inner' }, onlyNull] },
       Both: { anyOf: [{ oneOf: [{ allOf: [user, extra] }, onlyNull] }, onlyNull] },
       BothRef: { anyOf: [{ oneOf: [user, onlyNull] }, onlyNull] },
-      Target: { anyOf: [{ anyOf: [{ type: 'object' }, extra] }, onlyNull] },
+      Target: { type: 'object', nullable: true, anyOf: [{ type: 'object' }, extra, onlyNull] },
       Pointer: { type: 'array', items: { $ref: '#/components/schemas/Target' } },
       Not: {},
     })
