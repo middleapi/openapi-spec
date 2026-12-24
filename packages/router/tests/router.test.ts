@@ -173,12 +173,14 @@ describe('Router', () => {
         '/repeated/{id}/{id}',
         // shares both params with the route before it
         '/repeated/{id}/{id}/x',
+        '/repeated/after/{+path}/{id}/{id}',
       )
       expectMatches(router, {
         '/users/a-id': ['/users/{user-id}', { 'user-id': 'a-id' }],
         '/digits/a/b': ['/digits/{0}/{1st}', { '0': 'a', '1st': 'b' }],
         '/repeated/a/b': ['/repeated/{id}/{id}', { id: 'b' }],
         '/repeated/a/b/x': ['/repeated/{id}/{id}/x', { id: 'b' }],
+        '/repeated/after/a/b/c': ['/repeated/after/{+path}/{id}/{id}', { path: 'a', id: 'c' }],
       })
     })
 
