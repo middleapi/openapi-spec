@@ -2117,13 +2117,17 @@ describe('downgradeSchemaV31ToV30', () => {
 
     it('keeps only the $ref of a oneOf with null when the target admits null, as ASP.NET writes it', () => {
       const ref = { $ref: '#/components/schemas/Target' }
-      const convertPair = (target: OpenAPIV3_1.SchemaObject, extra: OpenAPIV3_1.SchemaObject[]) =>
+      const convertPair = (
+        target: OpenAPIV3_1.SchemaObject | boolean,
+        extra: OpenAPIV3_1.SchemaObject[],
+      ) =>
         convert({
           components: {
             schemas: { Target: target, Owner: { oneOf: [{ type: 'null' }, ref, ...extra] } },
           },
         }).components?.schemas?.Owner
       expect(convertPair({}, [])).toEqual(ref)
+      expect(convertPair(true, [])).toEqual(ref)
       expect(convertPair({ type: ['string', 'null'], format: 'binary' }, [])).toEqual(ref)
       expect(convertPair({ type: ['object', 'null'] }, [{ type: 'string' }])).toEqual({
         anyOf: [ref, { type: 'string' }, onlyNull],
@@ -2140,6 +2144,7 @@ describe('downgradeSchemaV31ToV30', () => {
           },
         }).components?.schemas?.Owner,
       ).toEqual({})
+      expect(downgradeSchemaV31ToV30({ not: { oneOf: [{ type: 'null' }, true] } })).toEqual({})
     })
 
     it('keeps only the $ref of an anyOf with null when the target admits null, as GitHub writes it', () => {
