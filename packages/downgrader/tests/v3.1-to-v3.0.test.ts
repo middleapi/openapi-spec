@@ -2358,6 +2358,36 @@ describe('downgradeSchemaV31ToV30', () => {
         { type: 'boolean', nullable: true, enum: [null] },
       ],
     })
+    // The branch of a branch that took null is a copy too.
+    expect(
+      downgradeSchemaV31ToV30({
+        anyOf: [
+          {
+            type: 'number',
+            anyOf: [
+              { type: 'number', default: 'x' },
+              { type: 'number', minimum: 1 },
+            ],
+          },
+          { type: 'number', minimum: 2 },
+          { type: 'null' },
+        ],
+      }),
+    ).toEqual({
+      type: 'number',
+      nullable: true,
+      anyOf: [
+        {
+          type: 'number',
+          nullable: true,
+          anyOf: [
+            { type: 'number', nullable: true },
+            { type: 'number', minimum: 1 },
+          ],
+        },
+        { type: 'number', minimum: 2 },
+      ],
+    })
     // The union still becomes one of numbers.
     expect(
       downgradeSchemaV31ToV30({
