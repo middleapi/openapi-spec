@@ -138,6 +138,12 @@ comparePrefixes(
   'prefix match, 10 pending lazy routers',
   Array.from({ length: 10 }, (_, i) => `/api/v1/lazy${i}` as const),
 )
+// Prefixes of one segment are the most common, and as long as `/api/v1` here, so
+// only their text can rule them out.
+comparePrefixes(
+  'prefix match, 10 pending lazy routers of one segment',
+  Array.from({ length: 10 }, (_, i) => `/lazy${i + 10}` as const),
+)
 // A path that starts with the literal text, `/api` here, is read segment by segment after it.
 comparePrefixes(
   'prefix match, 10 pending lazy routers with a param',

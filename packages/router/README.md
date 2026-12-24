@@ -84,7 +84,7 @@ Everything else is literal, such as `/{}`, `:`, `*`, `.`, `?`, `#`, and braces t
 
 - Literal text matches however it is percent-encoded: `/café` matches `/caf%C3%A9`. A `%2F` stays inside its segment. A segment with malformed encoding, such as `%zz`, is kept as written.
 - Param values are percent-decoded, so one can be `..` or hold a `/`: `/files/..%2Fetc` gives `{ path: '../etc' }`. A catch-all joins its segments with `/`.
-- One trailing slash is ignored, in routes and requests. Other empty segments are kept: `/a//b` does not match `/a/b`.
+- One trailing slash is ignored, in routes and requests: `/files/docs/` gives `{ path: 'docs' }`, and `/files/docs%2F` gives `{ path: 'docs/' }`. Other empty segments are kept: `/a//b` does not match `/a/b`.
 
 ## Priority
 
