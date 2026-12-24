@@ -906,8 +906,15 @@ function tagsOf(schema: Record<string, unknown>, ctx: Context): Tags {
   return { type: schema.type, values }
 }
 
+function isAlone(schema: Record<string, unknown>): boolean {
+  return (schema.$ref ?? schema.allOf ?? schema.anyOf ?? schema.oneOf) === undefined
+}
+
 // The schema with all that apply in place: its `$ref`, `allOf` and unions.
 function partsOf(schema: unknown, ctx: Context): Record<string, unknown>[] {
+  if (isRecord(schema) && isAlone(schema)) {
+    return [schema]
+  }
   const parts = new Set([schema])
   for (const part of parts) {
     if (!isRecord(part)) {
@@ -942,6 +949,9 @@ function convertOneWay(item: unknown): unknown {
 // Whether 3.0 lets a request or a response leave out a property that 2020-12
 // requires everywhere, also one that another member of an `allOf` holds.
 function requiresOneWay(schema: Record<string, unknown>, ctx: Context): boolean {
+  if (schema.required === undefined && isAlone(schema)) {
+    return false
+  }
   const parts = partsOf(schema, ctx)
   return parts.some(
     ({ required }) =>
