@@ -292,6 +292,7 @@ describe('a catch-all param with text around it', () => {
   it('ranks it after a param, and before a plain catch-all param, more literal text first', () => {
     const paths = [
       '/f/{+p}',
+      '/f/x{+p}',
       '/f/{+p}.gz',
       '/f/{+p}.tar.gz',
       '/f/{name}',
@@ -306,6 +307,7 @@ describe('a catch-all param with text around it', () => {
         '/f/a': ['/f/{name}', { name: 'a' }],
         '/f/a/b.tar.gz': ['/f/{+p}.tar.gz', { p: 'a/b' }],
         '/f/a/b.gz': ['/f/{+p}.gz', { p: 'a/b' }],
+        '/f/xa/b': ['/f/x{+p}', { p: 'a/b' }],
         '/f/a/b': ['/f/{+p}', { p: 'a/b' }],
       })
     }
@@ -327,22 +329,26 @@ describe('a catch-all param with text around it', () => {
     const paths = [
       '/f/{+p}/{id}',
       '/f/{+p}:run',
-      '/f/{+p}/{id}!:run',
+      '/f/{+p}/v{id}',
       '/f/{+p}/a:run',
       '/f/{+p}/x/{id}',
       '/f/{+p}/{id}/log',
       '/f/{+p}:run/log',
+      '/f/x{+p}',
+      '/f/x{+p}!',
     ] as const
 
     for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
       expectMatches(router, {
         '/f/1/2': ['/f/{+p}/{id}', { p: '1', id: '2' }],
         '/f/1/2:run': ['/f/{+p}:run', { p: '1/2' }],
-        '/f/1/2!:run': ['/f/{+p}/{id}!:run', { p: '1', id: '2' }],
+        '/f/1/v2:run': ['/f/{+p}/v{id}', { p: '1', id: '2:run' }],
         '/f/1/a:run': ['/f/{+p}/a:run', { p: '1' }],
         '/f/1/x/2:run': ['/f/{+p}:run', { p: '1/x/2' }],
         '/f/1/2/log': ['/f/{+p}/{id}/log', { p: '1', id: '2' }],
         '/f/1/2:run/log': ['/f/{+p}:run/log', { p: '1/2' }],
+        '/f/x1/2': ['/f/{+p}/{id}', { p: 'x1', id: '2' }],
+        '/f/x1/2!': ['/f/x{+p}!', { p: '1/2' }],
       })
     }
   })
