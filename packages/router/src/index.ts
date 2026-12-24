@@ -408,7 +408,6 @@ function matchesHead(head: readonly Pattern[], pathname: string, start: number):
  * and get optimized during a cold start.
  */
 function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
-  node.pending = undefined
   // The parts of the previous route, and the node each one was added to, up to
   // `depth`, so that the next route starts past the parts it shares with them.
   // Of those, only the one at `start` can be a param, kept in `first`, as a
@@ -465,6 +464,10 @@ function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
     // A copy is exact-size, where the array pushed to reserves room for 17.
     child.route ??= { data, params: params?.slice() }
   }
+
+  // Cleared last, so that a request that runs out of stack above loses no
+  // routes: the next one adds them all again.
+  node.pending = undefined
 }
 
 /**
