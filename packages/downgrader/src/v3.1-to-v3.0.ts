@@ -1721,7 +1721,10 @@ function mergeNullable(
       out.enum = [...other.enum, null]
     }
     if (Array.isArray(other.allOf)) {
-      out.allOf = other.allOf.map((member) => ({ ...member, nullable: true }))
+      // Limits alone take null, and Ajv throws on `nullable` without a `type`.
+      out.allOf = other.allOf.map((member) =>
+        member.type === undefined ? member : { ...member, nullable: true },
+      )
     }
   } else if (out.oneOf === undefined) {
     // A `$ref` kept as written rejects null when its target does, with or
