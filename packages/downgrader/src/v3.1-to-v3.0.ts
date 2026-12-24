@@ -1812,6 +1812,56 @@ function typeUnion(
   }
 }
 
+// An `anyOf` of objects and null, as Pydantic writes one, gets `type: "object"`
+// and `nullable: true`, without which NSwag misses the null. A pair of null and an
+// `anyOf` of objects, as Zod nests them, becomes the same, since Kiota skips a union
+// inside another and then reads only null. A `oneOf` inside stays, as ogen reads it
+// only there.
+function nullableObjects(schema: Record<string, unknown>, ctx: Context): void {
+  const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
+  const branches = schema[key]
+  if (!Array.isArray(branches) || schema.type !== undefined) {
+    return
+  }
+  const others = branches.filter((branch) => !isNullBranch(branch, schema))
+  if (others.length !== branches.length - 1) {
+    return
+  }
+  const [inner] = others
+  const areObjects = (items: unknown[]) => items.every((item) => isObject(item, ctx))
+  if (others.length > 1) {
+    if (key === 'anyOf' && areObjects(others)) {
+      Object.assign(schema, { type: 'object', nullable: true })
+    }
+  } else if (
+    isRecord(inner) &&
+    Array.isArray(inner.anyOf) &&
+    areObjects(inner.anyOf) &&
+    hasOnly(inner, (name) => name === 'anyOf' || isAnnotation(name)) &&
+    hasOnly(schema, (name) => name === key || isAnnotation(name))
+  ) {
+    const anyOf = [...inner.anyOf, ...branches.filter((branch) => branch !== inner)]
+    delete schema[key]
+    Object.assign(schema, { ...inner, ...schema, type: 'object', nullable: true, anyOf })
+  }
+}
+
+// A 3.0 schema that takes only objects, by its `type` or that of an `allOf`
+// member, each read through one `$ref`.
+function isObject(schema: unknown, ctx: Context): boolean {
+  const target = throughRef(schema, ctx)
+  return (
+    hasObjectType(target) ||
+    (isRecord(target) &&
+      Array.isArray(target.allOf) &&
+      target.allOf.some((member) => hasObjectType(throughRef(member, ctx))))
+  )
+}
+
+function hasObjectType(schema: unknown): boolean {
+  return isRecord(schema) && schema.type === 'object' && schema.nullable !== true
+}
+
 // Beside a nullable `type`, one of the branches can take null instead of a
 // branch of its own, which Kiota reads as a boolean, datamodel-code-generator as
 // an enum, and Hey API's Zod schemas as any value. It is copied, as other schemas
@@ -2839,6 +2889,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     for (const { schema, input, key } of composed) {
       if (key !== 'allOf') {
         typeUnion(schema, key, branchTargets.has(input))
+        nullableObjects(schema, ctx)
       } else if (!branchTargets.has(input)) {
         joinChecks(schema)
       }
