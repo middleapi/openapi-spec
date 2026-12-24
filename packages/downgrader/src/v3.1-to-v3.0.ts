@@ -1824,13 +1824,12 @@ function nullableObjects(
 ): void {
   const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
   const branches = schema[key]
-  if (!Array.isArray(branches) || schema.type !== undefined) {
+  // Null is the last branch.
+  const none: unknown = Array.isArray(branches) ? branches.at(-1) : undefined
+  if (!Array.isArray(branches) || schema.type !== undefined || !isNullBranch(none, schema)) {
     return
   }
-  const others = branches.filter((branch) => !isNullBranch(branch, schema))
-  if (others.length !== branches.length - 1) {
-    return
-  }
+  const others = branches.slice(0, -1)
   const [inner] = others
   const areObjects = (items: unknown[]) => items.every((item) => isObject(item, ctx))
   if (others.length > 1) {
@@ -1845,14 +1844,14 @@ function nullableObjects(
     hasOnly(inner, (name) => name === 'anyOf' || isAnnotation(name)) &&
     hasOnly(schema, (name) => name === key || isAnnotation(name))
   ) {
-    const anyOf = [...inner.anyOf, ...branches.filter((branch) => branch !== inner)]
+    const anyOf = [...inner.anyOf, none]
     delete schema[key]
     Object.assign(schema, { ...inner, ...schema, type: 'object', nullable: true, anyOf })
   }
 }
 
-// A 3.0 schema that takes only objects, by its `type` or that of an `allOf`
-// member, each read through one `$ref`.
+// A schema that takes only objects, or null too, by its `type` or that of an
+// `allOf` member, each read through one `$ref`.
 function isObject(schema: unknown, ctx: Context): boolean {
   const target = throughRef(schema, ctx)
   return (
@@ -1864,7 +1863,7 @@ function isObject(schema: unknown, ctx: Context): boolean {
 }
 
 function hasObjectType(schema: unknown): boolean {
-  return isRecord(schema) && schema.type === 'object' && schema.nullable !== true
+  return isRecord(schema) && schema.type === 'object'
 }
 
 // Beside a nullable `type`, one of the branches can take null instead of a
