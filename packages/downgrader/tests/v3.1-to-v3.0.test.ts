@@ -1506,6 +1506,20 @@ describe('downgradeSchemaV31ToV30', () => {
           { allOf: [{ type: ['string', 'null'], minLength: 1 }, { type: ['string', 'null'] }] },
           { type: 'string', ...nullable, minLength: 1 },
         ],
+        // malli's `[:and :string [:fn f]]`, and a description or check beside the type.
+        [{ allOf: [{ type: 'string' }, {}] }, { type: 'string' }],
+        [
+          { allOf: [{ description: 'd' }, { type: 'integer', enum: [1, 2] }] },
+          { type: 'integer', description: 'd', enum: [1, 2] },
+        ],
+        [
+          { allOf: [{ minLength: 1 }, { type: ['string', 'null'] }, a] },
+          { allOf: [{ minLength: 1 }, { type: 'string', ...nullable }, a] },
+        ],
+        [
+          { allOf: [{ type: 'string' }, { required: ['a'] }] },
+          { allOf: [{ type: 'string' }, { required: ['a'] }] },
+        ],
         // Only one of these takes null, so the whole does not.
         [
           { allOf: [{ type: ['string', 'null'] }, a] },
@@ -2509,6 +2523,13 @@ describe('downgradeSchemaV31ToV30', () => {
           type: 'string',
           nullable: true,
           anyOf: [email, { type: 'string', maxLength: 0 }, onlyNull],
+        },
+      ],
+      [
+        { anyOf: [{ type: 'boolean' }, { const: true, title: 'T' }] },
+        {
+          type: 'boolean',
+          anyOf: [{ type: 'boolean' }, { type: 'boolean', enum: [true], title: 'T' }],
         },
       ],
       // With an `allOf` in the union, or around it.
@@ -4200,7 +4221,7 @@ describe('downgradeSchemaV31ToV30', () => {
       downgradeSchemaV31ToV30({
         allOf: [{ $comment: 'c' }, { type: 'string' }, {}, rule('a', 'b')],
       }),
-    ).toEqual({ allOf: [{ type: 'string' }] })
+    ).toEqual({ type: 'string' })
     // Also once a union of such members, or of one and null, merges into one.
     expect(
       downgradeSchemaV31ToV30({

@@ -1560,25 +1560,24 @@ function hasTypeOf(member: unknown, schema: Record<string, unknown>): boolean {
 // Zod writes a string with several patterns, and Effect the checks after a
 // description, as members of an `allOf` that have no `type`, which code
 // generators read as a value of any type. Zod's `.and()` and TypeBox's
-// `Intersect` write the `type` in each member instead, which NSwag and Kiota
-// read as a class. Each joins the schema when none of its keywords is taken
-// there, and gets the schema's `type` when one is. Empty members, such as one
-// that held only the `if` and `then` 3.0 lacks, match every value and go, whatever
-// the `type`, since Redocly warns on them.
+// `Intersect` write the `type` in each member instead, and malli's `:and` in one
+// beside a `{}`, which NSwag and Kiota read as a class. Each joins the schema
+// when none of its keywords is taken there, and gets the schema's `type` when one
+// is. Empty members, such as one that held only the `if` and `then` 3.0 lacks, go
+// whatever the `type`, since Redocly warns on them.
 function joinChecks(schema: Record<string, unknown>): void {
   const { allOf } = schema
   if (!Array.isArray(allOf)) {
     return
   }
-  const [first] = allOf
+  const typed = allOf.find((member) => isRecord(member) && isCheckedType(member.type))
   if (
     schema.type === undefined &&
-    isRecord(first) &&
-    isCheckedType(first.type) &&
-    allOf.every((member) => hasTypeOf(member, first))
+    typed !== undefined &&
+    allOf.every((member) => isCheck(member) || hasTypeOf(member, typed))
   ) {
-    schema.type = first.type
-    if (first.nullable === true) {
+    schema.type = typed.type
+    if (typed.nullable === true) {
       schema.nullable = true
     }
   }
