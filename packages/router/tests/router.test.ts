@@ -344,4 +344,26 @@ describe('Router', () => {
       })
     })
   })
+
+  it.each([
+    ['/a/{x}/b/{y}', '/a/1/b/2'],
+    ['/caf%C3%A9/{x}/{y}', '/caf%C3%A9/1/2'],
+  ] as const)('keeps its routes when a request runs out of stack: %s', (route, pathname) => {
+    const router = routerOf(route, '/a/{x}/{y}.json', '/a/{+x}/c')
+    // Overflows the stack, then asks again with a frame more of it each time,
+    // until a request gets through.
+    const ask = (): unknown => {
+      try {
+        return ask()
+      } catch {
+        return router.match('GET', pathname)
+      }
+    }
+
+    expect(ask()).toEqual({ data: route, params: { x: '1', y: '2' } })
+    expectMatches(router, {
+      '/a/1/2.json': ['/a/{x}/{y}.json', { x: '1', y: '2' }],
+      '/a/1/2/c': ['/a/{+x}/c', { x: '1/2' }],
+    })
+  })
 })
