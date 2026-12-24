@@ -482,11 +482,7 @@ function convertBranches(item: unknown, ctx: Context, schema: Record<string, unk
 // generators tell that the union is nullable only from null written in place.
 // YAML reads `type: null` with a bare null, which counts as `"null"` too.
 function convertBranch(value: unknown, ctx: Context): unknown {
-  if (
-    isRecord(value) &&
-    value.type === null &&
-    hasOnly(value, (key) => key === 'type' || isInputAnnotation(key))
-  ) {
+  if (isRecord(value) && value.type === null && isAnnotatedOnly(value, 'type')) {
     return convertSchema({ ...value, type: 'null' }, ctx)
   }
   const ref = getAnnotatedRef(value, ctx)
@@ -535,6 +531,11 @@ function hasOnly(value: Record<string, unknown>, test: (key: string) => boolean)
   return true
 }
 
+// Whether `value` holds nothing but `names` and annotations.
+function isAnnotatedOnly(value: Record<string, unknown>, ...names: string[]): boolean {
+  return hasOnly(value, (key) => names.includes(key) || isInputAnnotation(key))
+}
+
 // The `$ref` of a schema that holds only annotations beside it, or nothing. The
 // 3.1 annotations `examples` and `$comment` count too, as the Anthropic API
 // writes `examples` beside a `$ref` to a tagged union.
@@ -561,9 +562,7 @@ function getAnnotatedRef(value: unknown, ctx: Context): string | undefined {
 // whose `allOf` holds a `$ref` to such a schema, as the NPP API describes a
 // GeoJSON point.
 function isTaggedRef(value: unknown, ctx: Context): boolean {
-  const ref = getAnnotatedRef(value, ctx)
-  const target = ref === undefined || isInlined(ref, ctx) ? undefined : resolvePointer(ref, ctx)
-  return isRecord(target) && isTagged(target, ctx, new Set())
+  return getAnnotatedRef(value, ctx) !== undefined && isTagged({ allOf: [value] }, ctx, new Set())
 }
 
 function isTagged(schema: Record<string, unknown>, ctx: Context, seen: Set<unknown>): boolean {
@@ -811,15 +810,7 @@ function listedValues(schema: unknown): unknown[] | undefined {
   if (
     !isRecord(schema) ||
     !(schema.type === undefined || schema.type === 'string') ||
-    !hasOnly(
-      schema,
-      (key) =>
-        key === 'enum' ||
-        key === 'const' ||
-        key === 'anyOf' ||
-        key === 'type' ||
-        isInputAnnotation(key),
-    )
+    !isAnnotatedOnly(schema, 'enum', 'const', 'anyOf', 'type')
   ) {
     return undefined
   }
@@ -837,35 +828,6 @@ function listedValues(schema: unknown): unknown[] | undefined {
   }
   const lists = items.map(listedValues)
   return lists.every((names) => names !== undefined) ? lists.flat() : undefined
-}
-
-// Whether removing `key` from `schema` lets it accept more values. Property
-// names are strings anyway, and `unevaluatedProperties` does nothing beside
-// `additionalProperties`.
-function losesRestriction(
-  key: string,
-  schema: Record<string, unknown>,
-  exactTuple: boolean,
-  ctx: Context,
-): boolean {
-  switch (key) {
-    case 'prefixItems':
-      return !exactTuple
-    case 'propertyNames': {
-      const names = schema.propertyNames
-      return !(
-        names === true ||
-        enumNames(schema, ctx) !== undefined ||
-        (isRecord(names) &&
-          (names.type === undefined || names.type === 'string') &&
-          hasOnly(names, (name) => name === 'type'))
-      )
-    }
-    case 'unevaluatedProperties':
-      return !(schema.additionalProperties !== undefined || isUnevaluatedAdditional(schema))
-    default:
-      return true
-  }
 }
 
 // What 3.0 keeps of a schema however loose the rest of it becomes: its type,
@@ -1082,10 +1044,7 @@ function repeatsType(schema: Record<string, unknown>, ctx: Context): boolean {
     Array.isArray(type) &&
     type.includes('null') &&
     Array.isArray(branches) &&
-    hasOnly(
-      schema,
-      (key) => key === 'type' || key === 'anyOf' || key === 'oneOf' || isInputAnnotation(key),
-    ) &&
+    isAnnotatedOnly(schema, 'type', 'anyOf', 'oneOf') &&
     branches.every((branch) => {
       const target = follow(branch, ctx)
       return isRecord(target) && [target.type].flat().every((item) => type.includes(item))
@@ -1838,15 +1797,32 @@ function binaryFormat(schema: Record<string, unknown>): string | undefined {
 // An untyped schema with these holds what they hold, such as the object of a
 // JSON body marked with its media type, not a binary string.
 function hasSubschemas(schema: Record<string, unknown>): boolean {
-  return (
-    schema.$ref !== undefined ||
-    schema.allOf !== undefined ||
-    schema.anyOf !== undefined ||
-    schema.oneOf !== undefined ||
-    schema.properties !== undefined ||
-    schema.items !== undefined ||
-    schema.prefixItems !== undefined
+  return ['$ref', 'allOf', 'anyOf', 'oneOf', 'properties', 'items', 'prefixItems'].some(
+    (key) => schema[key] !== undefined,
   )
+}
+
+// 3.0 marks a bound as exclusive with a boolean, so of two bounds only the
+// stricter one stays: `sign` is 1 where the higher one is stricter, or -1. The
+// 3.0 boolean form, as NestJS writes it in 3.1, means in 3.0 what its author
+// meant beside a numeric bound.
+function finishBound(
+  out: Record<string, unknown>,
+  schema: Record<string, unknown>,
+  key: string,
+  exclusiveKey: string,
+  sign: number,
+): void {
+  const bound = schema[key]
+  const exclusive = schema[exclusiveKey]
+  if (typeof exclusive === 'number') {
+    if (!(typeof bound === 'number' && (bound - exclusive) * sign > 0)) {
+      out[key] = exclusive
+      out[exclusiveKey] = true
+    }
+  } else if (exclusive === true && typeof bound === 'number') {
+    out[exclusiveKey] = true
+  }
 }
 
 // Finishes the keywords that few schemas hold, apart from `finishSchema`, since
@@ -1885,12 +1861,19 @@ function finishRare(
   // in requests only, where 2020-12 requires both everywhere.
   let loose =
     (isDraft07Tuple && !exactTuple) || schema.readOnly === true || schema.writeOnly === true
+  // Property names are strings anyway, and `unevaluatedProperties` does nothing
+  // beside `additionalProperties`.
+  const kept: Record<string, unknown> = {
+    prefixItems: exactTuple,
+    propertyNames:
+      names !== undefined ||
+      acceptsAll(schema.propertyNames) ||
+      isPlain(schema.propertyNames, 'string'),
+    unevaluatedProperties:
+      schema.additionalProperties !== undefined || isUnevaluatedAdditional(schema),
+  }
   for (const key in schema) {
-    if (
-      RESTRICTING_KEYWORDS.has(key) &&
-      schema[key] !== undefined &&
-      losesRestriction(key, schema, exactTuple, ctx)
-    ) {
+    if (RESTRICTING_KEYWORDS.has(key) && schema[key] !== undefined && kept[key] !== true) {
       loose = true
     }
   }
@@ -1900,29 +1883,8 @@ function finishRare(
       !isRecord(schema.patternProperties) ||
       convertPatternProperties(schema.patternProperties, undefined, ctx)
   }
-  const { exclusiveMaximum, exclusiveMinimum, maximum, minimum } = schema
-  if (
-    typeof exclusiveMinimum === 'number' &&
-    !(typeof minimum === 'number' && minimum > exclusiveMinimum)
-  ) {
-    out.minimum = exclusiveMinimum
-    out.exclusiveMinimum = true
-  }
-  if (
-    typeof exclusiveMaximum === 'number' &&
-    !(typeof maximum === 'number' && maximum < exclusiveMaximum)
-  ) {
-    out.maximum = exclusiveMaximum
-    out.exclusiveMaximum = true
-  }
-  // The 3.0 boolean form, as NestJS writes it in 3.1, means in 3.0 what its
-  // author meant beside a numeric bound.
-  if (exclusiveMinimum === true && typeof minimum === 'number') {
-    out.exclusiveMinimum = true
-  }
-  if (exclusiveMaximum === true && typeof maximum === 'number') {
-    out.exclusiveMaximum = true
-  }
+  finishBound(out, schema, 'minimum', 'exclusiveMinimum', 1)
+  finishBound(out, schema, 'maximum', 'exclusiveMaximum', -1)
   if (Array.isArray(schema.examples) && schema.examples.length > 0 && out.example === undefined) {
     out.example = clone(schema.examples[0])
   }
@@ -2166,7 +2128,7 @@ function nullableNotes(allOf: unknown): Record<string, unknown> | undefined {
   if (
     !isRecord(member) ||
     !(hasType(member.type, 'null') || member.nullable === true) ||
-    !hasOnly(member, (key) => key === 'type' || key === 'nullable' || isInputAnnotation(key))
+    !isAnnotatedOnly(member, 'type', 'nullable')
   ) {
     return undefined
   }
@@ -2192,10 +2154,7 @@ function namedPair(value: unknown, ref: string, ctx: Context): object | undefine
     branches.length !== 2 ||
     !branches.some(isNullSchema) ||
     !branches.some((branch) => getRef(branch) !== undefined) ||
-    !hasOnly(
-      pair as Record<string, unknown>,
-      (key) => key === 'anyOf' || key === 'oneOf' || isInputAnnotation(key),
-    ) ||
+    !isAnnotatedOnly(pair as Record<string, unknown>, 'anyOf', 'oneOf') ||
     getAnnotatedRef(value, ctx) === undefined
   ) {
     return undefined
@@ -2244,7 +2203,7 @@ function convertBody(value: unknown, ctx: Context): unknown {
   return isRecord(value) &&
     typeof value.contentMediaType === 'string' &&
     !JSON_MEDIA_TYPE.test(value.contentMediaType) &&
-    hasOnly(value, (key) => key === 'contentMediaType' || isInputAnnotation(key))
+    isAnnotatedOnly(value, 'contentMediaType')
     ? { type: 'string', ...(out as object) }
     : out
 }
