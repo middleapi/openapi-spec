@@ -2511,6 +2511,35 @@ describe('downgradeSchemaV31ToV30', () => {
           anyOf: [email, { type: 'string', maxLength: 0 }, onlyNull],
         },
       ],
+      // With an `allOf` in the union, or around it.
+      [
+        {
+          anyOf: [
+            {
+              allOf: [
+                { type: 'string', pattern: 'a' },
+                { type: 'string', minLength: 1 },
+              ],
+            },
+            { type: 'string', maxLength: 0 },
+          ],
+        },
+        {
+          type: 'string',
+          anyOf: [
+            { type: 'string', pattern: 'a', minLength: 1 },
+            { type: 'string', maxLength: 0 },
+          ],
+        },
+      ],
+      [
+        { allOf: [{ anyOf: [email, { const: '' }] }, { type: 'string', minLength: 1 }] },
+        {
+          type: 'string',
+          minLength: 1,
+          allOf: [{ type: 'string', anyOf: [email, { type: 'string', enum: [''] }] }],
+        },
+      ],
     ]
     for (const [input, output] of cases) {
       expect(downgradeSchemaV31ToV30(input)).toStrictEqual(output)
@@ -2529,6 +2558,19 @@ describe('downgradeSchemaV31ToV30', () => {
     for (const schema of kept) {
       expect(downgradeSchemaV31ToV30(schema)).toStrictEqual(schema)
     }
+    expect(
+      downgradeSchemaV31ToV30({
+        anyOf: [
+          { type: 'string', allOf: [{ format: 'binary' }] },
+          { type: 'string', maxLength: 0 },
+        ],
+      }),
+    ).toStrictEqual({
+      anyOf: [
+        { type: 'string', format: 'binary' },
+        { type: 'string', maxLength: 0 },
+      ],
+    })
   })
 
   it('gives null its own branch inside a nullable schema, as one enum would reject null', () => {
