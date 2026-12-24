@@ -1721,11 +1721,10 @@ function mergeNullable(
     // intersection.
     const ref = getRef(other)
     if (
-      keptRejectsNull(other, ctx) ||
       // A pair a `$ref` points to keeps an inline union, since NSwag gives each
       // `$ref` to a `oneOf` with null a type it never defines.
-      (!isTarget && unionRejectsNull(other, ctx)) ||
-      (Array.isArray(other.allOf) && other.allOf.some((member) => keptRejectsNull(member, ctx)))
+      branchRejectsNull(other, ctx) &&
+      !(isTarget && unionRejectsNull(other, ctx))
     ) {
       // Null once, since `oneOf` rejects a value that matches two branches.
       out.oneOf = branches.slice(0, 2)
@@ -1744,6 +1743,68 @@ function mergeNullable(
       Object.assign(out, isEmptyRecord(out) ? { $ref: ref } : { allOf: [{ $ref: ref }] })
     }
   }
+}
+
+function branchRejectsNull(branch: unknown, ctx: Context): boolean {
+  return (
+    keptRejectsNull(branch, ctx) ||
+    (isRecord(branch) &&
+      (unionRejectsNull(branch, ctx) ||
+        (Array.isArray(branch.allOf) &&
+          branch.allOf.some((member) => keptRejectsNull(member, ctx)))))
+  )
+}
+
+// A pair of null and a union with a null branch of its own, as OpenAI writes
+// `stop`, gives way to the union. Kiota skips a union inside another, and ogen
+// stops at one.
+function dropOuterNull(schema: Record<string, unknown>, ctx: Context, isTarget: boolean): void {
+  // Null is the last branch.
+  const [inner, none] = Array.isArray(schema.anyOf) ? (schema.anyOf as unknown[]) : []
+  if (!isRecord(inner) || !isNullBranch(none, schema)) {
+    return
+  }
+  const key = inner.anyOf === undefined ? 'oneOf' : 'anyOf'
+  const branches = inner[key]
+  if (
+    !Array.isArray(branches) ||
+    !hasOnly(schema, (name) => name === 'anyOf' || isAnnotation(name)) ||
+    !hasOnly(
+      inner,
+      (name) => name === key || name === 'type' || name === 'nullable' || isAnnotation(name),
+    )
+  ) {
+    return
+  }
+  const others = branches.filter((branch) => !isNullBranch(branch, inner))
+  if (
+    others.length === branches.length ||
+    // A `oneOf` rejects null when two branches take it.
+    (key === 'oneOf' &&
+      (others.length !== branches.length - 1 ||
+        !others.every((branch) => branchRejectsNull(branch, ctx)) ||
+        (isTarget && !areDisjoint(others))))
+  ) {
+    return
+  }
+  delete schema.anyOf
+  Object.assign(schema, { ...inner, ...schema })
+  if (isTarget) {
+    // NSwag gives each `$ref` to a `oneOf` with null a type it never defines.
+    delete schema.oneOf
+    schema.anyOf = branches
+  }
+}
+
+// Whether no value matches two of the branches, by their types.
+function areDisjoint(branches: unknown[]): boolean {
+  const types = new Set(branches.map((branch) => isRecord(branch) && branch.type))
+  return (
+    branches.length === 1 ||
+    (types.size === branches.length &&
+      !types.has(undefined) &&
+      !(types.has('integer') && types.has('number')))
+  )
 }
 
 function valueType(value: unknown): string {
@@ -2892,6 +2953,9 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     // got, and an `allOf` that of a union.
     for (const { schema, input, key } of composed) {
       if (key !== 'allOf') {
+        if (!branchTargets.has(input)) {
+          dropOuterNull(schema, ctx, refTargets.has(input))
+        }
         typeUnion(schema, key, branchTargets.has(input))
         nullableObjects(schema, ctx, branchTargets.has(input))
       } else if (!branchTargets.has(input)) {
