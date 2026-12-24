@@ -2666,13 +2666,14 @@ function hasNullBranch(branches: unknown): boolean {
 // component as a type of its own, which NSwag never defines.
 function namedPair(value: unknown, ref: string, ctx: Context): object | undefined {
   const pair = ref.startsWith('#/components/') ? resolvePointer(ref, ctx) : undefined
-  const branches = isRecord(pair) ? (pair.anyOf ?? pair.oneOf) : undefined
+  const key = isRecord(pair) && pair.anyOf !== undefined ? 'anyOf' : 'oneOf'
+  const branches = isRecord(pair) ? pair[key] : undefined
   if (
     !Array.isArray(branches) ||
     branches.length !== 2 ||
     !branches.some(isNullSchema) ||
-    !branches.some((branch) => getRef(branch) !== undefined) ||
-    !isAnnotatedOnly(pair as Record<string, unknown>, 'anyOf', 'oneOf') ||
+    !branches.some((branch) => getAnnotatedRef(branch, ctx) !== undefined) ||
+    !isAnnotatedOnly(pair as Record<string, unknown>, key) ||
     getAnnotatedRef(value, ctx) === undefined
   ) {
     return undefined

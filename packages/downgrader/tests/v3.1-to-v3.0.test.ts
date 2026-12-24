@@ -4443,6 +4443,31 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgradeSchemaV31ToV30({ oneOf: inline })).toEqual({ oneOf: inline })
     })
 
+    it('keeps the $ref to a nullable component that says more than a $ref', () => {
+      const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+      const onlyNull = { type: 'boolean' as const, nullable: true, enum: [null] }
+      // Written where it is used, `Node` would hold itself without an end.
+      expect(
+        convert({
+          components: {
+            schemas: {
+              Base: { type: 'object' },
+              Node: {
+                anyOf: [{ ...ref('Base'), properties: { next: ref('Node') } }, { type: 'null' }],
+              },
+              Both: { anyOf: [ref('Base'), { type: 'null' }], oneOf: [{ items: ref('Both') }, {}] },
+            },
+          },
+        }).components?.schemas,
+      ).toEqual({
+        Base: { type: 'object' },
+        Node: {
+          anyOf: [{ allOf: [ref('Base')], properties: { next: ref('Node') } }, onlyNull],
+        },
+        Both: { anyOf: [ref('Base'), onlyNull], oneOf: [{ items: ref('Both') }, {}] },
+      })
+    })
+
     it('writes a component that is only a nullable $ref where it is used, as Zod names one in a recursive schema', () => {
       const node = '#/components/schemas/Node'
       const next = '#/components/schemas/__schema0'
