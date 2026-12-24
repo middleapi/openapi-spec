@@ -972,24 +972,29 @@ function partTags(schema: unknown, ctx: Context): Tags[] {
 
 // Without a `mapping`, a tag names its schema. Many leave it out over schemas
 // that hold the tag to a `const` of another value, which Hey API reads in 3.1,
-// but not the `enum` it becomes.
-function addMapping(discriminator: Record<string, unknown>, branches: unknown, ctx: Context): void {
+// but not the `enum` it becomes. Where no `mapping` can be written, as over the
+// user and assistant messages of OpenAI, which share a tag, clients would look
+// for tags that no value has, so the `discriminator` is removed.
+function mapTags(out: Record<string, unknown>, branches: unknown, ctx: Context): void {
+  const discriminator = out.discriminator as Record<string, unknown>
   const mapping = new Map<unknown, string>()
+  let canMap = true
+  let hasOtherTag = false
   for (const branch of Array.isArray(branches) ? branches : []) {
     const ref = getAnnotatedRef(branch, ctx)
     const tags = partTags(branch, ctx).flatMap(
       ({ values }) => values.get(discriminator.propertyName as string)?.values ?? [],
     )
-    if (
-      ref === undefined ||
-      tags.length === 0 ||
-      tags.some((tag) => typeof tag !== 'string' || mapping.has(tag))
-    ) {
-      return
-    }
-    tags.forEach((tag) => mapping.set(tag, ref))
+    canMap &&=
+      ref !== undefined &&
+      tags.length > 0 &&
+      tags.every((tag) => typeof tag === 'string' && !mapping.has(tag))
+    hasOtherTag ||= ref !== undefined && tags.length > 0 && !tags.includes(ref.split('/').pop())
+    tags.forEach((tag) => mapping.set(tag, ref as string))
   }
-  if (mapping.size > 0) {
+  if (!canMap && hasOtherTag) {
+    delete out.discriminator
+  } else if (canMap && mapping.size > 0) {
     discriminator.mapping = Object.fromEntries(mapping)
   }
 }
@@ -1875,7 +1880,7 @@ function finishSchema(
     delete out.discriminator
   }
   if (isRecord(out.discriminator) && out.discriminator.mapping === undefined) {
-    addMapping(out.discriminator, schema.oneOf ?? schema.anyOf, ctx)
+    mapTags(out, schema.oneOf ?? schema.anyOf, ctx)
   }
   if (schema.const !== undefined) {
     out.enum = [clone(schema.const)]

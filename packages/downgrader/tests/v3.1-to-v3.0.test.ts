@@ -3180,16 +3180,21 @@ describe('downgradeSchemaV31ToV30', () => {
             },
           },
         }).components as { schemas: Record<string, OpenAPIV3_0.SchemaObject> }
-        return schemas.Pet?.discriminator?.mapping
+        return schemas.Pet?.discriminator
       }
+      const propertyName = 'kind'
       const mapping = { cat: cat.$ref, dog: dog.$ref, puppy: dog.$ref }
-      expect(mapped([cat, dog], {})).toEqual(mapping)
-      expect(mapped([cat, dog, other], { const: '__proto__' })).toEqual(
-        Object.fromEntries([...Object.entries(mapping), ['__proto__', other.$ref]]),
-      )
+      expect(mapped([cat, dog], {})).toEqual({ propertyName, mapping })
+      expect(mapped([cat, dog, other], { const: '__proto__' })).toEqual({
+        propertyName,
+        mapping: Object.fromEntries([...Object.entries(mapping), ['__proto__', other.$ref]]),
+      })
+      expect(mapped([cat, { ...dog, description: 'd' }], {})).toEqual({ propertyName, mapping })
       // Kept as written.
-      expect(mapped([cat, dog], {}, { cat: cat.$ref })).toEqual({ cat: cat.$ref })
-      // Not known for every branch, no string, or the same for two of them.
+      const written = { cat: cat.$ref }
+      expect(mapped([cat, dog], {}, written)).toEqual({ propertyName, mapping: written })
+      // Removed where a tag is not known for every branch, no string, or the
+      // same for two of them, as no value holds the name of its schema.
       const kinds: OpenAPIV3_1.SchemaObject[] = [
         { type: 'string' },
         { const: 1 },
@@ -3198,8 +3203,10 @@ describe('downgradeSchemaV31ToV30', () => {
       for (const kind of kinds) {
         expect(mapped([cat, dog, other], kind)).toBeUndefined()
       }
-      expect(mapped([cat, { ...dog, description: 'd' }], {})).toEqual(mapping)
-      expect(mapped([], {})).toBeUndefined()
+      // Without a `mapping`, a tag names its schema.
+      expect(mapped([other], { type: 'string' })).toEqual({ propertyName })
+      expect(mapped([other, other], { enum: ['Other', 'cow'] })).toEqual({ propertyName })
+      expect(mapped([], {})).toEqual({ propertyName })
     })
 
     it('removes a discriminator over an inline branch, as OpenAI and ImageKit write one', () => {
