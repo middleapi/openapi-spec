@@ -1399,6 +1399,59 @@ describe('downgradeSchemaV31ToV30', () => {
       }
     })
 
+    it('joins the checks in an allOf with the scalar beside it, as Zod writes several patterns', () => {
+      const patterns = [{ pattern: 'a' }, { pattern: 'b' }]
+      expect(downgradeSchemaV31ToV30({ type: 'string', allOf: patterns })).toStrictEqual({
+        type: 'string',
+        pattern: 'a',
+        allOf: [{ type: 'string', pattern: 'b' }],
+      })
+      const nullable = {
+        type: 'string',
+        nullable: true,
+        pattern: 'a',
+        allOf: [{ type: 'string', nullable: true, pattern: 'b' }],
+      }
+      expect(
+        downgradeSchemaV31ToV30({ anyOf: [{ type: 'string', allOf: patterns }, { type: 'null' }] }),
+      ).toStrictEqual(nullable)
+      expect(downgradeSchemaV31ToV30({ type: ['string', 'null'], allOf: patterns })).toStrictEqual(
+        nullable,
+      )
+      // Effect writes the checks after a description this way.
+      expect(
+        downgradeSchemaV31ToV30({
+          type: 'integer',
+          minimum: 1,
+          description: 'a',
+          allOf: [{ maximum: 5 }, { minimum: 1, title: 't' }, { multipleOf: 2, description: 'b' }],
+        }),
+      ).toStrictEqual({
+        type: 'integer',
+        minimum: 1,
+        maximum: 5,
+        title: 't',
+        description: 'a',
+        allOf: [{ type: 'integer', multipleOf: 2, description: 'b' }],
+      })
+      // Others stay, as does every member when a `$ref` points to one.
+      const kept: OpenAPIV3_1.SchemaObject[] = [
+        { type: 'string', allOf: [{ not: { pattern: 'a' } }] },
+        { type: 'array', items: {}, allOf: [{ description: 'a' }] },
+        { allOf: [{ minLength: 1 }, { maxLength: 2 }] },
+        {
+          type: 'object',
+          properties: {
+            a: { type: 'string', allOf: [{ minLength: 1 }] },
+            b: { $ref: '#/properties/a/allOf/0' },
+          },
+        },
+      ]
+      for (const schema of kept) {
+        expect(downgradeSchemaV31ToV30(schema)).toStrictEqual(schema)
+      }
+    })
+
     it('keeps the description beside a pair over the one in its branch, as Zod writes .describe().nullable().describe()', () => {
       const inner = { title: 'A', description: 'a', default: 'x', example: 'x' }
       const outer = { description: 'b', default: null }
@@ -1452,13 +1505,13 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({
           anyOf: [
-            { type: 'string', allOf: [{}] },
+            { type: 'object', allOf: [{ required: ['a'] }] },
             { type: 'null', description: 'n' },
           ],
         }),
       ).toEqual({
         oneOf: [
-          { type: 'string' },
+          { type: 'object', allOf: [{ required: ['a'] }] },
           { type: 'boolean', nullable: true, enum: [null], description: 'n' },
         ],
       })
