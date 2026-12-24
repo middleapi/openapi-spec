@@ -101,6 +101,7 @@ Four shapes come up often:
 - Writes an `allOf` that holds an inline scalar or enum, as a described `$ref` into `$defs` becomes, as a class that derives from `string`, which does not compile. So it does in 3.1.
 - Reads a `oneOf` as its first branch, so the C# client throws on a value of another branch, such as of a `z.discriminatedUnion()`.
 - Does not compile a boolean `const` with a `default`, such as `z.literal(true).default(true)`, or a number one that is not whole.
+- Stops at a document with a bound over 7.9e28, as `z.float32()` and `z.float64()` write. `z.number().meta({ format: "float" })` has none.
 - Its C# client writes a string `const` as an enum, so it sends the value for an optional property left unset, unless `GenerateOptionalPropertiesAsNullable` is on.
 
 ### oapi-codegen 2.9
@@ -192,6 +193,7 @@ We tried 7.28.
 - Writes a nullable string enum as `z.enum(["a", "b", null])`, which runs but does not type-check.
 - Leaves null out of a union branch with `nullable: true`, and out of a component with it, except where a bare `$ref` to that component is a property, a parameter, a body or a response.
 - Rejects `openapi: 3.1.2`, so set `3.1.1` to give it 3.1.
+- Escapes the backslash of a `\/` in a `pattern` again, as `z.cidrv4()` writes one, so the file has a syntax error.
 
 ### Orval 8.55
 
