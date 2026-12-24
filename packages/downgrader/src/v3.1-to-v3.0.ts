@@ -1823,7 +1823,8 @@ function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void 
     out[key] = result
   } else {
     delete out[key]
-    Object.assign(out, result[0])
+    // Names and descriptions that the author wrote beside the union stay.
+    Object.assign(out, { ...(result[0] as object), ...out })
   }
 }
 
@@ -1833,8 +1834,8 @@ const NOTED_KEYWORDS = new Set(['type', 'enum', 'title', 'description'])
 // `const`s that each have a `title` or a `description`. When every branch is
 // one, or null, those move to the extensions that code generators read, with
 // one item per value. OpenAPI Generator writes the names as they are, so a
-// `title` such as `Very low`, `class`, or Python's `None` describes its value
-// instead.
+// `title` such as `Very low`, `class`, Python's `None`, or Rust's `Self`
+// describes its value instead.
 function enumNotes(
   out: Record<string, unknown>,
   branches: unknown[],
@@ -1872,7 +1873,7 @@ function enumNotes(
   const areNames =
     new Set(titles).size === titles.length &&
     titles.every(
-      (title) => typeof title === 'string' && /^(?!(?:None|True|False)$)[A-Z]\w*$/.test(title),
+      (title) => typeof title === 'string' && /^(?!(?:None|True|False|Self)$)[A-Z]\w*$/.test(title),
     )
   const notes = areNames
     ? descriptions

@@ -2332,7 +2332,7 @@ describe('downgradeSchemaV31ToV30', () => {
       'x-enum-descriptions': ['', '', 'C'],
     })
     // Titles that cannot name every value in code describe it.
-    for (const title of ['Very high', 'Low', 'None', 'True', 'class', undefined]) {
+    for (const title of ['Very high', 'Low', 'None', 'True', 'Self', 'class', undefined]) {
       expect(
         downgradeSchemaV31ToV30({
           anyOf: [
@@ -2346,6 +2346,19 @@ describe('downgradeSchemaV31ToV30', () => {
         'x-enum-descriptions': ['Low', title ?? ''],
       })
     }
+    expect(
+      downgradeSchemaV31ToV30({
+        'x-enum-varnames': ['First', 'Second'],
+        'oneOf': [
+          { const: 'a', title: 'A' },
+          { const: 'b', title: 'B' },
+        ],
+      }),
+    ).toStrictEqual({
+      'type': 'string',
+      'enum': ['a', 'b'],
+      'x-enum-varnames': ['First', 'Second'],
+    })
     // A value twice would shift the descriptions.
     expect(
       downgradeSchemaV31ToV30({
