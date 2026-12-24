@@ -2117,10 +2117,7 @@ describe('downgradeSchemaV31ToV30', () => {
 
     it('keeps only the $ref of a oneOf with null when the target admits null, as ASP.NET writes it', () => {
       const ref = { $ref: '#/components/schemas/Target' }
-      const convertPair = (
-        target: OpenAPIV3_1.SchemaObject | boolean,
-        extra: OpenAPIV3_1.SchemaObject[],
-      ) =>
+      const convertPair = (target: OpenAPIV3_1.SchemaObject, extra: OpenAPIV3_1.SchemaObject[]) =>
         convert({
           components: {
             schemas: { Target: target, Owner: { oneOf: [{ type: 'null' }, ref, ...extra] } },
