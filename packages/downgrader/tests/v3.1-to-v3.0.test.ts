@@ -2346,6 +2346,18 @@ describe('downgradeSchemaV31ToV30', () => {
         { type: 'integer', enum: [1, 2] },
       ],
     })
+    // Zod's `z.literal(1).nullable().or(z.string())`.
+    expect(
+      downgradeSchemaV31ToV30({
+        anyOf: [{ anyOf: [{ type: 'number', const: 1 }, { type: 'null' }] }, { type: 'string' }],
+      }),
+    ).toEqual({
+      oneOf: [
+        { type: 'integer', enum: [1] },
+        { type: 'string' },
+        { type: 'boolean', nullable: true, enum: [null] },
+      ],
+    })
     // The union still becomes one of numbers.
     expect(
       downgradeSchemaV31ToV30({

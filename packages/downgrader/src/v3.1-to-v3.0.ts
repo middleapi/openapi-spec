@@ -2008,7 +2008,6 @@ function withNull(
     }
     taker[key] = branches
   }
-  unsettled.push(taker)
   return taker
 }
 
@@ -2051,9 +2050,7 @@ function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void 
     if (group === undefined) {
       group = { enum: [], seen: new Set() }
       merged.set(branch.type, group)
-      const schema = { type: branch.type, enum: group.enum, ...notes }
-      result.push(schema)
-      unsettled.push(schema)
+      result.push({ type: branch.type, enum: group.enum, ...notes })
     }
     for (const value of branch.enum) {
       if (mayRepeatUnseen(key, value)) {
@@ -3052,8 +3049,16 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     // other, and OpenAPI Generator at some, such as the `"Files"` Elysia writes
     // for an array of files.
     for (const { schema } of composed) {
-      // One that moved here from a branch.
+      // A `default` may have moved here from a branch, and a branch may be a copy.
       unsettled.push(schema)
+      const members = schema.oneOf ?? schema.anyOf ?? schema.allOf
+      if (Array.isArray(members)) {
+        for (const member of members) {
+          if (isRecord(member)) {
+            unsettled.push(member)
+          }
+        }
+      }
     }
     for (const schema of unsettled) {
       // Zod gives `z.literal(1)` and a numeric TypeScript enum the `type`
