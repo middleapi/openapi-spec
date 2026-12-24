@@ -2018,10 +2018,20 @@ describe('downgradeSchemaV31ToV30', () => {
           Traffic: { type: 'object', properties: { rule: { $ref: '#/components/schemas/Rule' } } },
         }),
       ).toEqual(nullableObjects)
-      // A scalar beside an object.
+      // A scalar beside an object, as Zod's `z.string().or(Pet).nullable()`.
       const mixed: OpenAPIV3_1.SchemaObject[] = [{ type: 'string' }, { type: 'object' }]
-      expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: mixed }, { type: 'null' }] })).toEqual({
-        oneOf: [{ anyOf: mixed }, onlyNull],
+      expect(
+        downgradeSchemaV31ToV30({
+          description: 'a',
+          anyOf: [{ description: 'b', anyOf: mixed }, { type: 'null' }],
+        }),
+      ).toEqual({ description: 'a', oneOf: [...mixed, onlyNull] })
+      // A value could match two branches.
+      const overlapping: OpenAPIV3_1.SchemaObject[] = [...mixed, { type: 'string', format: 'uri' }]
+      expect(
+        downgradeSchemaV31ToV30({ anyOf: [{ anyOf: overlapping }, { type: 'null' }] }),
+      ).toEqual({
+        oneOf: [{ anyOf: overlapping }, onlyNull],
       })
       // Null can pass a branch.
       const open: OpenAPIV3_1.SchemaObject[] = [{ type: 'object' }, {}]
@@ -2207,7 +2217,7 @@ describe('downgradeSchemaV31ToV30', () => {
           A: pair('B'),
           B: { anyOf: [{ anyOf: [ref('A'), ref('B')] }, { type: 'null' }] },
         }),
-      ).toEqual({ A: ref('B'), B: { anyOf: [{ anyOf: [ref('A'), ref('B')] }, onlyNull] } })
+      ).toEqual({ A: ref('B'), B: { anyOf: [ref('A'), ref('B'), onlyNull] } })
       expect(schemas({ A: pair('B'), B: { anyOf: [false, ref('A'), { type: 'null' }] } })).toEqual({
         A: { anyOf: [ref('B'), onlyNull] },
         B: { anyOf: [ref('A'), onlyNull] },
@@ -2425,10 +2435,7 @@ describe('downgradeSchemaV31ToV30', () => {
         oneOf: [{ anyOf: [branch, { type: 'number' }] }, { type: 'null' }],
       }),
     ).toEqual({
-      oneOf: [
-        { anyOf: [{ type: 'string', nullable: true, enum: ['a', 'b'] }, { type: 'number' }] },
-        onlyNull,
-      ],
+      oneOf: [{ type: 'string', nullable: true, enum: ['a', 'b'] }, { type: 'number' }, onlyNull],
     })
   })
 
@@ -2663,12 +2670,14 @@ describe('downgradeSchemaV31ToV30', () => {
     const pet = { $ref: '#/components/schemas/Pet' }
     const missing = { $ref: '#/components/schemas/Missing' }
     const dog = { type: 'object', required: ['bark'] } as OpenAPIV3_1.SchemaObject
+    const id = { $ref: '#/components/schemas/Id' }
     const stop = { oneOf: [text, texts, none] }
     expect(
       convert({
         components: {
           schemas: {
             Pet: { type: 'object' },
+            Id: { type: ['string', 'integer'] },
             // OpenAI writes `nullable` in a branch and beside the `oneOf`.
             Stop: { default: null, nullable: true, oneOf: [{ ...text, nullable: true }, texts] },
             Request: {
@@ -2680,6 +2689,7 @@ describe('downgradeSchemaV31ToV30', () => {
                 counts: { type: 'array', items: { $ref: '#/components/schemas/Counts' } },
                 name: { type: 'array', items: { $ref: '#/components/schemas/Name' } },
                 either: { type: 'array', items: { $ref: '#/components/schemas/Either' } },
+                id: { type: 'array', items: { $ref: '#/components/schemas/MaybeId' } },
                 inline: { anyOf: [stop, none] },
                 described: { description: 'a', anyOf: [{ description: 'b', ...stop }, none] },
               },
@@ -2691,6 +2701,11 @@ describe('downgradeSchemaV31ToV30', () => {
             Size: { anyOf: [{ oneOf: [{ type: 'integer' }, { type: 'number' }, none] }, none] },
             Name: { anyOf: [{ oneOf: [texts, { ...texts, minItems: 1 }, none] }, none] },
             Either: { anyOf: [{ oneOf: [pet, text, none] }, none] },
+            MaybeId: { anyOf: [{ oneOf: [id, none] }, none] },
+            IdOrText: {
+              type: 'object',
+              properties: { a: { anyOf: [{ anyOf: [id, text] }, none] } },
+            },
             Any: { anyOf: [{ anyOf: [missing, text, none] }, none] },
             Texts: { anyOf: [{ anyOf: [text, { ...text, format: 'email' }, none] }, none] },
             Objects: { anyOf: [{ anyOf: [pet, dog, none] }, none] },
@@ -2707,6 +2722,7 @@ describe('downgradeSchemaV31ToV30', () => {
       } as any).components?.schemas,
     ).toStrictEqual({
       Pet: { type: 'object' },
+      Id: { anyOf: [text, { type: 'integer' }] },
       Stop: { default: null, anyOf: [text, texts, onlyNull] },
       Request: {
         type: 'object',
@@ -2717,6 +2733,7 @@ describe('downgradeSchemaV31ToV30', () => {
           counts: { type: 'array', items: { $ref: '#/components/schemas/Counts' } },
           name: { type: 'array', items: { $ref: '#/components/schemas/Name' } },
           either: { type: 'array', items: { $ref: '#/components/schemas/Either' } },
+          id: { type: 'array', items: { $ref: '#/components/schemas/MaybeId' } },
           inline: { oneOf: [text, texts, onlyNull] },
           described: { description: 'a', oneOf: [text, texts, onlyNull] },
         },
@@ -2725,7 +2742,12 @@ describe('downgradeSchemaV31ToV30', () => {
       Counts: { anyOf: [{ type: 'integer' }, texts, onlyNull] },
       Size: { anyOf: [{ oneOf: [{ type: 'integer' }, { type: 'number' }, onlyNull] }, onlyNull] },
       Name: { anyOf: [{ oneOf: [texts, { ...texts, minItems: 1 }, onlyNull] }, onlyNull] },
-      Either: { anyOf: [{ oneOf: [pet, text, onlyNull] }, onlyNull] },
+      Either: { anyOf: [pet, text, onlyNull] },
+      MaybeId: { anyOf: [id, onlyNull] },
+      IdOrText: {
+        type: 'object',
+        properties: { a: { oneOf: [{ anyOf: [id, text] }, onlyNull] } },
+      },
       Any: { anyOf: [missing, text, onlyNull] },
       Texts: {
         type: 'string',
@@ -5280,7 +5302,7 @@ describe('downgradeSchemaV31ToV30', () => {
       Ref: { oneOf: [user, none], description: 'd' },
       All: { oneOf: [user, none] },
       Union: { oneOf: [{ oneOf: [user, id] }, none], description: 'd' },
-      Any: { oneOf: [{ anyOf: [user, id] }, none] },
+      Any: { oneOf: [user, id, none] },
       Not: {},
       Null: {
         type: 'boolean',
