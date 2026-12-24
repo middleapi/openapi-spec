@@ -2375,6 +2375,24 @@ describe('downgradeSchemaV31ToV30', () => {
     }
   })
 
+  it('keeps a nullable union of consts that leaves out null from adding it to the union around it', () => {
+    const branch: OpenAPIV3_1.SchemaObject = {
+      type: ['string', 'null'],
+      anyOf: [{ const: 'a' }, { const: 'b' }],
+    }
+    // Null would match both branches of the outer union.
+    expect(
+      downgradeSchemaV31ToV30({
+        oneOf: [{ anyOf: [branch, { type: 'number' }] }, { type: 'null' }],
+      }),
+    ).toEqual({
+      oneOf: [
+        { anyOf: [{ type: 'string', nullable: true, enum: ['a', 'b'] }, { type: 'number' }] },
+        onlyNull,
+      ],
+    })
+  })
+
   it('types a union of strings or numbers', () => {
     // Zod nests a union for each `.or()`.
     const ab: OpenAPIV3_1.SchemaObject = {
