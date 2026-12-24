@@ -1467,7 +1467,6 @@ describe('downgradeSchemaV31ToV30', () => {
       const kept: OpenAPIV3_1.SchemaObject[] = [
         { type: 'string', allOf: [{ not: { pattern: 'a' } }] },
         { type: 'array', items: {}, allOf: [{ minItems: 1 }] },
-        { allOf: [{ minLength: 1 }, { maxLength: 2 }] },
         {
           type: 'object',
           properties: {
@@ -1481,7 +1480,7 @@ describe('downgradeSchemaV31ToV30', () => {
       }
     })
 
-    it('moves the annotations in an allOf beside it, as generators read them there as a value of any type', () => {
+    it('moves the annotations and limits in an allOf beside it, as generators read them there as a value of any type', () => {
       const ref = { $ref: '#/components/schemas/Pet' }
       const object: { type: 'object'; required: string[] } = { type: 'object', required: ['a'] }
       const cases: [OpenAPIV3_1.SchemaObject, OpenAPIV3_0.SchemaObject][] = [
@@ -1490,6 +1489,12 @@ describe('downgradeSchemaV31ToV30', () => {
           { description: 'd', example: 'a', allOf: [ref] },
         ],
         [{ allOf: [{ readOnly: true }, ref, object] }, { readOnly: true, allOf: [ref, object] }],
+        // So do limits, without which NSwag's C# client does not compile.
+        [
+          { allOf: [ref, { maxLength: 9, description: 'd' }, { maxLength: 8 }] },
+          { maxLength: 9, description: 'd', allOf: [ref, { maxLength: 8 }] },
+        ],
+        [{ allOf: [{ minLength: 1 }, { maxLength: 2 }] }, { minLength: 1, maxLength: 2 }],
         [
           { title: 'T', allOf: [ref, { title: 'T' }] },
           { title: 'T', allOf: [ref] },
@@ -1551,7 +1556,7 @@ describe('downgradeSchemaV31ToV30', () => {
         ],
         [
           { allOf: [{ minLength: 1 }, { type: ['string', 'null'] }, a] },
-          { allOf: [{ minLength: 1 }, { type: 'string', ...nullable }, a] },
+          { minLength: 1, allOf: [{ type: 'string', ...nullable }, a] },
         ],
         [
           { allOf: [{ type: 'string' }, { required: ['a'] }] },
@@ -6571,9 +6576,9 @@ describe('unusual input', () => {
         anyOf: [{ maxLength: 3 }, { maximum: 3 }],
       }),
     ).toEqual({
+      minLength: 1,
       allOf: [
         { $ref: '#/components/schemas/A' },
-        { minLength: 1 },
         { anyOf: [{ type: 'string' }, { type: 'number' }] },
       ],
       anyOf: [{ maxLength: 3 }, { maximum: 3 }],
@@ -6584,7 +6589,8 @@ describe('unusual input', () => {
       enum: ['a'],
     })
     expect(downgradeSchemaV31ToV30({ enum: [], allOf: [{ minimum: 0 }] })).toEqual({
-      allOf: [{ minimum: 0 }, { not: {} }],
+      minimum: 0,
+      allOf: [{ not: {} }],
     })
     expect(downgradeSchemaV31ToV30({ type: ['array', 'string'] })).toEqual({
       oneOf: [{ type: 'array', items: {} }, { type: 'string' }],
