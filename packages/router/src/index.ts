@@ -263,7 +263,7 @@ export class Router<T> {
 
     // `split` takes the first char for a `/`, so `*users/1`, which Node accepts
     // in a request, would match `/users/{id}`.
-    return found && pathname[0] === '/'
+    return found !== undefined && pathname.charCodeAt(0) === 47
       ? { data: found.data, params: found.params && toParams(found, segments) }
       : undefined
   }
@@ -701,7 +701,7 @@ function toParams<T>(route: Route<T>, segments: readonly string[]): Record<strin
   let params: Record<string, string> = {}
 
   for (const { name, index, catchAll, template } of route.params!) {
-    let value = segments[index < 0 ? segments.length + index : index]!
+    let value = segments.at(index)!
 
     // Faster than `segments.slice(index, end).join('/')`. A template literal
     // would call `ToString` on each segment, which is already a string.
