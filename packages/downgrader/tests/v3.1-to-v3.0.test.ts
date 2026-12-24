@@ -7210,6 +7210,10 @@ describe('unusual input', () => {
       W: { oneOf: [{ type: 'string', allOf: 'x' }, onlyNull] },
       N: { anyOf: [null, { type: 'string', enum: ['a', 'b'] }] },
       O: { anyOf: null, oneOf: [{ anyOf: [{ type: 'string' }, {}] }, onlyNull] },
+      T: {},
+    })
+    expect(out.components?.requestBodies).toEqual({
+      B: { content: { 'text/plain': null } },
     })
   })
 })
