@@ -1117,12 +1117,6 @@ describe('downgradeSchemaV31ToV30', () => {
             { description: 'b', anyOf: effectNumber },
           ],
         },
-        {
-          anyOf: [
-            { oneOf: [{ type: 'string' }, { type: 'string', enum: ['a'] }] },
-            { type: 'null' },
-          ],
-        },
       ]
       for (const schema of kept) {
         expect(downgradeSchemaV31ToV30(schema)).toHaveProperty('anyOf')
@@ -2032,8 +2026,7 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: open }, { type: 'null' }] })).toEqual({
         anyOf: [{ anyOf: open }, onlyNull],
       })
-      // A union of only scalars is left to become one flat `oneOf`, which it
-      // does not when two branches share a type.
+      // A union of one scalar type becomes that type, and one branch takes null.
       const strings: OpenAPIV3_1.SchemaObject[] = [
         { type: 'string', format: 'email' },
         { type: 'string', format: 'uri' },
@@ -2041,7 +2034,7 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: strings }, { type: 'null' }] })).toEqual({
         type: 'string',
         nullable: true,
-        anyOf: [{ type: 'string', anyOf: strings }, onlyNull],
+        anyOf: [{ type: 'string', format: 'email', nullable: true }, strings[1]],
       })
     })
 
@@ -2656,7 +2649,66 @@ describe('downgradeSchemaV31ToV30', () => {
         {
           type: 'string',
           nullable: true,
-          anyOf: [email, { type: 'string', maxLength: 0 }, onlyNull],
+          anyOf: [
+            { ...email, nullable: true },
+            { type: 'string', maxLength: 0 },
+          ],
+        },
+      ],
+      // Null goes to a branch that can take it.
+      [
+        { oneOf: [{ const: 'a' }, { ...email, not: { const: 'b' } }, { ...email }, none] },
+        {
+          type: 'string',
+          nullable: true,
+          oneOf: [
+            { type: 'string', enum: ['a'] },
+            { ...email, not: { type: 'string', enum: ['b'] } },
+            { ...email, nullable: true },
+          ],
+        },
+      ],
+      [
+        { anyOf: [{ const: 'a' }, { ...email, not: { const: 'b' } }, none] },
+        {
+          type: 'string',
+          nullable: true,
+          anyOf: [
+            { type: 'string', enum: ['a'] },
+            { ...email, not: { type: 'string', enum: ['b'] } },
+            onlyNull,
+          ],
+        },
+      ],
+      // A union inside gives way when no `default` stands beside it.
+      [
+        { description: 'd', anyOf: [{ oneOf: [email, { const: '' }] }, none] },
+        {
+          description: 'd',
+          type: 'string',
+          nullable: true,
+          oneOf: [
+            { ...email, nullable: true },
+            { type: 'string', enum: [''] },
+          ],
+        },
+      ],
+      [
+        { default: '', anyOf: [{ anyOf: [email, { const: '' }] }, none] },
+        {
+          default: '',
+          type: 'string',
+          nullable: true,
+          anyOf: [{ type: 'string', anyOf: [email, { type: 'string', enum: [''] }] }, onlyNull],
+        },
+      ],
+      // It keeps the null branch where its own branches may take null already.
+      [
+        { oneOf: [{ type: 'string', oneOf: [{ type: ['string', 'null'] }, email] }, none] },
+        {
+          type: 'string',
+          nullable: true,
+          oneOf: [{ type: 'string', oneOf: [{ type: 'string', nullable: true }, email] }, onlyNull],
         },
       ],
       [
