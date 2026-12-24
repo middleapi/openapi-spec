@@ -162,18 +162,18 @@ We tried 7.29.
 - `csharp` does not compile a `date` or `date-time` with a `pattern`, as Zod writes `z.iso.date()` and `z.iso.datetime()`, and `php` rejects every value of one.
 - `csharp`, `php`, `python` and `dart` fail on an array or map of arrays of an enum, such as `z.record(z.string(), z.array(z.enum(["a"])))`. With an `id` on the enum, `csharp` and `php` read it.
 - `ruby` rejects a whole number in a union with a number, such as `1` for `z.union([z.string(), z.number()])`.
-- `rust`, `go` and `typescript-fetch` do not compile an array item or map value that is a described `$ref` to an array or map, such as `z.array(Tags.describe("a"))`, where `Tags` is a named array. `kotlin` does not compile the map value. In 3.1, only the map value fails.
+- `rust` and `go` do not compile an array item or map value that is a described `$ref` to an array or map, such as `z.array(Tags.describe("a"))`, where `Tags` is a named array. `kotlin` does not compile the map value. In 3.1, only the map value fails.
 - `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response.
 - `php` throws on an array whose items are a `$ref` with siblings, and `rust-server` writes no code for one.
 - `csharp` breaks on a string `const` with a `format`, and `typescript-fetch` on one with `format: date`.
-- `typescript-fetch` does not compile an array item or map value that is a nullable discriminated union. It reads one in a property.
+- `typescript-fetch` does not compile an array item or map value that is a nullable discriminated union or a described `$ref` to an array. It reads one in a property.
 
 ### openapi-codegen (TypeScript)
 
 - Before 12, it types the null branch as `any`, so a nullable `$ref` or union becomes `any`.
 - 12.1 leaves null out of a nullable file. In 3.1, it types a `type` list as `void`.
 
-### openapi-generator-plus 2.33
+### openapi-generator-plus 2.23
 
 - Its TypeScript clients read the null branch as a boolean, and give a nullable enum a `Null = 'null'` member.
 - Rejects `openapi: 3.0.4`, so set `3.0.3`. In 3.1, it stops on a `const` with no `type`, as Valibot and ArkType write a literal.
