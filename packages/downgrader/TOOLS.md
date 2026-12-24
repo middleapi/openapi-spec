@@ -90,7 +90,6 @@ Four shapes come up often:
 ### NSwag
 
 - Writes a type it never defines for an `allOf` that holds a `$ref` to a `oneOf`, as a described `$ref` becomes, and for a `$ref` in a property, array item or map value to a component that is a `oneOf`, unless the first branch is a plain scalar. 3.1 has both problems too.
-- Its TypeScript client writes the same undefined type for a nullable `$ref` with its own id, such as `.nullable().meta({ id })`.
 - Writes an `allOf` that holds an inline scalar or enum, as a described `$ref` into `$defs` becomes, as a class that derives from `string`, which does not compile. So it does in 3.1.
 - Reads a `oneOf` as its first branch, so the C# client throws on a value of another branch, such as of a `z.discriminatedUnion()`.
 - Does not compile a number or boolean `const` with a `default`, such as `z.literal(true).default(true)`.

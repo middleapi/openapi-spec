@@ -3340,6 +3340,64 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
+    it('writes a component that is only a nullable $ref where it is used, as Zod names one in a recursive schema', () => {
+      const node = '#/components/schemas/Node'
+      const next = '#/components/schemas/__schema0'
+      const more = '#/components/schemas/More'
+      const money = '#/components/schemas/Money'
+      const pair = { oneOf: [{ $ref: node }, { type: 'boolean', nullable: true, enum: [null] }] }
+      const out = convert({
+        paths: {
+          '/next': {
+            get: {
+              responses: {
+                200: {
+                  description: 'OK',
+                  content: { 'application/json': { schema: { $ref: next } } },
+                },
+              },
+            },
+          },
+        },
+        components: {
+          schemas: {
+            Node: {
+              type: 'object',
+              properties: {
+                next: { $ref: next },
+                described: { $ref: next, description: 'Mine' },
+                money: { $ref: money },
+                // Neither is only a nullable `$ref`.
+                more: { $ref: more },
+                closed: { $ref: next, minProperties: 1 },
+              },
+              additionalProperties: { $ref: next },
+            },
+            __schema0: { anyOf: [{ $ref: node }, { type: 'null' }], description: 'The next' },
+            Money: { type: 'null', $ref: node },
+            More: { anyOf: [{ $ref: node }, { type: 'null' }], minProperties: 1 },
+            List: { type: 'array', items: { $ref: next } },
+          },
+        },
+      })
+      const { Node, __schema0, List } = (out.components?.schemas ?? {}) as Record<string, any>
+      expect(Node).toMatchObject({
+        properties: {
+          next: { ...pair, description: 'The next' },
+          described: { ...pair, description: 'Mine' },
+          money: pair,
+          more: { $ref: more },
+          closed: { allOf: [{ $ref: next }], minProperties: 1 },
+        },
+        additionalProperties: { ...pair, description: 'The next' },
+      })
+      expect(__schema0).toEqual({ ...pair, description: 'The next' })
+      expect(List.items).toEqual({ ...pair, description: 'The next' })
+      expect(out.paths['/next']?.get?.responses?.['200']).toMatchObject({
+        content: { 'application/json': { schema: { ...pair, description: 'The next' } } },
+      })
+    })
+
     it('drops a type that the target of the $ref beside it has too, as Better Auth writes it', () => {
       const user = '#/components/schemas/User'
       const role = '#/components/schemas/Role'
