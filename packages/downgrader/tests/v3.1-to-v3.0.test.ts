@@ -4323,6 +4323,66 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
+    it('drops a copy of the target beside a $ref, as Zod writes for a schema described twice', () => {
+      const $ref = '#/components/schemas/User'
+      const User: OpenAPIV3_1.SchemaObject = {
+        type: 'object',
+        properties: { name: { type: 'string', minLength: 1 } },
+        required: ['name'],
+        additionalProperties: false,
+      }
+      const Role: OpenAPIV3_1.SchemaObject = { type: 'string', enum: ['admin', 'user'] }
+      const Loose: OpenAPIV3_1.SchemaObject = { type: ['string', 'null'], maxLength: 5 }
+      const out = downgradeSpecV31ToV30({
+        openapi: '3.1.2',
+        info: { title: 'API', version: '1.0.0' },
+        components: {
+          schemas: {
+            User: { ...User, description: 'A user' },
+            Role,
+            // 3.0-style, so the target takes null in 3.0 only.
+            Nullable: { ...Role, nullable: true } as OpenAPIV3_1.SchemaObject,
+            Loose,
+            Sealed: { properties: User.properties, unevaluatedProperties: false },
+            Row: { type: 'array', prefixItems: [{ type: 'string' }], items: { type: 'number' } },
+            Post: {
+              type: 'object',
+              properties: {
+                author: { ...User, description: 'The author', examples: [{ name: 'Ann' }], $ref },
+                editor: { anyOf: [{ ...User, description: 'The editor', $ref }, { type: 'null' }] },
+                copy: { ...User, $ref },
+                role: { enum: Role.enum, $ref: '#/components/schemas/Role' },
+                note: { ...Loose, $ref: '#/components/schemas/Loose' },
+                // Without the `properties`, it allows none.
+                empty: { additionalProperties: false, $ref },
+                sealed: { unevaluatedProperties: false, $ref: '#/components/schemas/Sealed' },
+                // Without the `prefixItems`, it allows no first string.
+                numbers: { items: { type: 'number' }, $ref: '#/components/schemas/Row' },
+                short: { ...User, minProperties: 1, $ref },
+                old: { ...Role, $ref: '#/components/schemas/Nullable' },
+              },
+            },
+          },
+        },
+      })
+      const { additionalProperties, ...open } = User
+      expect(out.components?.schemas?.Post).toEqual({
+        type: 'object',
+        properties: {
+          author: { description: 'The author', example: { name: 'Ann' }, allOf: [{ $ref }] },
+          editor: { description: 'The editor', oneOf: [{ $ref }, onlyNull] },
+          copy: { $ref },
+          role: { $ref: '#/components/schemas/Role' },
+          note: { $ref: '#/components/schemas/Loose' },
+          empty: { additionalProperties, allOf: [{ $ref }] },
+          sealed: { $ref: '#/components/schemas/Sealed' },
+          numbers: { items: { type: 'number' }, allOf: [{ $ref: '#/components/schemas/Row' }] },
+          short: { ...open, additionalProperties, minProperties: 1, allOf: [{ $ref }] },
+          old: { ...Role, allOf: [{ $ref: '#/components/schemas/Nullable' }] },
+        },
+      })
+    })
+
     it('drops a type that the target of the $ref beside it has too, as Better Auth writes it', () => {
       const user = '#/components/schemas/User'
       const role = '#/components/schemas/Role'

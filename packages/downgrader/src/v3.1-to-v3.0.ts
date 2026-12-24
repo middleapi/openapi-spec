@@ -520,8 +520,9 @@ function convertTaggedBranch(value: unknown, ctx: Context): unknown {
 // `definitions` zod-to-json-schema writes, count as missing beside a `$ref`, as
 // does a 3.0-style `nullable`, which means nothing in 3.1, and which 3.0 keeps
 // only beside a single `type`, as aide writes it, and a `discriminator`, which
-// does nothing there, as Exa writes it. A `type` the target holds too, as Better
-// Auth and OpenAI write one, restricts nothing more, unless a 3.0-style
+// does nothing there, as Exa writes it. One that the target holds too, such as
+// the `type` that Better Auth and OpenAI write, or all of them, as Zod writes for
+// a named schema described twice, restricts nothing more, unless a 3.0-style
 // `nullable` lets the target take null in 3.0. The `$ref` then stays bare, not
 // an `allOf` with nothing beside it.
 function isRemovedBesideRef(value: Record<string, unknown>, key: string, ctx: Context): boolean {
@@ -529,14 +530,23 @@ function isRemovedBesideRef(value: Record<string, unknown>, key: string, ctx: Co
     IDENTIFIER_KEYWORDS.has(key) ||
     key === 'discriminator' ||
     (key === 'nullable' && value.type === undefined) ||
-    (key === 'type' && repeatsRefType(value, ctx))
+    (!isInputAnnotation(key) && repeatsTarget(value, key, ctx))
   )
 }
 
-function repeatsRefType(value: Record<string, unknown>, ctx: Context): boolean {
+// Keywords that reject more without the others beside them, as
+// `additionalProperties` does without `properties`.
+const NEEDS_OTHERS = new Set(['additionalProperties', 'contains', 'items'])
+
+function repeatsTarget(value: Record<string, unknown>, key: string, ctx: Context): boolean {
   const target = resolvePointer(value.$ref as string, ctx)
+  const isSame = (name: string) =>
+    jsonKey(value[name]) === jsonKey((target as Record<string, unknown>)[name])
   return (
-    isRecord(target) && target.nullable !== true && jsonKey(value.type) === jsonKey(target.type)
+    isRecord(target) &&
+    target.nullable !== true &&
+    isSame(key) &&
+    (!NEEDS_OTHERS.has(key) || hasOnly(target, (name) => isInputAnnotation(name) || isSame(name)))
   )
 }
 
@@ -2347,9 +2357,10 @@ function finishRare(
 
 function finishSchema(
   out: Record<string, unknown>,
-  schema: Record<string, unknown>,
+  input: Record<string, unknown>,
   ctx: Context,
 ): void {
+  let schema = input
   let isRare = Array.isArray(schema.items)
   let needsFinish = isRare
   for (const key in schema) {
@@ -2378,9 +2389,17 @@ function finishSchema(
     return
   }
   // 3.0 ignores the siblings of a `$ref`, but not the members of an `allOf`.
-  if (typeof schema.$ref === 'string') {
+  if (typeof input.$ref === 'string') {
+    if (getAnnotatedRef(input, ctx) !== undefined) {
+      schema = Object.fromEntries(Object.entries(input).filter(([key]) => isInputAnnotation(key)))
+      for (const key in out) {
+        if (!Object.hasOwn(schema, key)) {
+          delete out[key]
+        }
+      }
+    }
     out.allOf = [
-      convertSchemaRef(schema.$ref, ctx, schema),
+      convertSchemaRef(input.$ref, ctx, input),
       ...(Array.isArray(out.allOf) ? out.allOf : []),
     ]
   }
@@ -2415,7 +2434,7 @@ function finishSchema(
     out.enum = [...out.enum, null]
     loose = true
   }
-  if (repeatsType(schema, ctx) || getAnnotatedRef(schema, ctx) !== undefined) {
+  if (repeatsType(schema, ctx)) {
     delete out.type
   } else {
     convertType(out, type)
@@ -2470,7 +2489,7 @@ function finishSchema(
   }
   if (loose) {
     LOOSE.add(out)
-    markLoose(schema)
+    markLoose(input)
   }
 }
 
