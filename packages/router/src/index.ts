@@ -100,9 +100,9 @@ interface MethodRoutes<T> {
    * picks the number, and the char a bit in it, as `<<` counts modulo 32. The
    * `% 42` before it gives each lowercase letter its own bit and keeps most
    * digits off them, so that `/orders/123` does not look like a path ending in
-   * `s`.
+   * `s`. A length that no static path has is left out, and `&` reads it as 0.
    */
-  readonly shapes: Int32Array
+  readonly shapes: number[]
 }
 
 /**
@@ -205,7 +205,7 @@ export class Router<T> {
       routes = {
         root: undefined,
         statics: new Map(),
-        shapes: new Int32Array(128),
+        shapes: [],
       }
       this.methods.set(method, routes)
     }
@@ -213,7 +213,7 @@ export class Router<T> {
       ;((routes.root ??= { ...EMPTY_NODE }).pending ??= []).push(path, data, undefined)
     } else if (!routes.statics.has(key)) {
       routes.statics.set(key, data)
-      routes.shapes[key.length & 127]! |= 1 << (key.charCodeAt(key.length - 1) % 42)
+      routes.shapes[key.length]! |= 1 << (key.charCodeAt(key.length - 1) % 42)
     }
   }
 
@@ -233,7 +233,7 @@ export class Router<T> {
 
     // No static path holds `%`, so a path with it never matches here, and
     // neither does one whose length and last char no static path has.
-    if (shapes[path.length & 127]! & (1 << (path.charCodeAt(path.length - 1) % 42))) {
+    if (shapes[path.length]! & (1 << (path.charCodeAt(path.length - 1) % 42))) {
       const data = statics.get(path)
       // A route's data can be `undefined` too.
       if (data !== undefined || statics.has(path)) {
@@ -245,7 +245,7 @@ export class Router<T> {
     const decoded = encoded ? decodePath(path) : path
     // Only the length is checked here: reading decoded strings as well would slow
     // the `charCodeAt` above for every request.
-    if (encoded && shapes[decoded.length & 127] && statics.has(decoded)) {
+    if (encoded && shapes[decoded.length] && statics.has(decoded)) {
       return { data: statics.get(decoded) as T, params: undefined }
     }
 
