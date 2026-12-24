@@ -319,30 +319,42 @@ const MERGED_PATH_ITEM_FIELDS = new Map(PATH_ITEM_FIELDS).set('$ref', DROP)
 // Keywords that need no finishing beside a single `type`.
 const PLAIN_KEYWORDS = new Set([
   'additionalProperties',
+  'deprecated',
   'description',
   'example',
+  'externalDocs',
   'format',
   'items',
   'maximum',
   'maxItems',
   'maxLength',
+  'maxProperties',
   'minimum',
   'minItems',
   'minLength',
+  'minProperties',
+  'multipleOf',
   'pattern',
   'properties',
   'required',
   'title',
   'type',
   'uniqueItems',
+  'xml',
 ])
 
-// Keywords for which a schema needs no `finishRare`.
-const COMMON_KEYWORDS = new Set(
-  [...V30_SCHEMA_KEYWORDS, '$ref', 'const'].filter(
-    (key) => !/^(?:discriminator|exclusiveMaximum|exclusiveMinimum|readOnly|writeOnly)$/.test(key),
-  ),
-)
+// Keywords that `finishSchema` finishes itself, not `finishRare`.
+const COMMON_KEYWORDS = new Set([
+  '$ref',
+  'allOf',
+  'anyOf',
+  'const',
+  'default',
+  'enum',
+  'not',
+  'nullable',
+  'oneOf',
+])
 
 const COMPONENTS_FIELDS = defineFields({
   callbacks: map(refOr(convertCallback)),
@@ -407,7 +419,8 @@ function isInlined(ref: string, ctx: Context): boolean {
       // about 3% of the instructions of a conversion.
       ref.startsWith('#/webhooks/') ||
       ref.startsWith('#/components/pathItems/') ||
-      INTO_REPLACED.test(keywords)) &&
+      // Empty for most, for which the pattern need not be compiled.
+      (keywords !== '' && INTO_REPLACED.test(keywords))) &&
     resolvePointer(ref, ctx) !== undefined
   )
 }
@@ -610,10 +623,9 @@ function markLoose(schema: unknown): void {
 
 function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
   if (!isInlined(ref, ctx)) {
-    for (const key of ['/allOf/', '/anyOf/', '/oneOf/']) {
-      for (let at = ref.indexOf(key); at !== -1; at = ref.indexOf(key, at + 1)) {
-        branchTargets.add(resolvePointer(ref.slice(0, at), ctx))
-      }
+    // The schema before each `allOf`, `anyOf` or `oneOf` in the path.
+    for (let at = ref.indexOf('Of/'); at !== -1; at = ref.indexOf('Of/', at + 1)) {
+      branchTargets.add(resolvePointer(ref.slice(0, ref.lastIndexOf('/', at)), ctx))
     }
     const target = resolvePointer(ref, ctx)
     hasInnerRef ||=
@@ -1628,6 +1640,10 @@ function enumUnionType(branches: unknown): string | undefined {
     : undefined
 }
 
+function hasEnum(schema: unknown): boolean {
+  return isRecord(schema) && Array.isArray(schema.enum)
+}
+
 // Zod, Valibot, TypeBox and GrowthBook write a union of literals as an `anyOf`
 // of `const`s, GitHub as a `oneOf`, and ArkType and TypeBox a nullable one
 // with null beside them. Code generators read the union of one-value enums
@@ -1639,13 +1655,6 @@ function enumUnionType(branches: unknown): string | undefined {
 // A `oneOf` rejects a value that two branches share.
 function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void {
   const branches = out[key] as unknown[]
-  // Only two enums can merge, which most unions, such as a nullable pair, lack.
-  if (
-    out.enum !== undefined ||
-    branches.filter((branch) => Array.isArray((branch as { enum?: unknown })?.enum)).length < 2
-  ) {
-    return
-  }
   const merged = new Map<unknown, { enum: unknown[]; seen: Set<unknown> }>()
   const result: unknown[] = []
   for (const branch of branches) {
@@ -2073,7 +2082,10 @@ function isBareRef(value: Record<string, unknown>, ctx: Context): boolean {
 // Apart from `readNullPair`, since it runs for every schema.
 function nullPair(value: unknown): Record<string, unknown> | undefined {
   const { type: own, nullable, allOf: members } = (value ?? {}) as Record<string, unknown>
-  return (own === 'null' || nullable === true || members !== undefined) && isRecord(value)
+  return (members !== undefined ||
+    nullable === true ||
+    (own === 'null' && Object.keys(value as object).length > 1)) &&
+    isRecord(value)
     ? readNullPair(value)
     : undefined
 }
@@ -2223,13 +2235,21 @@ function convertContent(value: unknown, ctx: Context): unknown {
   const out = convertMediaTypes(value, ctx)
   if (isRecord(out)) {
     for (const [name, mediaType] of Object.entries(out)) {
+      // Most bodies, for which no pattern needs to be compiled.
+      if (name === 'application/json') {
+        continue
+      }
       if (BINARY_MEDIA_TYPE.test(name) && isRecord(mediaType)) {
         const { schema = {} } = mediaType
         if (isRecord(schema) && hasOnly(schema, isAnnotation)) {
           out[name] = { ...mediaType, schema: { type: 'string', format: 'binary', ...schema } }
         }
-      } else if (/^multipart\//i.test(name) && isRecord(mediaType)) {
-        const form = withFiles((value as Record<string, unknown>)[name], ctx)
+      } else if (
+        isRecord(mediaType) &&
+        isRecord(mediaType.encoding) &&
+        /^multipart\//i.test(name)
+      ) {
+        const form = withFiles((value as Record<string, Record<string, unknown>>)[name]!, ctx)
         if (form !== undefined) {
           out[name] = convertMediaType(form, ctx)
         }
@@ -2250,17 +2270,14 @@ const JSON_MEDIA_TYPE = /\bjson\b(?!-)/i
 // type, as TypeSpec does. Code generators read a file only from a binary string.
 // Returns the form with such strings, or nothing where it has no file. It holds
 // what a `$ref` names, since another use of that schema can take any value.
-function withFiles(form: unknown, ctx: Context): object | undefined {
-  if (!isRecord(form) || !isRecord(form.encoding)) {
-    return undefined
-  }
+function withFiles(form: Record<string, unknown>, ctx: Context): object | undefined {
   const target = follow(form.schema, ctx)
   if (!isRecord(target) || !isRecord(target.properties)) {
     return undefined
   }
   const properties = { ...target.properties }
   let hasFile = false
-  for (const [name, part] of Object.entries(form.encoding)) {
+  for (const [name, part] of Object.entries(form.encoding as object)) {
     const property = Object.hasOwn(properties, name) ? properties[name] : undefined
     const isList = isRecord(property) && hasType(property.type, 'array')
     const item = isList ? property.items : property
@@ -2530,7 +2547,10 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         )
       if (!branchTargets.has(input) && dropBranches(schema, key, isSelf)) {
         const isTarget = refTargets.has(input)
-        mergeEnums(schema, key)
+        // Only two enums can merge, which most unions, such as a nullable pair, lack.
+        if (schema.enum === undefined && (schema[key] as unknown[]).filter(hasEnum).length > 1) {
+          mergeEnums(schema, key)
+        }
         const branches = schema[key]
         // A `oneOf` with null twice rejects null, so only a pair can merge.
         if (Array.isArray(branches) && (key === 'anyOf' || branches.length === 2)) {
