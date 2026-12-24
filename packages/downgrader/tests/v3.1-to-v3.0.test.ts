@@ -1852,10 +1852,7 @@ describe('downgradeSchemaV31ToV30', () => {
         }).components?.schemas?.Owner
       const ref = { $ref: '#/components/schemas/Pet' }
       expect(described({ type: 'object' })).toEqual({ description: 'd', oneOf: [ref, onlyNull] })
-      expect(described({ type: ['object', 'null'] })).toEqual({
-        description: 'd',
-        anyOf: [ref, onlyNull],
-      })
+      expect(described({ type: ['object', 'null'] })).toEqual({ description: 'd', allOf: [ref] })
       // Two descriptions of null keep the first, since a `oneOf` rejects null twice.
       const twoNulls = [
         { type: 'null' as const, description: 'a' },
@@ -2090,11 +2087,17 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(owner({ type: ['object', 'null'], properties: { a: { type: 'string' } } })).toEqual(
         ref,
       )
-      // Null can still fail the `enum` or `const`, and the `$ref` can take no description in 3.0.
+      // Null can still fail the `enum` or `const`.
       expect(owner({ type: ['string', 'null'], enum: ['a'] })).toEqual({ anyOf: [ref, onlyNull] })
       expect(owner({ type: ['string', 'null'], const: 'a' })).toEqual({ anyOf: [ref, onlyNull] })
+      // A `$ref` takes no description in 3.0, so an `allOf` holds it. An `enum` can reject null.
       expect(owner({ type: ['object', 'null'] }, { description: 'A' })).toEqual({
         description: 'A',
+        allOf: [ref],
+      })
+      expect(owner({ type: ['string', 'null'] }, { enum: ['a'] })).toEqual({
+        type: 'string',
+        enum: ['a'],
         anyOf: [ref, onlyNull],
       })
       // The target of a `$ref` beside the `type` can reject null too, so the pair stays.
@@ -2147,7 +2150,7 @@ describe('downgradeSchemaV31ToV30', () => {
       })
       expect(owner({ anyOf: [pet, { type: 'null' }] }, { description: 'A' })).toEqual({
         description: 'A',
-        anyOf: [ref, onlyNull],
+        allOf: [ref],
       })
     })
 
@@ -2186,7 +2189,7 @@ describe('downgradeSchemaV31ToV30', () => {
         A: ref('B'),
         B: { anyOf: [ref('A'), { type: 'string' }, onlyNull] },
       })
-      // Annotations beside a pair count for nothing, as 3.0 drops some of them.
+      // Annotations beside a pair count for nothing.
       expect(schemas({ A: { $comment: 'c', ...pair('A') } })).toEqual({
         A: { anyOf: [ref('A'), onlyNull] },
       })
@@ -2194,12 +2197,11 @@ describe('downgradeSchemaV31ToV30', () => {
         A: { anyOf: [ref('B'), onlyNull] },
         B: { anyOf: [ref('A'), onlyNull] },
       })
-      // A description that 3.0 keeps beside the pair breaks the loop.
       expect(schemas({ A: pair('B'), B: { description: 'B', ...pair('A') } })).toEqual({
-        A: ref('B'),
+        A: { anyOf: [ref('B'), onlyNull] },
         B: { description: 'B', anyOf: [ref('A'), onlyNull] },
       })
-      // So does a pair nested in the target's union, which keeps one pair.
+      // A pair nested in the target's union breaks the loop, and one pair stays.
       const nested = { anyOf: [ref('A'), onlyNull] }
       expect(schemas({ A: { anyOf: [pair('A'), { type: 'null' }] } })).toEqual({ A: nested })
       expect(schemas({ A: { anyOf: [{ oneOf: pair('A').anyOf }, { type: 'null' }] } })).toEqual({
