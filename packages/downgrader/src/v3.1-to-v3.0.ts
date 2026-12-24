@@ -536,13 +536,7 @@ function isRemovedBesideRef(value: Record<string, unknown>, key: string, ctx: Co
 
 // Keywords that reject more without the others beside them, as
 // `additionalProperties` does without `properties`.
-const NEEDS_OTHERS = new Set([
-  'additionalProperties',
-  'contains',
-  'items',
-  'unevaluatedItems',
-  'unevaluatedProperties',
-])
+const NEEDS_OTHERS = new Set(['additionalProperties', 'contains', 'items'])
 
 function repeatsTarget(value: Record<string, unknown>, key: string, ctx: Context): boolean {
   const target = resolvePointer(value.$ref as string, ctx)
@@ -2397,9 +2391,7 @@ function finishSchema(
   // 3.0 ignores the siblings of a `$ref`, but not the members of an `allOf`.
   if (typeof input.$ref === 'string') {
     if (getAnnotatedRef(input, ctx) !== undefined) {
-      schema = Object.fromEntries(
-        Object.entries(input).filter(([key]) => key === '$ref' || isInputAnnotation(key)),
-      )
+      schema = Object.fromEntries(Object.entries(input).filter(([key]) => isInputAnnotation(key)))
       for (const key in out) {
         if (!Object.hasOwn(schema, key)) {
           delete out[key]

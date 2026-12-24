@@ -4343,6 +4343,8 @@ describe('downgradeSchemaV31ToV30', () => {
             // 3.0-style, so the target takes null in 3.0 only.
             Nullable: { ...Role, nullable: true } as OpenAPIV3_1.SchemaObject,
             Loose,
+            Sealed: { properties: User.properties, unevaluatedProperties: false },
+            Row: { type: 'array', prefixItems: [{ type: 'string' }], items: { type: 'number' } },
             Post: {
               type: 'object',
               properties: {
@@ -4353,6 +4355,9 @@ describe('downgradeSchemaV31ToV30', () => {
                 note: { ...Loose, $ref: '#/components/schemas/Loose' },
                 // Without the `properties`, it allows none.
                 empty: { additionalProperties: false, $ref },
+                sealed: { unevaluatedProperties: false, $ref: '#/components/schemas/Sealed' },
+                // Without the `prefixItems`, it allows no first string.
+                numbers: { items: { type: 'number' }, $ref: '#/components/schemas/Row' },
                 short: { ...User, minProperties: 1, $ref },
                 old: { ...Role, $ref: '#/components/schemas/Nullable' },
               },
@@ -4370,6 +4375,8 @@ describe('downgradeSchemaV31ToV30', () => {
           role: { $ref: '#/components/schemas/Role' },
           note: { $ref: '#/components/schemas/Loose' },
           empty: { additionalProperties, allOf: [{ $ref }] },
+          sealed: { $ref: '#/components/schemas/Sealed' },
+          numbers: { items: { type: 'number' }, allOf: [{ $ref: '#/components/schemas/Row' }] },
           short: { ...open, additionalProperties, minProperties: 1, allOf: [{ $ref }] },
           old: { ...Role, allOf: [{ $ref: '#/components/schemas/Nullable' }] },
         },
