@@ -3730,6 +3730,16 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(
       downgradeSchemaV31ToV30({ type: 'string', contentMediaType: 'text/plain', enum: ['a', 'b'] }),
     ).toEqual({ type: 'string', enum: ['a', 'b'] })
+    // Nor is a string of JSON, such as ArkType's `string.json`, or of a text type.
+    for (const contentMediaType of ['application/json', 'text/html']) {
+      expect(downgradeSchemaV31ToV30({ type: 'string', contentMediaType })).toEqual({
+        type: 'string',
+      })
+    }
+    // TypeSpec writes a text file with no `type`.
+    expect(downgradeSchemaV31ToV30({ contentMediaType: 'text/plain' })).toEqual({
+      format: 'binary',
+    })
     // A string with a contentSchema holds structured text, such as JSON in a server-sent event.
     expect(
       downgradeSchemaV31ToV30({
