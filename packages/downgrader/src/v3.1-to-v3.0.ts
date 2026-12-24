@@ -1899,11 +1899,12 @@ function typeUnion(
 }
 
 // An `anyOf` of objects and null, as Pydantic writes one, gets `type: "object"`
-// and `nullable: true`, without which NSwag misses the null. A pair of null and an
-// `anyOf`, as Zod nests them, becomes one union, since Kiota skips a union inside
+// and `nullable: true`, without which NSwag misses the null. A pair of null and a
+// union, as Zod nests them, becomes one union, since Kiota skips a union inside
 // another and then reads only null. It stays where the branches are neither all
 // objects nor of different types, as NSwag reads null only from such a pair, unless
-// a `$ref` points to it. A `oneOf` inside stays, as ogen reads it only there.
+// it is an `anyOf` that a `$ref` points to. A `oneOf` of objects stays, as ogen
+// reads it only there.
 function joinNullable(
   schema: Record<string, unknown>,
   ctx: Context,
@@ -1922,19 +1923,28 @@ function joinNullable(
     if (key === 'anyOf' && areObjects(others)) {
       Object.assign(schema, { type: 'object', nullable: true })
     }
-  } else if (
-    !isBranchTarget &&
-    isRecord(inner) &&
-    Array.isArray(inner.anyOf) &&
-    hasOnly(inner, (name) => name === 'anyOf' || isAnnotation(name)) &&
-    hasOnly(schema, (name) => name === key || isAnnotation(name))
-  ) {
-    const joined = [...inner.anyOf, branches[1]]
-    const { anyOf: _, ...notes } = inner
-    if (areObjects(inner.anyOf)) {
+  } else if (!isBranchTarget && isRecord(inner)) {
+    const { anyOf, oneOf, ...notes } = inner
+    const own = anyOf ?? oneOf
+    if (
+      !Array.isArray(own) ||
+      (anyOf !== undefined && oneOf !== undefined) ||
+      !hasOnly(notes, isAnnotation) ||
+      !hasOnly(schema, (name) => name === key || isAnnotation(name))
+    ) {
+      return
+    }
+    const joined = [...own, branches[1]]
+    if (anyOf !== undefined && areObjects(own)) {
       delete schema[key]
       Object.assign(schema, { ...notes, ...schema, type: 'object', nullable: true, anyOf: joined })
-    } else if (key === 'anyOf' ? isTarget : areDisjoint(inner.anyOf, ctx)) {
+    } else if (
+      (key === 'oneOf' || isTarget) &&
+      ((key === 'anyOf' && anyOf !== undefined) ||
+        (areDisjoint(own, ctx) &&
+          // Null twice, as for `oneOf: [nullable, null]`, is no null.
+          (oneOf === undefined || own.every((branch) => branchRejectsNull(branch, ctx)))))
+    ) {
       Object.assign(schema, { ...notes, ...schema, [key]: joined })
     }
   }
