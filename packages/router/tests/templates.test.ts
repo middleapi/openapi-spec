@@ -292,6 +292,7 @@ describe('a catch-all param with text around it', () => {
   it('ranks it after a param, and before a plain catch-all param, more literal text first', () => {
     const paths = [
       '/f/{+p}',
+      '/f/x{+p}',
       '/f/{+p}.gz',
       '/f/{+p}.tar.gz',
       '/f/{name}',
@@ -306,6 +307,7 @@ describe('a catch-all param with text around it', () => {
         '/f/a': ['/f/{name}', { name: 'a' }],
         '/f/a/b.tar.gz': ['/f/{+p}.tar.gz', { p: 'a/b' }],
         '/f/a/b.gz': ['/f/{+p}.gz', { p: 'a/b' }],
+        '/f/xa/b': ['/f/x{+p}', { p: 'a/b' }],
         '/f/a/b': ['/f/{+p}', { p: 'a/b' }],
       })
     }
