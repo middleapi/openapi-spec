@@ -1383,6 +1383,12 @@ describe('downgradeSchemaV31ToV30', () => {
           ],
         }),
       ).toEqual({ description: 'd', type: 'string', enum: ['a', 'b', null], nullable: true })
+      expect(
+        downgradeSchemaV31ToV30({
+          maxLength: 3,
+          anyOf: [{ type: 'string', maxLength: 3 }, { type: 'null' }],
+        }),
+      ).toEqual({ type: 'string', maxLength: 3, nullable: true })
       // A keyword with another value beside it still keeps the pair.
       const kept: OpenAPIV3_1.SchemaObject[] = [
         { maxLength: 3, anyOf: [{ type: 'string', maxLength: 5 }, { type: 'null' }] },
@@ -1444,6 +1450,19 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({ type: 'string', allOf: [{ minLength: 1, format: 'email' }] }),
       ).toStrictEqual({ type: 'string', minLength: 1, format: 'email' })
+      expect(
+        downgradeSchemaV31ToV30({ type: 'number', allOf: [{ multipleOf: 0.5 }] }),
+      ).toStrictEqual({ type: 'number', multipleOf: 0.5 })
+      // Null may fail the other keywords of a nullable one.
+      const others: OpenAPIV3_1.SchemaObject[] = [
+        { type: 'string', allOf: [{ minLength: 1 }], not: { pattern: 'a' } },
+        { type: 'string', allOf: [{ minLength: 1 }, { not: { pattern: 'a' } }] },
+      ]
+      for (const other of others) {
+        expect(downgradeSchemaV31ToV30({ anyOf: [other, { type: 'null' }] })).toStrictEqual({
+          oneOf: [downgradeSchemaV31ToV30(other), onlyNull],
+        })
+      }
       // Others stay, as does every member when a `$ref` points to one.
       const kept: OpenAPIV3_1.SchemaObject[] = [
         { type: 'string', allOf: [{ not: { pattern: 'a' } }] },
