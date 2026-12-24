@@ -497,16 +497,17 @@ function addCatchAll<T>(
 
 /**
  * Adds `entry` to templates or catch-alls, which are sorted by `key`, most
- * specific first. Returns it, or the one already there with the same key.
+ * specific first. Returns it, or the one already there with the same key. On
+ * Google's APIs, looking from the end takes half as many comparisons.
  */
 function insert<E extends { readonly key: string }>(sorted: E[], entry: E): E {
-  let index = 0
-  while (index < sorted.length && sorted[index]!.key < entry.key) {
-    index++
+  let index = sorted.length - 1
+  while (index >= 0 && sorted[index]!.key > entry.key) {
+    index--
   }
 
   if (sorted[index]?.key !== entry.key) {
-    sorted.splice(index, 0, entry)
+    sorted.splice(++index, 0, entry)
   }
   return sorted[index]!
 }
@@ -554,8 +555,9 @@ function toSegment(text: string, index: number): string | RouteParam {
  * Whether a decoded segment matches a template, with a non-empty value
  * between its texts. It slices nothing, as most segments it checks fail. The
  * chars at the end and start of `before` rule out most templates fast, as
- * Microsoft Graph's 113 at `/reports` share a long start. `lastIndexOf` from 0
- * beats V8's `startsWith`, which compares a char at a time.
+ * Microsoft Graph's 113 at `/reports` share a long start, and those like
+ * `user-{id}` and `org-{id}` share their end. `lastIndexOf` from 0 beats V8's
+ * `startsWith`, which compares a char at a time.
  */
 function matchesTemplate({ before, after }: Template, segment: string): boolean {
   return (
