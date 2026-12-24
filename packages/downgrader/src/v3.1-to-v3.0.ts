@@ -1527,7 +1527,8 @@ function matchesNothing(branch: unknown): boolean {
 // The member of a branch that is an `allOf` of one, as a described `$ref`
 // becomes, which Zod and utoipa write for a nullable reference. The annotations
 // that the union around it lacks move there. Code generators read a description
-// only there, and Kiota the type of the `$ref`.
+// only there, and Kiota the type of the `$ref`. In an `allOf`, as utoipa writes
+// a flattened field, Kiota then keeps the name of the schema around it.
 function unwrapAllOf(branch: unknown, out: Record<string, unknown>): unknown {
   if (
     !isRecord(branch) ||
@@ -1594,10 +1595,10 @@ function hasTypeOf(member: unknown, schema: Record<string, unknown>): boolean {
 // schema. So does an empty one, such as one that held only the `if` and `then` 3.0
 // lacks, which Redocly warns on.
 function joinChecks(schema: Record<string, unknown>): void {
-  const { allOf } = schema
-  if (!Array.isArray(allOf)) {
+  if (!Array.isArray(schema.allOf)) {
     return
   }
+  const allOf: typeof schema.allOf = schema.allOf.map((member) => unwrapAllOf(member, schema))
   const typed = allOf.find((member) => isRecord(member) && isCheckedType(member.type))
   if (
     schema.type === undefined &&
