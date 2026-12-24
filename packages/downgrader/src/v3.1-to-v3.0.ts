@@ -185,9 +185,6 @@ const withDefault: Record<string, unknown>[] = []
 // Pairs of null and a `$ref` that became the `$ref` alone, with their branches.
 const collapsedPairs: [schema: Record<string, unknown>, anyOf: unknown[]][] = []
 
-// Converted forms, with the names of the parts whose `encoding` names a media type.
-const forms: [form: Record<string, unknown>, parts: string[]][] = []
-
 // The 3.0 keywords that apply only to one type, which `convertType` moves into
 // its branch of a `type` list. `format` stays, as Kiota reads .NET's numbers by
 // it, but its number branch gets one of these too: clients in Java, Go, and C#
@@ -2273,9 +2270,9 @@ function convertContent(value: unknown, ctx: Context): unknown {
           out[name] = { ...mediaType, schema: { type: 'string', format: 'binary', ...schema } }
         }
       } else if (/^multipart\//i.test(name) && isRecord(mediaType)) {
-        const parts = fileParts((value as Record<string, unknown>)[name])
-        if (parts.length > 0 && mediaType.schema !== undefined) {
-          forms.push([(out[name] = { ...mediaType }), parts])
+        const form = withFiles((value as Record<string, unknown>)[name], ctx)
+        if (form !== undefined) {
+          out[name] = convertMediaType(form, ctx)
         }
       }
     }
@@ -2290,80 +2287,38 @@ const BINARY_MEDIA_TYPE =
 // text holds many JSON values.
 const JSON_MEDIA_TYPE = /\bjson\b(?!-)/i
 
-// The parts of a form that name a media type other than JSON.
-function fileParts(form: unknown): string[] {
-  const encoding = isRecord(form) ? form.encoding : undefined
-  return Object.entries(isRecord(encoding) ? encoding : {})
-    .filter(
-      ([, part]) =>
-        isRecord(part) &&
-        typeof part.contentType === 'string' &&
-        !JSON_MEDIA_TYPE.test(part.contentType) &&
-        !ignoresMediaType(part),
-    )
-    .map(([name]) => name)
-}
-
-// 3.1 writes a file in a form as an empty schema beside its media type, as
-// TypeSpec does. Code generators read a file only from a binary string.
-function markFiles(out: unknown): void {
-  // Copies, since code can use the same schema for a JSON body.
-  for (const [form, parts] of forms) {
-    form.schema = withFiles(form.schema, parts)
+// 3.1 writes a file in a form as an empty schema whose `encoding` names a media
+// type, as TypeSpec does. Code generators read a file only from a binary string.
+// Returns the form with such strings, or nothing where it has no file. It holds
+// what a `$ref` names, since another use of that schema can take any value.
+function withFiles(form: unknown, ctx: Context): object | undefined {
+  if (!isRecord(form) || !isRecord(form.encoding)) {
+    return undefined
   }
-  const named = forms.flatMap(([{ schema }, parts]) => {
-    const [, name] = /^#\/components\/schemas\/([\w.-]+)$/.exec(getRef(schema) ?? '') ?? []
-    return name === undefined ? [] : [{ schema, parts, name }]
-  })
-  const others = new Set<string>()
-  collectNames(out, new Set(named.map(({ schema }) => schema)), others)
-  const schemas = resolvePointer('#/components/schemas', createContext(out))
-  for (const { name, parts } of named) {
-    // Elsewhere, such as in a JSON body, the empty schema takes every value.
-    if (!others.has(name) && isRecord(schemas) && Object.hasOwn(schemas, name)) {
-      const files = parts.filter((part) =>
-        named.every((form) => form.name !== name || form.parts.includes(part)),
-      )
-      schemas[name] = withFiles(schemas[name], files)
+  const target = follow(form.schema, ctx)
+  if (!isRecord(target) || !isRecord(target.properties)) {
+    return undefined
+  }
+  const properties = { ...target.properties }
+  let hasFile = false
+  for (const [name, part] of Object.entries(form.encoding)) {
+    const property = Object.hasOwn(properties, name) ? properties[name] : undefined
+    const isList = isRecord(property) && hasType(property.type, 'array')
+    const item = isList ? property.items : property
+    if (
+      isRecord(part) &&
+      typeof part.contentType === 'string' &&
+      !JSON_MEDIA_TYPE.test(part.contentType) &&
+      !ignoresMediaType(part) &&
+      isRecord(item) &&
+      hasOnly(item, (key) => key !== 'default' && isInputAnnotation(key))
+    ) {
+      const file = { ...item, type: 'string', format: 'binary' }
+      properties[name] = isList ? { ...property, items: file } : file
+      hasFile = true
     }
   }
-}
-
-function withFiles(schema: unknown, files: string[]): unknown {
-  if (!isRecord(schema) || !isRecord(schema.properties)) {
-    return isRecord(schema) ? { ...schema } : schema
-  }
-  const properties = { ...schema.properties }
-  for (const name of files.filter((file) => Object.hasOwn(properties, file))) {
-    const property = properties[name]
-    properties[name] =
-      isRecord(property) && property.type === 'array'
-        ? { ...property, items: asFile(property.items) }
-        : asFile(property)
-  }
-  return { ...schema, properties }
-}
-
-function asFile(schema: unknown): unknown {
-  return isRecord(schema) && hasOnly(schema, (key) => key !== 'default' && isAnnotation(key))
-    ? { type: 'string', format: 'binary', ...schema }
-    : schema
-}
-
-// Collects the names of the components that `value` refers to, except in the
-// objects already `seen`.
-function collectNames(value: unknown, seen: Set<unknown>, names: Set<string>): void {
-  if (typeof value === 'string') {
-    const [, name] = /^#\/components\/schemas\/([^/]+)/.exec(value) ?? []
-    if (name !== undefined) {
-      names.add(name)
-    }
-  } else if (typeof value === 'object' && value !== null && !seen.has(value)) {
-    seen.add(value)
-    for (const item of Object.values(value)) {
-      collectNames(item, seen, names)
-    }
-  }
+  return hasFile ? { ...form, schema: { ...target, properties } } : undefined
 }
 
 // 3.1 ignores `contentType`, also its default, where `style`, `explode`, or
@@ -2674,9 +2629,6 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         schema.anyOf = anyOf
       }
     }
-    if (forms.length > 0) {
-      markFiles(out)
-    }
     return out
   } finally {
     // Cleared even when conversion throws, so nothing keeps the input alive.
@@ -2688,7 +2640,6 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     refTargets.clear()
     cutHolders.clear()
     collapsedPairs.length = 0
-    forms.length = 0
     LOOSE.clear()
     scalarUnions.clear()
     nullPairs.clear()
