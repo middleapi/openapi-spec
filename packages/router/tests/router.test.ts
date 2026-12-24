@@ -249,6 +249,22 @@ describe('Router', () => {
       })
     })
 
+    it('compares each segment before it', () => {
+      const path = '/a/{b}/c/v{d}/{e}/f/{+g}'
+      const router = routerOf(path, '/a/{b}/c/v{d}/{e}/f')
+
+      expectMatches(router, {
+        '/a/1/c/v2/3/f': ['/a/{b}/c/v{d}/{e}/f', { b: '1', d: '2', e: '3' }],
+        '/a/1/c/v2/3/f/4/5/6/7/8/9': [path, { b: '1', d: '2', e: '3', g: '4/5/6/7/8/9' }],
+        '/x/1/c/v2/3/f/4': undefined,
+        '/a//c/v2/3/f/4': undefined,
+        '/a/1/x/v2/3/f/4': undefined,
+        '/a/1/c/x2/3/f/4': undefined,
+        '/a/1/c/v2//f/4': undefined,
+        '/a/1/c/v2/3/x/4': undefined,
+      })
+    })
+
     it('falls back to the next route when no segment is left for it', () => {
       const router = routerOf('/files/{+path}', '/{+path}', '/{name}')
 
