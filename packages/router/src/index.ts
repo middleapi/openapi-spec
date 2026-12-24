@@ -231,22 +231,17 @@ export class Router<T> {
     const { root, statics, shapes } = routes
     const path = trimTrailingSlash(pathname)
 
-    // No static path holds `%`, so a path with it never matches here, and
-    // neither does one whose length and last char no static path has.
-    if (shapes[path.length]! & (1 << (path.charCodeAt(path.length - 1) % 42))) {
-      const data = statics.get(path)
-      // A route's data can be `undefined` too.
-      if (data !== undefined || statics.has(path)) {
-        return { data: data as T, params: undefined }
-      }
-    }
-
     const encoded = path.includes('%')
     const decoded = encoded ? decodePath(path) : path
-    // Only the length is checked here: reading decoded strings as well would slow
-    // the `charCodeAt` above for every request.
-    if (encoded && shapes[decoded.length] && statics.has(decoded)) {
-      return { data: statics.get(decoded) as T, params: undefined }
+
+    // Most paths for routes with params have a length and last char that no
+    // static path has.
+    if (shapes[decoded.length]! & (1 << (decoded.charCodeAt(decoded.length - 1) % 42))) {
+      const data = statics.get(decoded)
+      // A route's data can be `undefined` too.
+      if (data !== undefined || statics.has(decoded)) {
+        return { data: data as T, params: undefined }
+      }
     }
 
     // A method with only static routes has no tree to look in.
