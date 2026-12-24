@@ -71,11 +71,11 @@ interface Node<T> {
   catchAlls: CatchAll<T>[] | undefined
   route: Route<T> | undefined
   /**
-   * The split path, data, and params so far of each route waiting here, in the
-   * order they were added. They move one segment on once a request gets here, so
-   * a cold start builds only the nodes its requests need. At the root, new
-   * routes wait with their path not split yet. A flat list is cheaper to add to
-   * than an object per route.
+   * The path, where in it the segment after this node starts, the data, and the
+   * params so far of each route waiting here, in the order they were added. They
+   * move one segment on once a request gets here, so a cold start reads only the
+   * segments and builds only the nodes its requests need. A flat list is cheaper
+   * to add to than an object per route.
    */
   pending: unknown[] | undefined
 }
@@ -209,7 +209,7 @@ export class Router<T> {
       this.methods.set(method, routes)
     }
     if (key === undefined) {
-      ;((routes.root ??= { ...EMPTY_NODE }).pending ??= []).push(path, data, undefined)
+      ;((routes.root ??= { ...EMPTY_NODE }).pending ??= []).push(path, 1, data, undefined)
     } else if (!routes.statics.has(key)) {
       routes.statics.set(key, data)
       routes.shapes[key.length]! |= 1 << (key.charCodeAt(key.length - 1) % 42)
@@ -389,27 +389,29 @@ function matchesHead(head: readonly Pattern[], pathname: string, start: number):
 }
 
 /**
- * Moves the routes waiting at `node` past their part at `index`, to where they
- * wait again or end. One loop, as a call per route would look hot to V8 and get
- * optimized during a cold start.
+ * Moves the routes waiting at `node` past their segment at `index`, to where
+ * they wait again or end. One loop, as a call per route would look hot to V8 and
+ * get optimized during a cold start.
  */
 function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
-  // The part of the previous route, what it reads as, and the child it leads
-  // to, as routes added one after the other often share it.
-  let part: string | undefined
+  // The segment of the previous route as written, what it reads as, and the
+  // child it leads to, as routes added one after the other often share it.
+  let previous: string | undefined
   let segment!: Pattern
   let child!: Node<T>
 
-  for (let p = 0; p < pending.length; p += 3) {
-    // Only the root's, at 1, are not split yet.
-    const parts =
-      index === 1 ? trimTrailingSlash(pending[p] as string).split('/') : (pending[p] as string[])
-    const data = pending[p + 1] as T
-    let params = pending[p + 2] as RouteParam[] | undefined
+  for (let p = 0; p < pending.length; p += 4) {
+    const path = pending[p] as string
+    const start = pending[p + 1] as number
+    // Where the segment after this one starts, past the end if this is the last.
+    const next = path.indexOf('/', start) + 1 || path.length + 1
+    const text = path.slice(start, next - 1)
+    const data = pending[p + 2] as T
+    let params = pending[p + 3] as RouteParam[] | undefined
 
-    if (part !== parts[index]) {
-      part = parts[index]!
-      segment = toSegment(part, index)
+    if (text !== previous) {
+      previous = text
+      segment = toSegment(text, index)
       if (typeof segment !== 'string') {
         // A catch-all param leads to no child.
         if (!segment.catchAll) {
@@ -432,13 +434,14 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
     if (typeof segment !== 'string') {
       ;(params ??= []).push(segment)
       if (segment.catchAll) {
-        addCatchAll(node, parts, index, data, params, segment)
+        addCatchAll(node, trimTrailingSlash(path.slice(start)).split('/'), data, params, segment)
         continue
       }
     }
 
-    if (index + 1 < parts.length) {
-      ;(child.pending ??= []).push(parts, data, params)
+    // A trailing slash is the end too.
+    if (next < path.length) {
+      ;(child.pending ??= []).push(path, next, data, params)
     } else {
       // A copy is exact-size, where the array pushed to reserves room for 17.
       child.route ??= { data, params: params?.slice() }
@@ -451,21 +454,21 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
 }
 
 /**
- * Adds a route whose catch-all param is the part at `index`. Kept out of
- * `expand` to shrink the code V8 compiles for a cold start's first request.
+ * Adds a route whose catch-all param is `param`, with its segments from there
+ * on. Kept out of `expand` to shrink the code V8 compiles for a cold start's
+ * first request.
  */
 function addCatchAll<T>(
   node: Node<T>,
-  parts: readonly string[],
-  index: number,
+  texts: readonly string[],
   data: T,
   params: RouteParam[],
   param: RouteParam,
 ): void {
   const tail: Pattern[] = []
   let key = (param.after ? ':' : 'b') + param.key
-  for (let i = index + 1; i < parts.length; i++) {
-    const after = toSegment(parts[i]!, i - parts.length)
+  for (let i = 1; i < texts.length; i++) {
+    const after = toSegment(texts[i]!, i - texts.length)
     tail.push(after)
     if (typeof after === 'string') {
       key = JSON.stringify(after) + key
