@@ -283,7 +283,9 @@ const SCHEMA_FIELDS = defineFields({
   // Kept in place when it names one type besides `null`. `convertType`
   // rewrites any other.
   type: (item) => singleType(item) ?? DROP,
-  writeOnly: convertOneWay,
+  // 3.0 forbids both, and kin-openapi stops at them.
+  writeOnly: (item, _ctx, schema) =>
+    item === true && schema.readOnly === true ? DROP : convertOneWay(item),
 })
 
 const PARAMETER_FIELDS = defineFields({
