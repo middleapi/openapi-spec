@@ -2675,6 +2675,9 @@ describe('downgradeSchemaV31ToV30', () => {
             Flat: { anyOf: [ref('Pet'), ref('Dog'), inline, none], description: 'd' },
             // Zod's `z.union([Pet, Dog]).nullable()`.
             Nested: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, none] },
+            // A `$ref` points into the union.
+            Pointed: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, none] },
+            Pointer: { type: 'array', items: ref('Pointed/anyOf/0/anyOf/1') },
             Checked: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')], maxProperties: 1 }, none] },
             Around: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, none], maxProperties: 1 },
             OneOf: { oneOf: [ref('Pet'), ref('Dog'), none] },
@@ -2692,6 +2695,8 @@ describe('downgradeSchemaV31ToV30', () => {
       Loose: typed,
       Flat: { ...typed, anyOf: [ref('Pet'), ref('Dog'), inline, onlyNull], description: 'd' },
       Nested: { ...typed, anyOf: [ref('Pet'), ref('Dog'), onlyNull] },
+      Pointed: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, onlyNull] },
+      Pointer: { type: 'array', items: ref('Pointed/anyOf/0/anyOf/1') },
       Checked: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')], maxProperties: 1 }, onlyNull] },
       Around: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, onlyNull], maxProperties: 1 },
       OneOf: { oneOf: [ref('Pet'), ref('Dog'), onlyNull] },

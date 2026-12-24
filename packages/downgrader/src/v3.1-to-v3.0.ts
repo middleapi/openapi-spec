@@ -1817,7 +1817,11 @@ function typeUnion(
 // `anyOf` of objects, as Zod nests them, becomes the same, since Kiota skips a union
 // inside another and then reads only null. A `oneOf` inside stays, as ogen reads it
 // only there.
-function nullableObjects(schema: Record<string, unknown>, ctx: Context): void {
+function nullableObjects(
+  schema: Record<string, unknown>,
+  ctx: Context,
+  isBranchTarget: boolean,
+): void {
   const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
   const branches = schema[key]
   if (!Array.isArray(branches) || schema.type !== undefined) {
@@ -1834,6 +1838,7 @@ function nullableObjects(schema: Record<string, unknown>, ctx: Context): void {
       Object.assign(schema, { type: 'object', nullable: true })
     }
   } else if (
+    !isBranchTarget &&
     isRecord(inner) &&
     Array.isArray(inner.anyOf) &&
     areObjects(inner.anyOf) &&
@@ -2889,7 +2894,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     for (const { schema, input, key } of composed) {
       if (key !== 'allOf') {
         typeUnion(schema, key, branchTargets.has(input))
-        nullableObjects(schema, ctx)
+        nullableObjects(schema, ctx, branchTargets.has(input))
       } else if (!branchTargets.has(input)) {
         joinChecks(schema)
       }
