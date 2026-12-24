@@ -1507,7 +1507,7 @@ describe('downgradeSchemaV31ToV30', () => {
         ],
         [
           { type: 'string', title: 'T', allOf: [{ title: 'U' }] },
-          { type: 'string', title: 'T', allOf: [{ type: 'string', title: 'U' }] },
+          { type: 'string', title: 'T' },
         ],
       ]
       for (const [input, output] of cases) {
@@ -2697,7 +2697,6 @@ describe('downgradeSchemaV31ToV30', () => {
         ],
       },
       { anyOf: [email, { minLength: 1 }] },
-      { description: 'B', anyOf: [{ type: 'string', enum: ['a'], description: 'A' }] },
     ]
     for (const schema of kept) {
       expect(downgradeSchemaV31ToV30(schema)).toStrictEqual(schema)
@@ -3374,8 +3373,7 @@ describe('downgradeSchemaV31ToV30', () => {
       allOf: [ref],
       description: 'd',
     })
-    // A lone branch stays in the `anyOf` beside keywords that are not
-    // annotations, or annotations that the branch holds with another value.
+    // A lone branch stays in the `anyOf` beside keywords that are not annotations.
     expect(downgradeSchemaV31ToV30({ ...file, minLength: 1 })).toEqual({
       anyOf: [binary],
       minLength: 1,
@@ -3383,7 +3381,6 @@ describe('downgradeSchemaV31ToV30', () => {
     const described = { type: 'string', description: 'b' } as const
     expect(downgradeSchemaV31ToV30({ anyOf: [described, described], description: 'a' })).toEqual({
       type: 'string',
-      anyOf: [described],
       description: 'a',
     })
     expect(downgradeSchemaV31ToV30({ anyOf: [described, described], description: 'b' })).toEqual(
@@ -3432,6 +3429,34 @@ describe('downgradeSchemaV31ToV30', () => {
       // Code generators read the tag from the union.
       const tagged = { [key]: [ref], discriminator: { propertyName: 'kind' } }
       expect(downgradeSchemaV31ToV30(tagged)).toEqual(tagged)
+    }
+  })
+
+  it('puts the only schema in a union or an allOf in its place, as Kiota gives several of them one class', () => {
+    const object = { type: 'object', description: 'A', properties: { a: {} } } as const
+    for (const key of ['allOf', 'anyOf', 'oneOf']) {
+      expect(downgradeSchemaV31ToV30({ [key]: [object] })).toStrictEqual(object)
+      expect(downgradeSchemaV31ToV30({ description: 'B', [key]: [object] })).toStrictEqual({
+        ...object,
+        description: 'B',
+      })
+      expect(downgradeSchemaV31ToV30({ type: 'object', [key]: [object] })).toStrictEqual(object)
+      // Discord writes an enum of one value this way.
+      expect(
+        downgradeSchemaV31ToV30({
+          type: 'integer',
+          format: 'int32',
+          [key]: [{ const: 4, title: 'GUILD' }],
+        }),
+      ).toStrictEqual({ type: 'integer', format: 'int32', enum: [4], title: 'GUILD' })
+      // Other keywords beside it stay out of it, and so does a null that a `type` there rejects.
+      const kept: OpenAPIV3_1.SchemaObject[] = [
+        { required: ['a'], [key]: [object] },
+        { type: 'object', [key]: [{ type: 'object', nullable: true }] },
+      ]
+      for (const schema of kept) {
+        expect(downgradeSchemaV31ToV30(schema)).toStrictEqual(schema)
+      }
     }
   })
 
@@ -3978,7 +4003,7 @@ describe('downgradeSchemaV31ToV30', () => {
           properties: { a: { $ref: '#/$defs/A', description: 'A' } },
           $defs: { A: identification },
         }),
-      ).toEqual({ properties: { a: { description: 'A', allOf: [identification] } } })
+      ).toEqual({ properties: { a: { ...identification, description: 'A' } } })
     })
 
     it('keeps a $ref beside only annotations bare to a subtype of a schema with a discriminator', () => {
@@ -4357,9 +4382,7 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({ type: 'object' })
     expect(
       downgradeSchemaV31ToV30({ allOf: [{ allOf: [rule('a', 'b')] }, { minLength: 1 }] }),
-    ).toEqual({
-      allOf: [{ minLength: 1 }],
-    })
+    ).toEqual({ minLength: 1 })
     // An anyOf or oneOf branch that matches every value stays.
     expect(downgradeSchemaV31ToV30({ anyOf: [rule('a', 'b'), { type: 'string' }] })).toEqual({
       anyOf: [{}, { type: 'string' }],
@@ -4384,7 +4407,7 @@ describe('downgradeSchemaV31ToV30', () => {
       },
     }).components?.schemas
     expect(schemas?.Rules).toEqual({ allOf: [{}, { maxLength: 3 }] })
-    expect(schemas?.Other).toEqual({ allOf: [{ maxLength: 3 }] })
+    expect(schemas?.Other).toEqual({ maxLength: 3 })
   })
 
   it('keeps an allOf member that is still being converted around a cycle', () => {
@@ -4823,7 +4846,7 @@ describe('downgradeSchemaV31ToV30', () => {
       Union: { type: 'object', properties: { a: { oneOf: [text, count, onlyNull] } } },
       Pair: { oneOf: [user, onlyNull] },
       Owner: { anyOf: [{ $ref: '#/components/schemas/Wrapped' }, onlyNull] },
-      Inner: { allOf: [{ oneOf: [user, onlyNull] }] },
+      Inner: { oneOf: [user, onlyNull] },
       InnerOwner: { anyOf: [{ $ref: '#/components/schemas/Inner' }, onlyNull] },
       Both: { anyOf: [{ oneOf: [{ allOf: [user, extra] }, onlyNull] }, onlyNull] },
       BothRef: { anyOf: [{ oneOf: [user, onlyNull] }, onlyNull] },
@@ -5877,7 +5900,7 @@ describe('downgradeSchemaV31ToV30', () => {
       })
       expect(out).toHaveProperty(['properties', 'either'], {
         anyOf: [
-          { allOf: [extra] },
+          extra,
           {
             type: 'object',
             properties: { kind: { type: 'string', enum: ['other'] } },
