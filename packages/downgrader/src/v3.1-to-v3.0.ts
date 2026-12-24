@@ -1407,7 +1407,9 @@ function dropBranches(
       out,
       getRef(branch) === undefined || isEmptyRecord(out) ? branch : { allOf: kept },
     )
-    joinChecks(out)
+    if (Array.isArray(out.allOf)) {
+      joinChecks(out)
+    }
   }
   return false
 }
@@ -1652,7 +1654,9 @@ function mergeNullable(
     Object.assign(out, { ...other, ...out })
     return
   }
-  joinChecks(other)
+  if (Array.isArray(other.allOf)) {
+    joinChecks(other)
+  }
   if (
     typeof other.type === 'string' &&
     // Zod writes a nullable nullish value as a nullable branch beside null.
@@ -2669,7 +2673,9 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         if (schema.enum === undefined && (schema[key] as unknown[]).filter(hasEnum).length > 1) {
           mergeEnums(schema, key)
         }
-        typeChecks(schema, key)
+        if (schema.type !== undefined) {
+          typeChecks(schema, key)
+        }
         const branches = schema[key]
         // A `oneOf` with null twice rejects null, so only a pair can merge.
         if (Array.isArray(branches) && (key === 'anyOf' || branches.length === 2)) {
