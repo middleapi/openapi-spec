@@ -1520,6 +1520,29 @@ function unwrapAllOf(branch: unknown, out: Record<string, unknown>): unknown {
   return (allOf as unknown[])[0]
 }
 
+function isCheckedType(type: unknown): boolean {
+  return type === 'string' || type === 'integer' || type === 'number'
+}
+
+// The branches of a union that hold only checks of the scalar beside them, as
+// in a string that is an `ipv4` or an `ipv6`, get its `type`. Code generators
+// read one without as a value of any type, and OpenAPI Generator writes the
+// union as a type it never defines.
+function typeChecks(schema: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void {
+  const { type } = schema
+  const branches = schema[key]
+  if (Array.isArray(branches) && isCheckedType(type)) {
+    const nullable =
+      schema.nullable === true &&
+      (key === 'oneOf' || !branches.some((branch) => isNullBranch(branch, schema)))
+    schema[key] = branches.map((branch) =>
+      isCheck(branch) && !hasOnly(branch, isAnnotation)
+        ? { type, ...(nullable && { nullable }), ...branch }
+        : branch,
+    )
+  }
+}
+
 function isCheck(member: unknown): member is Record<string, unknown> {
   return (
     isRecord(member) && hasOnly(member, (name) => SCALAR_CHECKS.has(name) || isAnnotation(name))
@@ -1536,7 +1559,7 @@ function joinChecks(schema: Record<string, unknown>): void {
   if (!Array.isArray(allOf)) {
     return
   }
-  const isScalar = type === 'string' || type === 'integer' || type === 'number'
+  const isScalar = isCheckedType(type)
   const members: unknown[] = []
   for (const member of allOf) {
     if (isEmptyRecord(member)) {
@@ -2609,6 +2632,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         if (schema.enum === undefined && (schema[key] as unknown[]).filter(hasEnum).length > 1) {
           mergeEnums(schema, key)
         }
+        typeChecks(schema, key)
         const branches = schema[key]
         // A `oneOf` with null twice rejects null, so only a pair can merge.
         if (Array.isArray(branches) && (key === 'anyOf' || branches.length === 2)) {
