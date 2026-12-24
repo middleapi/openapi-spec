@@ -1353,15 +1353,14 @@ describe('downgradeSchemaV31ToV30', () => {
       const nullable: OpenAPIV3_1.SchemaObject = {
         anyOf: [{ type: 'string', maxLength: 5 }, { type: 'null' }],
       }
-      expect(downgradeSchemaV31ToV30({ anyOf: [nullable, { type: 'null' }] })).toEqual({
-        type: 'string',
-        maxLength: 5,
-        nullable: true,
-      })
-      // Null matches both branches of the oneOf, which then rejects it.
-      expect(downgradeSchemaV31ToV30({ oneOf: [nullable, { type: 'null' }] })).toEqual({
-        oneOf: [{ type: 'string', maxLength: 5, nullable: true }, onlyNull],
-      })
+      // Null matches both branches of the oneOf, which means to admit it.
+      for (const key of ['anyOf', 'oneOf']) {
+        expect(downgradeSchemaV31ToV30({ [key]: [nullable, { type: 'null' }] })).toEqual({
+          type: 'string',
+          maxLength: 5,
+          nullable: true,
+        })
+      }
     })
 
     it('merges a pair whose branches repeat the description beside it, as ArkType writes a described nullable value', () => {
@@ -1735,15 +1734,11 @@ describe('downgradeSchemaV31ToV30', () => {
           oneOf: [{ type: 'string' }, { type: 'null' }, { type: 'null' }],
         }),
       ).toEqual({ type: 'string', nullable: true, oneOf: [{ type: 'string' }, onlyNull, onlyNull] })
-      // A branch that takes null too, or a `$ref`, stays.
-      for (const branch of [
-        { type: ['string', 'null'] },
-        { $ref: '#/components/schemas/Pet' },
-      ] as OpenAPIV3_1.SchemaObject[]) {
-        expect(downgradeSchemaV31ToV30({ oneOf: [branch, { type: 'null' }] })).toEqual({
-          oneOf: [downgradeSchemaV31ToV30(branch), onlyNull],
-        })
-      }
+      // A `$ref` stays.
+      const ref = { $ref: '#/components/schemas/Pet' }
+      expect(downgradeSchemaV31ToV30({ oneOf: [ref, { type: 'null' }] })).toEqual({
+        oneOf: [ref, onlyNull],
+      })
       // Kept for a $ref that points into it.
       expect(
         downgradeSchemaV31ToV30({
@@ -2069,13 +2064,6 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgradeSchemaV31ToV30({ oneOf: [both, { type: 'null' }] })).toEqual({
         oneOf: [{ anyOf: mixed, oneOf: mixed }, onlyNull],
       })
-      // Null matches two branches of the inner union, so it matches one of the outer.
-      const twice: OpenAPIV3_1.SchemaObject = {
-        oneOf: [{ type: ['string', 'null'] }, { type: 'null' }],
-      }
-      expect(downgradeSchemaV31ToV30({ oneOf: [twice, { type: 'null' }] })).toEqual({
-        oneOf: [{ oneOf: [{ type: 'string', nullable: true }, onlyNull] }, onlyNull],
-      })
       // A value could match two branches.
       const overlapping: OpenAPIV3_1.SchemaObject[] = [...mixed, { type: 'string', format: 'uri' }]
       expect(
@@ -2131,6 +2119,33 @@ describe('downgradeSchemaV31ToV30', () => {
       ).toEqual({ oneOf: [{ allOf: [base, other] }, onlyNull] })
     })
 
+    it('keeps only the $ref of a oneOf with null when the target admits null, as ASP.NET writes it', () => {
+      const ref = { $ref: '#/components/schemas/Target' }
+      const convertPair = (target: OpenAPIV3_1.SchemaObject, extra: OpenAPIV3_1.SchemaObject[]) =>
+        convert({
+          components: {
+            schemas: { Target: target, Owner: { oneOf: [{ type: 'null' }, ref, ...extra] } },
+          },
+        }).components?.schemas?.Owner
+      expect(convertPair({}, [])).toEqual(ref)
+      expect(convertPair({ type: ['string', 'null'], format: 'binary' }, [])).toEqual(ref)
+      expect(convertPair({ type: ['object', 'null'] }, [{ type: 'string' }])).toEqual({
+        anyOf: [ref, { type: 'string' }, onlyNull],
+      })
+      // Null alone does not make the `oneOf` admit it.
+      expect(convertPair({ type: 'string' }, [{ type: 'null' }])).toEqual({
+        oneOf: [ref, onlyNull, onlyNull],
+      })
+      // The `not` around it goes, since the pair now takes null.
+      expect(
+        convert({
+          components: {
+            schemas: { Target: {}, Owner: { not: { oneOf: [{ type: 'null' }, ref] } } },
+          },
+        }).components?.schemas?.Owner,
+      ).toEqual({})
+    })
+
     it('keeps only the $ref of an anyOf with null when the target admits null, as GitHub writes it', () => {
       const ref = { $ref: '#/components/schemas/Pet' }
       const owner = (target: OpenAPIV3_1.SchemaObject, extra: object = {}) =>
@@ -2142,8 +2157,9 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(owner({ type: ['object', 'null'], properties: { a: { type: 'string' } } })).toEqual(
         ref,
       )
-      // Null can still fail the `enum` or `const`.
-      expect(owner({ type: ['string', 'null'], enum: ['a'] })).toEqual({ anyOf: [ref, onlyNull] })
+      expect(owner({ type: ['string', 'null'], enum: ['a', null] })).toEqual(ref)
+      // An `enum` that lacks null gets it. A `const` can reject it.
+      expect(owner({ type: ['string', 'null'], enum: ['a'] })).toEqual(ref)
       expect(owner({ type: ['string', 'null'], const: 'a' })).toEqual({ anyOf: [ref, onlyNull] })
       // A `$ref` takes no description in 3.0, so an `allOf` holds it. An `enum` can reject null.
       expect(owner({ type: ['object', 'null'] }, { description: 'A' })).toEqual({
@@ -2166,12 +2182,6 @@ describe('downgradeSchemaV31ToV30', () => {
           components: { schemas: { Base: { type: 'object' }, Pet: pet, Owner: nullablePet } },
         }).components?.schemas?.Owner,
       ).toEqual({ anyOf: [ref, onlyNull] })
-      // A `oneOf` rejects the null that both branches match, so it stays.
-      const pair = { oneOf: [{ type: 'null' as const }, ref] }
-      expect(
-        convert({ components: { schemas: { Pet: { type: ['object', 'null'] }, Owner: pair } } })
-          .components?.schemas?.Owner,
-      ).toEqual({ oneOf: [ref, onlyNull] })
     })
 
     it('keeps only the $ref of an anyOf with null when the target is a nullable anyOf, as Zod and Pydantic write it', () => {
@@ -2260,7 +2270,7 @@ describe('downgradeSchemaV31ToV30', () => {
       const nested = { anyOf: [ref('A'), onlyNull] }
       expect(schemas({ A: { anyOf: [pair('A'), { type: 'null' }] } })).toEqual({ A: nested })
       expect(schemas({ A: { anyOf: [{ oneOf: pair('A').anyOf }, { type: 'null' }] } })).toEqual({
-        A: { anyOf: [{ oneOf: [ref('A'), onlyNull] }, onlyNull] },
+        A: nested,
       })
       expect(
         schemas({

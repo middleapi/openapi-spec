@@ -1027,12 +1027,17 @@ function loosen(
     loose = true
   }
   // drf-spectacular writes a nullable JSON field as a `oneOf` of null and `{}`,
-  // which rejects null, as both match it.
+  // and ASP.NET a `$ref` to a schema that admits null, such as `JsonNode?`.
+  // Both match null, so the `oneOf` rejects it.
   if (
     Array.isArray(out.oneOf) &&
     (out.oneOf.some(isLoose) ||
       (out.oneOf.some((branch) => isNullBranch(branch, out)) &&
-        out.oneOf.some((branch) => isRecord(branch) && hasOnly(branch, isAnnotation))))
+        (schema.oneOf as unknown[]).some((branch) => {
+          const ref = getRef(branch)
+          const target = ref === undefined ? branch : resolvePointer(ref, ctx)
+          return admitsNull(target) && (target as { type?: unknown }).type !== 'null'
+        })))
   ) {
     if (!isDisjoint(schema.oneOf as unknown[], ctx)) {
       addAnyOf(out, out.oneOf)
@@ -1231,12 +1236,13 @@ function isNullBranch(
 }
 
 // A 3.1 `type` that names `"null"`, with nothing beside it that null could fail.
+// An `enum` that lacks null gets it.
 function acceptsNull(schema: unknown): boolean {
   return (
     isRecord(schema) &&
     hasType(schema.type, 'null') &&
     schema.const === undefined &&
-    !NOT_NULLABLE_KEYWORDS.some((name) => schema[name] !== undefined)
+    !NOT_NULLABLE_KEYWORDS.some((name) => name !== 'enum' && schema[name] !== undefined)
   )
 }
 
