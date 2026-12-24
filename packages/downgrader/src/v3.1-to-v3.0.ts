@@ -130,9 +130,12 @@ const LOOSE = new Set<object>()
 
 // Input schemas met again around a cycle, before their conversion was done. Each
 // counts as exact at first. When one turns out to be loose, it goes into
-// `knownLoose`, and the whole input is converted again.
+// `knownLoose`, and the whole input is converted again if one of `strict` holds it.
 const metUnfinished = new Set<unknown>()
 const knownLoose = new Set<unknown>()
+
+// Each `not` and `oneOf` of the input that was kept, but not if it holds a loose schema.
+const strict = new Set<unknown>()
 
 // Each `oneOf` that `scalarOneOf` wrote, where no value matches two branches.
 const scalarUnions = new Set<unknown>()
@@ -1089,6 +1092,8 @@ function loosen(
       delete out.oneOf
     }
     loose = true
+  } else if (metUnfinished.size > 0) {
+    strict.add(schema.not).add(schema.oneOf)
   }
   return (
     loose ||
@@ -3017,8 +3022,9 @@ function convertRoot(root: unknown, convert: Convert): unknown {
     for (let run = 1; ; run++) {
       const known = knownLoose.size
       metUnfinished.clear()
+      strict.clear()
       const out = convertOnce(root, convert)
-      if (knownLoose.size === known) {
+      if (knownLoose.size === known || !holdsKnownLoose(root)) {
         return out
       }
       // A chain of schemas that refer to each other both ways can take a run for
@@ -3031,7 +3037,26 @@ function convertRoot(root: unknown, convert: Convert): unknown {
     // Cleared even when conversion throws, so nothing keeps the input alive.
     knownLoose.clear()
     metUnfinished.clear()
+    strict.clear()
   }
+}
+
+// Whether a kept `oneOf` or `not` holds a schema that turned out to be loose.
+function holdsKnownLoose(root: unknown): boolean {
+  const ctx = createContext(root)
+  for (const part of strict) {
+    if (knownLoose.has(part)) {
+      return true
+    }
+    if (typeof part === 'object' && part !== null) {
+      const ref = getRef(part)
+      if (ref !== undefined) {
+        strict.add(resolvePointer(ref, ctx))
+      }
+      Object.values(part).forEach((item) => strict.add(item))
+    }
+  }
+  return false
 }
 
 function convertOnce(root: unknown, convert: Convert): unknown {

@@ -335,7 +335,7 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
 
 ## Performance
 
-Each object is converted once (inside an inlined `$ref` target, once per target), however many `$ref`s or shared references reach it, so the work grows with the size of the document, not with the number of paths through it. A cycle of objects in the input, as a dereferencing parser leaves, becomes the same cycle in the output. Where a recursive schema lost a restriction, the whole input is converted again, at most three times, since a `oneOf` that refers to it may have to become an `anyOf`.
+Each object is converted once (inside an inlined `$ref` target, once per target), however many `$ref`s or shared references reach it, so the work grows with the size of the document, not with the number of paths through it. A cycle of objects in the input, as a dereferencing parser leaves, becomes the same cycle in the output. Where a recursive schema lost a restriction and a `oneOf` or `not` holds it, the whole input is converted again, at most three times, since that `oneOf` may have to become an `anyOf`.
 
 Three shapes no generator emits fall outside this. A chain of `$ref`s that point at `$ref`s is followed again from each place that reaches it, so its cost grows with the square of its length. A `oneOf` with a branch that lost a restriction compares its branches pair by pair, so its cost grows with the square of their number, about 100 ms for a thousand. And conversion is recursive, so input nested, or chained through `$ref`s, more than about a thousand levels deep can throw a `RangeError`. If you convert untrusted documents, limit their size and depth first.
 
