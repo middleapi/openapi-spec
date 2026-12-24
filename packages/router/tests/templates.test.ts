@@ -327,7 +327,7 @@ describe('a catch-all param with text around it', () => {
     const paths = [
       '/f/{+p}/{id}',
       '/f/{+p}:run',
-      '/f/{+p}/{id}!:run',
+      '/f/{+p}/v{id}',
       '/f/{+p}/a:run',
       '/f/{+p}/x/{id}',
       '/f/{+p}/{id}/log',
@@ -338,7 +338,7 @@ describe('a catch-all param with text around it', () => {
       expectMatches(router, {
         '/f/1/2': ['/f/{+p}/{id}', { p: '1', id: '2' }],
         '/f/1/2:run': ['/f/{+p}:run', { p: '1/2' }],
-        '/f/1/2!:run': ['/f/{+p}/{id}!:run', { p: '1', id: '2' }],
+        '/f/1/v2:run': ['/f/{+p}/v{id}', { p: '1', id: '2:run' }],
         '/f/1/a:run': ['/f/{+p}/a:run', { p: '1' }],
         '/f/1/x/2:run': ['/f/{+p}:run', { p: '1/x/2' }],
         '/f/1/2/log': ['/f/{+p}/{id}/log', { p: '1', id: '2' }],
