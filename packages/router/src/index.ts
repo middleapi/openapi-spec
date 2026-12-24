@@ -58,11 +58,11 @@ interface TemplateChild<T> extends RouteParam {
 }
 
 interface Node<T> {
-  /** The literal children by their text, once one is not enough. */
+  /** All literal children by their text, once one is not enough. */
   literals: Map<string, Node<T>> | undefined
-  /** The text of the only literal child, if there is just one. */
+  /** The text of the first literal child. */
   literal: string | undefined
-  /** The only literal child, while `literal` holds its text. */
+  /** The first literal child. */
   literalNode: Node<T> | undefined
   /** The children for params with text around them, most specific first. */
   templates: TemplateChild<T>[] | undefined
@@ -423,9 +423,8 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
         node.literal = segment
         node.literalNode = child = { ...EMPTY_NODE }
       } else {
-        // The only literal child asked for again moves to a map too, which is rare.
+        // The first literal child asked for again makes a map too, which is rare.
         node.literals ??= new Map<string, Node<T>>().set(node.literal!, node.literalNode)
-        node.literal = undefined
         child = node.literals.get(segment) ?? { ...EMPTY_NODE }
         node.literals.set(segment, child)
       }
@@ -591,11 +590,11 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
 
   // Comparing with an only literal is cheaper than hashing the segment.
   const child =
-    node.literal !== undefined
+    node.literals === undefined
       ? segment === node.literal
         ? node.literalNode
         : undefined
-      : node.literals?.get(segment)
+      : node.literals.get(segment)
   if (child !== undefined) {
     const route = find(child, segments, index + 1)
     if (route !== undefined) {
