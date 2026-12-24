@@ -2142,6 +2142,10 @@ describe('downgradeSchemaV31ToV30', () => {
         }).components?.schemas?.Owner,
       ).toEqual({})
       expect(downgradeSchemaV31ToV30({ not: { oneOf: [{ type: 'null' }, true] } })).toEqual({})
+      // OpenStack writes null alone in a list too.
+      expect(
+        downgradeSchemaV31ToV30({ not: { oneOf: [{ type: ['null'] }, { type: 'string' }] } }),
+      ).toEqual({ not: { type: 'string', nullable: true } })
     })
 
     it('keeps only the $ref of an anyOf with null when the target admits null, as GitHub writes it', () => {
