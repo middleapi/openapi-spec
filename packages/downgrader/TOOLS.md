@@ -309,6 +309,10 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 - Rejects null for a nullable object, and for any nullable schema in an array item, a map value or a `not`.
 
+### Mockoon 9.12
+
+- Reads every `allOf` as an object, and a described `$ref` becomes one. So a described `$ref` to a number or an array mocks `{}`, and one to a string with an example an object of the example's characters.
+
 ### MockServer 9.2
 
 - Rejects null for every nullable schema, also in 3.1, except that 3.1 lets a nullable `$ref` or union take it. In 3.0, a property that is the null branch alone, such as `z.null()`, rejects every value.
