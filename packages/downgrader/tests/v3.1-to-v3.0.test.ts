@@ -4866,6 +4866,16 @@ describe('downgradeSchemaV31ToV30', () => {
       properties: { nodes: { type: 'array', items: { $ref: ref } } },
     })
 
+    it('passes on what the input throws', () => {
+      const input = {
+        get title(): string {
+          throw new Error('no title')
+        },
+      }
+      expect(() => downgradeSchemaV31ToV30(input)).toThrow('no title')
+      expect(downgradeSchemaV31ToV30(tree('T0'))).toEqual(v30Tree('#'))
+    })
+
     it('points a $ref to the $id of the schema around it, as TypeBox writes a recursive schema, at that schema', () => {
       const input = tree('T0')
       expect(downgradeSchemaV31ToV30(input)).toEqual(v30Tree('#'))
