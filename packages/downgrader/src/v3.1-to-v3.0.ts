@@ -193,7 +193,18 @@ const TYPE_KEYWORDS = new Map([
 ])
 
 // What a member of an `allOf` can hold for `joinChecks`, besides annotations. Null passes each.
-const SCALAR_CHECKS = new Set([...NUMBER_KEYWORDS, 'format', 'maxLength', 'minLength', 'pattern'])
+const CHECKS = new Set([
+  ...NUMBER_KEYWORDS,
+  'format',
+  'maxItems',
+  'maxLength',
+  'maxProperties',
+  'minItems',
+  'minLength',
+  'minProperties',
+  'pattern',
+  'uniqueItems',
+])
 
 const EVERY_TYPE = ['array', 'boolean', 'null', 'number', 'object', 'string']
 
@@ -1572,7 +1583,7 @@ function isCheck(member: unknown, type?: unknown): member is Record<string, unkn
     hasOnly(
       member,
       (name) =>
-        SCALAR_CHECKS.has(name) ||
+        CHECKS.has(name) ||
         isAnnotation(name) ||
         (type !== undefined && member.type === type && ['type', 'enum', 'nullable'].includes(name)),
     )
@@ -1589,9 +1600,9 @@ function hasTypeOf(member: unknown, schema: Record<string, unknown>): boolean {
 // `Intersect` write the `type` in each member instead, and malli's `:and` in one
 // beside a `{}`, which NSwag and Kiota read as a class. Each joins the schema
 // when none of its keywords is taken there, and gets the schema's `type` when one
-// is. A member of only annotations, as authors write beside a `$ref`, joins any
-// schema. So does an empty one, such as one that held only the `if` and `then` 3.0
-// lacks, which Redocly warns on.
+// is. One of only annotations or checks, as authors write beside a `$ref`, joins
+// any schema. So does an empty one, such as one that held only the `if` and `then`
+// 3.0 lacks, which Redocly warns on.
 function joinChecks(schema: Record<string, unknown>): void {
   if (!Array.isArray(schema.allOf)) {
     return
@@ -1612,9 +1623,8 @@ function joinChecks(schema: Record<string, unknown>): void {
   const isChecked = isCheckedType(type)
   const members: unknown[] = []
   for (const member of allOf) {
-    const joins = isChecked
-      ? isCheck(member) || (hasTypeOf(member, schema) && isCheck(member, type))
-      : isRecord(member) && hasOnly(member, isAnnotation)
+    const joins =
+      isCheck(member) || (isChecked && hasTypeOf(member, schema) && isCheck(member, type))
     if (
       joins &&
       Object.keys(member).every(
