@@ -71,11 +71,11 @@ interface Node<T> {
   catchAlls: CatchAll<T>[] | undefined
   route: Route<T> | undefined
   /**
-   * The split path, data, and params so far of each route waiting here, before
-   * a param, in the order they were added. They go in once a request needs the
-   * tree past this node, so a cold start builds only the params its requests
-   * need. At the root, new routes wait with their path not split yet. A flat
-   * list is cheaper to add to than an object per route.
+   * The split path, data, and params so far of each route waiting here, in the
+   * order they were added. They move one segment on once a request gets here, so
+   * a cold start builds only the nodes its requests need. At the root, new
+   * routes wait with their path not split yet. A flat list is cheaper to add to
+   * than an object per route.
    */
   pending: unknown[] | undefined
 }
@@ -389,66 +389,60 @@ function matchesHead(head: readonly Pattern[], pathname: string, start: number):
 }
 
 /**
- * Adds the routes waiting at `node`, at `start` in the split path, each up to
- * where it waits again. One loop, as a call per route would look hot to V8
- * and get optimized during a cold start.
+ * Moves the routes waiting at `node` past their part at `index`, to where they
+ * wait again or end. One loop, as a call per route would look hot to V8 and get
+ * optimized during a cold start.
  */
-function expand<T>(node: Node<T>, pending: unknown[], start: number): void {
-  // The parts of the previous route, and the node each one was added to, up to
-  // `depth`, so that the next route starts past the parts it shares with them.
-  // Of those, only the one at `start` can be a param, kept in `first`, as a
-  // route waits before any later one.
-  let shared: string[] = []
-  const nodes: Node<T>[] = []
-  nodes[start] = node
-  let depth = start
-  let first: RouteParam | undefined
+function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
+  // The part of the previous route, what it reads as, and the child it leads
+  // to, as routes added one after the other often share it.
+  let part: string | undefined
+  let segment!: Pattern
+  let child: Node<T> | undefined
 
-  next: for (let p = 0; p < pending.length; p += 3) {
+  for (let p = 0; p < pending.length; p += 3) {
     const path = pending[p]
     const parts = typeof path === 'string' ? trimTrailingSlash(path).split('/') : (path as string[])
     const data = pending[p + 1] as T
     let params = pending[p + 2] as RouteParam[] | undefined
-    let index = start
-    while (index < depth && parts[index] === shared[index]) {
-      index++
-    }
-    depth = index
-    let child = nodes[index]!
-    shared = parts
-    if (index === start) {
-      first = undefined
-    } else if (first) {
-      ;(params ??= []).push(first)
+
+    if (part !== parts[index]) {
+      part = parts[index]!
+      segment = toSegment(part, index)
+      child = undefined
     }
 
-    for (; index < parts.length; index++) {
-      const part = parts[index]!
-
-      if (!PARAM.test(part)) {
-        child = literalChild(child, decode(part))
-      } else if (index > start) {
-        // Past `start`, a route waits before its first param.
-        ;(child.pending ??= []).push(parts, data, params)
-        continue next
-      } else {
-        first = toSegment(part, index) as RouteParam
-        ;(params ??= []).push(first)
-        if (first.catchAll) {
-          addCatchAll(child, parts, index, data, params, first)
-          continue next
-        }
-        child = first.key
-          ? insert((child.templates ??= []), { ...first, node: { ...EMPTY_NODE } }).node
-          : (child.param ??= { ...EMPTY_NODE })
+    if (typeof segment !== 'string') {
+      ;(params ??= []).push(segment)
+      if (segment.catchAll) {
+        addCatchAll(node, parts, index, data, params, segment)
+        continue
       }
-
-      depth = index + 1
-      nodes[depth] = child
     }
 
-    // A copy is exact-size, where the array pushed to reserves room for 17.
-    child.route ??= { data, params: params?.slice() }
+    if (child === undefined) {
+      if (typeof segment !== 'string') {
+        child = segment.key
+          ? insert((node.templates ??= []), { ...segment, node: { ...EMPTY_NODE } }).node
+          : (node.param ??= { ...EMPTY_NODE })
+      } else if (node.literalNode === undefined) {
+        node.literal = segment
+        node.literalNode = child = { ...EMPTY_NODE }
+      } else {
+        // The only literal child asked for again moves to a map too, which is rare.
+        node.literals ??= new Map<string, Node<T>>().set(node.literal!, node.literalNode)
+        node.literal = undefined
+        child = node.literals.get(segment) ?? { ...EMPTY_NODE }
+        node.literals.set(segment, child)
+      }
+    }
+
+    if (index + 1 < parts.length) {
+      ;(child.pending ??= []).push(parts, data, params)
+    } else {
+      // A copy is exact-size, where the array pushed to reserves room for 17.
+      child.route ??= { data, params: params?.slice() }
+    }
   }
 
   // Cleared last, so that a request that runs out of stack above loses no
@@ -501,34 +495,17 @@ function insert<E extends { readonly key: string }>(sorted: E[], entry: E): E {
   return sorted[index]!
 }
 
-/** The literal child of `node` for a decoded segment, added if it is new. */
-function literalChild<T>(node: Node<T>, segment: string): Node<T> {
-  if (!node.literalNode) {
-    node.literal = segment
-    return (node.literalNode = { ...EMPTY_NODE })
-  }
-
-  // The only child asked for again moves to a map too, which is rare, as
-  // `expand` keeps the nodes of the parts a route shares with the one before.
-  node.literals ??= new Map<string, Node<T>>().set(node.literal!, node.literalNode)
-  node.literal = undefined
-
-  const child = node.literals.get(segment) ?? { ...EMPTY_NODE }
-  node.literals.set(segment, child)
-  return child
-}
-
 /** Reads a segment: its decoded text if it is a literal, or its param. */
 function toSegment(text: string, index: number): Pattern {
-  // `add` and `createPrefixMatcher` reject a segment with two params, so
-  // splitting on `PARAM` gives just the text, or the text before a param, its
-  // `+` or an empty string, its name, and the text after it.
-  const parts = text.split(PARAM)
-  const before = decode(parts[0]!)
-  if (parts.length === 1) {
-    return before
+  if (!PARAM.test(text)) {
+    return decode(text)
   }
 
+  // `add` and `createPrefixMatcher` reject a segment with two params, so
+  // splitting on `PARAM` gives the text before the param, its `+` or an empty
+  // string, its name, and the text after it.
+  const parts = text.split(PARAM)
+  const before = decode(parts[0]!)
   const after = decode(parts[3]!)
   const catchAll = parts[1] === '+'
   // The number sorts the param with more literal text first, as it always has
