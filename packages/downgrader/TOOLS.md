@@ -43,6 +43,10 @@ Four shapes come up often:
 
 - Writes a nullable `$ref` as `Any`, or as `Boolean` when it is an `anyOf` and names a union. Give it the 3.1 document, which it reads right (`Pet?`), except a schema that is only `type: "null"`, where it stops.
 
+### feTS 0.8
+
+- Its client reads the null branch as a nullable boolean, so a nullable `$ref`, or a nullable union, also takes any boolean, and a nullable enum as any string. In 3.1, it types a `const`, a `type` list and a tuple as `unknown`.
+
 ### guardrail 1.0.0-M1
 
 - Reads each inline string `enum` in a `oneOf` as an empty class that takes any value and writes it back as `{}`. It types inline 3.1 schemas as untyped JSON, so 3.1 does not help.
@@ -257,6 +261,10 @@ We tried 7.29.
 ### `@umijs/openapi` 1.14
 
 - Types null in an enum as `any`, so a nullable enum, `$ref` or union becomes `any`. In 3.1, it types a `type` list as `any`.
+
+### Zod 4.6 (`z.fromJSONSchema`)
+
+- With `defaultTarget: "openapi-3.0"`, throws on a property, array item or map value that is only null, such as `z.null()`.
 
 ## Validators and gateways
 
