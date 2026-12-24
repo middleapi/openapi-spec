@@ -171,8 +171,8 @@ const cutHolders = new Set<unknown>()
 // The input of `downgradeSchemaV31ToV30`, whose own keys `$ref`s can point into.
 let schemaRoot: unknown
 
-// Whether a schema holds a `$ref` that is no JSON Pointer from the root, for
-// `pointInnerRefs`.
+// Whether a schema holds a `$ref` that is no JSON Pointer from the root, or a
+// `$recursiveRef`, for `pointInnerRefs`.
 let hasInnerRef = false
 
 // Converted properties, components, array items, and map values that are only
@@ -228,6 +228,10 @@ const convertReference = refOr(clone)
 
 const SCHEMA_FIELDS = defineFields({
   ...Object.fromEntries(REMOVED_KEYWORDS.map((key) => [key, DROP])),
+  $recursiveRef: (item) => {
+    hasInnerRef = true
+    return clone(item)
+  },
   additionalProperties: (item, ctx, schema) =>
     isRecord(schema.patternProperties)
       ? convertPatternProperties(schema.patternProperties, item, ctx)
@@ -335,6 +339,13 @@ const PLAIN_KEYWORDS = new Set([
   'type',
   'uniqueItems',
 ])
+
+// Keywords for which a schema needs no `finishRare`.
+const COMMON_KEYWORDS = new Set(
+  [...V30_SCHEMA_KEYWORDS, '$ref', 'const'].filter(
+    (key) => !/^(?:discriminator|exclusiveMaximum|exclusiveMinimum|readOnly|writeOnly)$/.test(key),
+  ),
+)
 
 const COMPONENTS_FIELDS = defineFields({
   callbacks: map(refOr(convertCallback)),
@@ -465,7 +476,9 @@ function keepsDiscriminator(schema: Record<string, unknown>, ctx: Context): bool
 // siblings 3.0 ignores, rather than becoming an `allOf`, which oapi-codegen
 // stops on there.
 function convertBranches(item: unknown, ctx: Context, schema: Record<string, unknown>): unknown {
-  return keepsDiscriminator(schema, ctx) ? convertTaggedUnion(item, ctx) : convertUnion(item, ctx)
+  return schema.discriminator !== undefined && keepsDiscriminator(schema, ctx)
+    ? convertTaggedUnion(item, ctx)
+    : convertUnion(item, ctx)
 }
 
 // drf-spectacular writes null in a union as a `$ref` to its `NullEnum`. Code
@@ -1013,23 +1026,13 @@ function isDisjoint(branches: unknown[], ctx: Context): boolean {
 // then reject values the original accepts, and so would a `oneOf` whose
 // branches may now overlap, so the `not` is removed and the `oneOf` becomes
 // an `anyOf`, unless no two branches can match the same value. Returns
-// whether the schema is loosened itself.
+// whether the schema is loosened by what it holds.
 function loosen(
   out: Record<string, unknown>,
   schema: Record<string, unknown>,
-  exactTuple: boolean,
   ctx: Context,
 ): boolean {
   let loose = false
-  for (const key in schema) {
-    if (
-      RESTRICTING_KEYWORDS.has(key) &&
-      schema[key] !== undefined &&
-      losesRestriction(key, schema, exactTuple, ctx)
-    ) {
-      loose = true
-    }
-  }
   if (isLoose(out.not)) {
     delete out.not
     loose = true
@@ -1849,56 +1852,19 @@ function hasSubschemas(schema: Record<string, unknown>): boolean {
   )
 }
 
-// Whether nothing is left to finish, as in most schemas of a real document. A
-// tuple and an array of anything still need their `items`.
-function isFinished(out: Record<string, unknown>, schema: Record<string, unknown>): boolean {
-  for (const key in schema) {
-    if (!PLAIN_KEYWORDS.has(key)) {
-      return false
-    }
-  }
-  return (
-    typeof schema.type === 'string' &&
-    schema.type !== 'null' &&
-    (schema.type !== 'array' || out.items !== undefined)
-  )
-}
-
-function finishSchema(
+// Finishes the keywords that few schemas hold, apart from `finishSchema`, since
+// looking for each in every schema takes time. Returns whether the schema loses
+// a restriction.
+function finishRare(
   out: Record<string, unknown>,
   schema: Record<string, unknown>,
   ctx: Context,
-): void {
-  if (isFinished(out, schema)) {
-    if (holdsLoose(out)) {
-      LOOSE.add(out)
-      markLoose(schema)
-    }
-    return
-  }
-  // The null of a nullable value, the most common schema that is not finished yet.
-  if (schema.type === 'null' && Object.keys(schema).length === 1) {
-    Object.assign(out, onlyNull())
-    return
-  }
-  // 3.0 ignores the siblings of a `$ref`, but not the members of an `allOf`.
-  if (typeof schema.$ref === 'string') {
-    out.allOf = [
-      convertSchemaRef(schema.$ref, ctx, schema),
-      ...(Array.isArray(out.allOf) ? out.allOf : []),
-    ]
-  }
+): boolean {
   if (out.discriminator !== undefined && !keepsDiscriminator(schema, ctx)) {
     delete out.discriminator
   }
   if (isRecord(out.discriminator) && out.discriminator.mapping === undefined) {
     mapTags(out, schema.oneOf ?? schema.anyOf, ctx)
-  }
-  if (schema.const !== undefined) {
-    out.enum = [clone(schema.const)]
-  }
-  if (Array.isArray(schema.enum) && schema.enum.length === 0) {
-    addAllOf(out, { not: {} })
   }
   // Draft-07 writes a tuple as an array of `items`, which 2020-12 gives no
   // meaning, as TypeBox, aide, and oRPC 1.x with Valibot do in 3.1.
@@ -1918,22 +1884,18 @@ function finishSchema(
     out.properties = Object.fromEntries(names.map((name) => [name, value]))
     out.additionalProperties = false
   }
-  // Before `convertType` moves the keywords of one type into `anyOf` branches.
-  // A `const` outside the `enum` beside it matched nothing, and now matches itself.
-  const constOutsideEnum =
-    schema.const !== undefined &&
-    Array.isArray(schema.enum) &&
-    !includesJson(schema.enum, schema.const)
   // 3.0 requires a `readOnly` property in responses only and a `writeOnly` one
   // in requests only, where 2020-12 requires both everywhere.
   let loose =
-    loosen(out, schema, exactTuple, ctx) ||
-    constOutsideEnum ||
-    (isDraft07Tuple && !exactTuple) ||
-    schema.readOnly === true ||
-    schema.writeOnly === true
-  if (Array.isArray(out.allOf)) {
-    allOfSchemas.push({ schema: out, input: schema })
+    (isDraft07Tuple && !exactTuple) || schema.readOnly === true || schema.writeOnly === true
+  for (const key in schema) {
+    if (
+      RESTRICTING_KEYWORDS.has(key) &&
+      schema[key] !== undefined &&
+      losesRestriction(key, schema, exactTuple, ctx)
+    ) {
+      loose = true
+    }
   }
   // Code generators read a missing one as allowing no other properties.
   if (schema.patternProperties !== undefined && out.additionalProperties === undefined) {
@@ -1963,6 +1925,90 @@ function finishSchema(
   }
   if (exclusiveMaximum === true && typeof maximum === 'number') {
     out.exclusiveMaximum = true
+  }
+  if (Array.isArray(schema.examples) && schema.examples.length > 0 && out.example === undefined) {
+    out.example = clone(schema.examples[0])
+  }
+  // An untyped schema gains no `type: "string"`, which would reject the values
+  // of other types it takes. The `format` reads only strings.
+  const format = binaryFormat(schema)
+  if (
+    format !== undefined &&
+    (schema.type === undefined ? !hasSubschemas(schema) : hasType(schema.type, 'string')) &&
+    (out.format === undefined || out.format === schema.contentEncoding)
+  ) {
+    // A `format` that only repeats the encoding, as Zod writes, gives way.
+    out.format = format
+  }
+  // 3.0 allows no other keywords, so unknown ones become extensions.
+  const keys = Object.keys(out)
+  for (let index = 0; index < keys.length; index++) {
+    const key = keys[index]!
+    if (!V30_SCHEMA_KEYWORDS.has(key) && !key.startsWith('x-')) {
+      if (!Object.hasOwn(out, `x-${key}`)) {
+        out[`x-${key}`] = out[key]
+      }
+      delete out[key]
+    }
+  }
+  return loose
+}
+
+function finishSchema(
+  out: Record<string, unknown>,
+  schema: Record<string, unknown>,
+  ctx: Context,
+): void {
+  let isRare = Array.isArray(schema.items)
+  let needsFinish = isRare
+  for (const key in schema) {
+    if (!PLAIN_KEYWORDS.has(key)) {
+      needsFinish = true
+      isRare ||= !COMMON_KEYWORDS.has(key)
+    }
+  }
+  // Nothing is left to finish, as in most schemas of a real document. An array
+  // of anything still needs its `items`.
+  if (
+    !needsFinish &&
+    typeof schema.type === 'string' &&
+    schema.type !== 'null' &&
+    (schema.type !== 'array' || out.items !== undefined)
+  ) {
+    if (LOOSE.size > 0 && holdsLoose(out)) {
+      LOOSE.add(out)
+      markLoose(schema)
+    }
+    return
+  }
+  // The null of a nullable value, the most common schema that is not finished yet.
+  if (schema.type === 'null' && Object.keys(schema).length === 1) {
+    Object.assign(out, onlyNull())
+    return
+  }
+  // 3.0 ignores the siblings of a `$ref`, but not the members of an `allOf`.
+  if (typeof schema.$ref === 'string') {
+    out.allOf = [
+      convertSchemaRef(schema.$ref, ctx, schema),
+      ...(Array.isArray(out.allOf) ? out.allOf : []),
+    ]
+  }
+  if (schema.const !== undefined) {
+    out.enum = [clone(schema.const)]
+  }
+  if (Array.isArray(schema.enum) && schema.enum.length === 0) {
+    addAllOf(out, { not: {} })
+  }
+  // Before `convertType` moves the keywords of one type into `anyOf` branches.
+  // A `const` outside the `enum` beside it matched nothing, and now matches itself.
+  const constOutsideEnum =
+    schema.const !== undefined &&
+    Array.isArray(schema.enum) &&
+    !includesJson(schema.enum, schema.const)
+  const lost = isRare && finishRare(out, schema, ctx)
+  let loose = loosen(out, schema, ctx) || lost || constOutsideEnum
+  if (Array.isArray(out.allOf)) {
+    allOfSchemas.push({ schema: out, input: schema })
   }
   // Written 3.0-style in a 3.1 document, `nullable` can only mean what it means
   // in 3.0.
@@ -2031,31 +2077,6 @@ function finishSchema(
   if (out.default !== undefined) {
     withDefault.push(out)
   }
-  if (Array.isArray(schema.examples) && schema.examples.length > 0 && out.example === undefined) {
-    out.example = clone(schema.examples[0])
-  }
-  // An untyped schema gains no `type: "string"`, which would reject the values
-  // of other types it takes. The `format` reads only strings.
-  const format = binaryFormat(schema)
-  if (
-    format !== undefined &&
-    (schema.type === undefined ? !hasSubschemas(schema) : hasType(schema.type, 'string')) &&
-    (out.format === undefined || out.format === schema.contentEncoding)
-  ) {
-    // A `format` that only repeats the encoding, as Zod writes, gives way.
-    out.format = format
-  }
-  // 3.0 allows no other keywords, so unknown ones become extensions.
-  const keys = Object.keys(out)
-  for (let index = 0; index < keys.length; index++) {
-    const key = keys[index]!
-    if (!V30_SCHEMA_KEYWORDS.has(key) && !key.startsWith('x-')) {
-      if (!Object.hasOwn(out, `x-${key}`)) {
-        out[`x-${key}`] = out[key]
-      }
-      delete out[key]
-    }
-  }
   // Two named reads, as reading `out[key]` in a loop here costs a few percent of a conversion.
   if (Array.isArray(out.anyOf)) {
     nullableUnions.push({ schema: out, input: schema, key: 'anyOf' })
@@ -2090,16 +2111,21 @@ function isBareRef(value: Record<string, unknown>, ctx: Context): boolean {
   return true
 }
 
+// Apart from `readNullPair`, since it runs for every schema.
+function nullPair(value: unknown): Record<string, unknown> | undefined {
+  const { type: own, nullable, allOf: members } = (value ?? {}) as Record<string, unknown>
+  return (own === 'null' || nullable === true || members !== undefined) && isRecord(value)
+    ? readNullPair(value)
+    : undefined
+}
+
 // `type: "null"` beside a `$ref`, an `allOf`, or a union, as swagger-core and
 // Swashbuckle write a nullable one, matches at most null, and a 3.0-style
 // `nullable: true`, as tsoa and OpenAI write it, means nothing in 3.1. Nor does
 // null pass an `allOf` of a `$ref` and a nullable `type`, as zod-to-openapi
 // writes a nullable reference for Hono. All are read as the `anyOf` their
 // author meant.
-function nullPair(value: unknown): Record<string, unknown> | undefined {
-  if (!isRecord(value)) {
-    return undefined
-  }
+function readNullPair(value: Record<string, unknown>): Record<string, unknown> | undefined {
   const notes = value.allOf === undefined ? undefined : nullableNotes(value.allOf)
   if (value.type !== 'null' && value.nullable !== true && notes === undefined) {
     return undefined
@@ -2158,15 +2184,11 @@ function hasNullBranch(branches: unknown): boolean {
   )
 }
 
-// The nullable `$ref` that a `$ref` leads to, as Zod names the `Node.nullable()`
-// of a recursive schema, takes its place. Code generators write such a
+// The nullable `$ref` that `ref` leads to, as Zod names the `Node.nullable()` of
+// a recursive schema, takes the place of `value`. Code generators write such a
 // component as a type of its own, which NSwag never defines.
-function inlineNullableRef(value: unknown, ctx: Context): unknown {
-  const ref = getRef(value)
-  if (!ref?.startsWith('#/components/')) {
-    return value
-  }
-  const pair = resolvePointer(ref, ctx)
+function namedPair(value: unknown, ref: string, ctx: Context): object | undefined {
+  const pair = ref.startsWith('#/components/') ? resolvePointer(ref, ctx) : undefined
   const branches = isRecord(pair) ? (pair.anyOf ?? pair.oneOf) : undefined
   if (
     !Array.isArray(branches) ||
@@ -2179,20 +2201,22 @@ function inlineNullableRef(value: unknown, ctx: Context): unknown {
     ) ||
     getAnnotatedRef(value, ctx) === undefined
   ) {
-    return value
+    return undefined
   }
   const { $ref: _, ...notes } = value as Record<string, unknown>
   return { ...(pair as object), ...notes }
 }
 
+function convertPlaced(value: unknown, ctx: Context): unknown {
+  const ref = getRef(value)
+  return convertSchema((ref !== undefined && namedPair(value, ref, ctx)) || value, ctx)
+}
+
 // For a schema that is no branch of a union: see `maybeOnlyNull`.
 function convertStandalone(value: unknown, ctx: Context): unknown {
-  const out = convertSchema(inlineNullableRef(value, ctx), ctx)
-  if (
-    isRecord(out) &&
-    (out.anyOf !== undefined || out.oneOf !== undefined || isOnlyNull(out.enum))
-  ) {
-    maybeOnlyNull.push(out)
+  const out = convertPlaced(value, ctx) as Record<string, unknown> | null | undefined
+  if (out?.anyOf !== undefined || out?.oneOf !== undefined || isOnlyNull(out?.enum)) {
+    maybeOnlyNull.push(out as Record<string, unknown>)
   }
   return out
 }
@@ -2219,7 +2243,7 @@ function convertSchema(value: unknown, ctx: Context): unknown {
 // raw bytes are no JSON value that a `type` could reject, and code generators
 // read a file only from a string.
 function convertBody(value: unknown, ctx: Context): unknown {
-  const out = convertSchema(inlineNullableRef(value, ctx), ctx)
+  const out = convertPlaced(value, ctx)
   return isRecord(value) &&
     typeof value.contentMediaType === 'string' &&
     !JSON_MEDIA_TYPE.test(value.contentMediaType) &&
@@ -2283,9 +2307,6 @@ function fileParts(form: unknown): string[] {
 // 3.1 writes a file in a form as an empty schema beside its media type, as
 // TypeSpec does. Code generators read a file only from a binary string.
 function markFiles(out: unknown): void {
-  if (forms.length === 0) {
-    return
-  }
   // Copies, since code can use the same schema for a JSON body.
   for (const [form, parts] of forms) {
     form.schema = withFiles(form.schema, parts)
@@ -2494,8 +2515,9 @@ const WHOLE_SCHEMA = /^#\/components\/schemas\/[^/]+$|\/schema$/
 // TypeBox writes a recursive schema, also in an Elysia document, with a `$ref`
 // to the `$id` of a schema around it or in the `$defs` around it. 3.0 has no
 // `$id`, so each such `$ref`, or one to the `$id` of a component, becomes a
-// JSON Pointer here, in place, and so does each `$recursiveRef: "#"` where
-// `outer` holds its target. A schema that Zod or Pydantic wrote on its own, put
+// JSON Pointer here, in place, and so does each `$recursiveRef: "#"` in a
+// schema with `$recursiveAnchor: true`, as OpenAI writes a recursive filter.
+// Validators still follow these keywords of 2019-09. A schema that Zod or Pydantic wrote on its own, put
 // into a document as it is, means itself by `#`, not the document. Returns
 // whether any `$ref` changed.
 function pointInnerRefs(
@@ -2516,6 +2538,9 @@ function pointInnerRefs(
   if (!outer.has('#') && WHOLE_SCHEMA.test(pointer)) {
     inner.push(['#', pointer])
   }
+  if (node.$recursiveAnchor === true && WHOLE_SCHEMA.test(pointer)) {
+    inner.push([RECURSIVE, pointer])
+  }
   const pointers = inner.length === 0 ? outer : new Map([...outer, ...inner])
   const { $ref } = node
   const target =
@@ -2533,36 +2558,7 @@ function pointInnerRefs(
   return changed
 }
 
-function isRecursive(schema: unknown): boolean {
-  return isRecord(schema) && schema.$recursiveAnchor === true
-}
-
-// OpenAI writes a recursive filter as a component with the `$recursiveRef` of
-// 2019-09, which validators still follow. Only such components are copied, as
-// converting its whole document twice, as below, takes over 100 ms.
-function pointRecursiveRefs(root: unknown): unknown {
-  const components = isRecord(root) ? root.components : undefined
-  const schemas = isRecord(components) ? components.schemas : undefined
-  if (!isRecord(schemas) || !Object.values(schemas).some(isRecursive)) {
-    return root
-  }
-  const copies = Object.entries(schemas).map(([name, schema]) => {
-    if (!isRecursive(schema)) {
-      return [name, schema]
-    }
-    const copy = clone(schema)
-    const pointer = pointTo('#/components/schemas', name)
-    pointInnerRefs(copy, pointer, new Map([[RECURSIVE, pointer]]), new Set())
-    return [name, copy]
-  })
-  return {
-    ...(root as object),
-    components: { ...(components as object), schemas: Object.fromEntries(copies) },
-  }
-}
-
-function downgradeV30(input: unknown, convert: Convert): unknown {
-  const root = pointRecursiveRefs(input)
+function downgradeV30(root: unknown, convert: Convert): unknown {
   const out = convertRoot(root, convert)
   if (!hasInnerRef) {
     return out
@@ -2678,7 +2674,9 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         schema.anyOf = anyOf
       }
     }
-    markFiles(out)
+    if (forms.length > 0) {
+      markFiles(out)
+    }
     return out
   } finally {
     // Cleared even when conversion throws, so nothing keeps the input alive.

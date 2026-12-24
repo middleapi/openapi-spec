@@ -114,6 +114,7 @@ Four shapes come up often:
 - Reads `format: byte`, such as `z.base64()`, as bytes. It writes an unset optional one as null, and fails on a union with one.
 - Fails on a `$ref` with a sibling `default` or validation keyword to a schema with a `multipleOf`.
 - In 3.1, it fails on a `type` list with two types besides `"null"`.
+- Fails on a typed oRPC error, whose two branches differ only in the value of `defined`.
 
 ### OpenAPI Generator
 
@@ -134,6 +135,7 @@ We tried 7.28.
 
 **Others:**
 
+- `python`, and `java` with `native`, throw on every typed oRPC error, as they find both branches to match: only the value of `defined` tells them apart. The oRPC option `errorResponseBodySchema: (errors, status, defaultSchema) => ({ anyOf: defaultSchema().oneOf })` helps in `python`.
 - `java` with `native` or `jersey3` coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`.
 - `java` and `go` do not compile a `default` beside a union of several types, such as `z.union([z.string(), z.number()]).default("a")`.
 - `go` does not compile a `default` on a nullable enum, such as `z.enum(["a"]).nullable().default("a")`.
