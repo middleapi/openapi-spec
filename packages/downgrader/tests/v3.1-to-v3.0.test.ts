@@ -5971,7 +5971,7 @@ describe('unusual input', () => {
           S: { properties: 'none', allOf: {}, example: { a: 1, b: undefined } },
           R: { $ref: 1 },
           U: { anyOf: [1, 2] },
-          N: { anyOf: [1, { type: 'null' }] },
+          V: { anyOf: [1, { type: 'null' }] },
           N: { anyOf: [null, { const: 'a' }, { const: 'b' }] },
         },
       },
@@ -5987,7 +5987,7 @@ describe('unusual input', () => {
       S: { properties: 'none', allOf: {}, example: { a: 1 } },
       R: {},
       U: { anyOf: [1, 2] },
-      N: { anyOf: [1, onlyNull] },
+      V: { anyOf: [1, onlyNull] },
       N: { anyOf: [null, { type: 'string', enum: ['a', 'b'] }] },
     })
   })
