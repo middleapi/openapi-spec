@@ -6781,12 +6781,15 @@ describe('downgradeSchemaV31ToV30', () => {
                 properties: { a: { oneOf: [ref('Alias'), branch] } },
                 propertyNames: { pattern: '^a' },
               },
+              // A recursive one that loses nothing stays as it is.
+              Exact: { type: 'object', properties: { a: { oneOf: [ref('Exact'), branch] } } },
             },
           },
         }).components?.schemas,
       ).toEqual({
         Alias: ref('Node'),
         Node: { type: 'object', properties: { a: { anyOf: [ref('Alias'), branch] } } },
+        Exact: { type: 'object', properties: { a: { oneOf: [ref('Exact'), branch] } } },
       })
       // The same around a cycle of objects.
       const node: Record<string, unknown> = { type: 'object', required: ['a'] }
@@ -6812,10 +6815,18 @@ describe('downgradeSchemaV31ToV30', () => {
             },
           ]),
         )
-      const downgrade = (lost: object) =>
-        JSON.stringify(convert({ components: { schemas: chain(9, lost) } } as never))
-      expect(downgrade({}).match(/"oneOf"/g)).toHaveLength(8)
-      expect(downgrade({ propertyNames: { pattern: '^a' } })).not.toContain('"oneOf"')
+      const downgrade = (lost: object) => {
+        const schemas = chain(9, lost)
+        let runs = 0
+        Object.defineProperty(schemas.S0, 'title', {
+          enumerable: true,
+          get: () => `S0 ${++runs}`,
+        })
+        const out = JSON.stringify(convert({ components: { schemas } } as never))
+        return { runs, kept: out.split('"oneOf"').length - 1 }
+      }
+      expect(downgrade({})).toEqual({ runs: 1, kept: 8 })
+      expect(downgrade({ propertyNames: { pattern: '^a' } })).toEqual({ runs: 4, kept: 0 })
     })
 
     it('drops a not over a recursive schema whose oneOf in the same place loses something', () => {
