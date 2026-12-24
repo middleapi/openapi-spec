@@ -2232,10 +2232,10 @@ describe('downgradeSchemaV31ToV30', () => {
         B: ref('C'),
         C: { type: 'string', nullable: true },
       })
-      // A pair whose `$ref` rejects null becomes a `oneOf`, which keeps null.
+      // So does a pair whose `$ref` rejects null, which keeps null.
       expect(schemas({ A: pair('B'), B: pair('C'), C: { type: 'string' } })).toEqual({
         A: ref('B'),
-        B: { oneOf: [ref('C'), onlyNull] },
+        B: { anyOf: [ref('C'), onlyNull] },
         C: { type: 'string' },
       })
       // A target with more branches stays a union that holds null itself.
@@ -2957,6 +2957,25 @@ describe('downgradeSchemaV31ToV30', () => {
         },
         onlyNull,
       ],
+    })
+  })
+
+  it('keeps a pair of null and a union whose type rejects its null', () => {
+    const none: OpenAPIV3_1.SchemaObject = { type: 'null' }
+    const inner: OpenAPIV3_1.SchemaObject = { type: 'object', oneOf: [{ minProperties: 1 }, none] }
+    expect(
+      downgradeSpecV31ToV30({
+        openapi: '3.1.2',
+        info,
+        components: {
+          schemas: {
+            A: { anyOf: [inner, none] },
+            B: { $ref: '#/components/schemas/A', maxProperties: 2 },
+          },
+        },
+      }).components!.schemas!.A,
+    ).toEqual({
+      anyOf: [{ type: 'object', oneOf: [{ minProperties: 1 }, onlyNull] }, onlyNull],
     })
   })
 
@@ -4471,7 +4490,8 @@ describe('downgradeSchemaV31ToV30', () => {
         },
         additionalProperties: { ...pair, description: 'The next' },
       })
-      expect(__schema0).toEqual({ ...pair, description: 'The next' })
+      // NSwag gives a `$ref` to a `oneOf` with null a type it never defines.
+      expect(__schema0).toEqual({ description: 'The next', anyOf: pair.oneOf })
       expect(List.items).toEqual({ ...pair, description: 'The next' })
       expect(out.paths['/next']?.get?.responses?.['200']).toMatchObject({
         content: { 'application/json': { schema: { ...pair, description: 'The next' } } },
@@ -5471,7 +5491,6 @@ describe('downgradeSchemaV31ToV30', () => {
             // These overlap now.
             Both: { oneOf: [{ allOf: [user, extra], nullable: true }, { type: 'null' }] },
             BothRef: { oneOf: [{ ...user, nullable: true }, { type: 'null' }] },
-            // NSwag gives a `$ref` to a `oneOf` of objects and null a type it never defines.
             Target: { anyOf: [{ type: 'object' }, extra], nullable: true },
             Pointer: { type: 'array', items: { $ref: '#/components/schemas/Target' } },
             Not: { not: { ...user, nullable: true } },
@@ -5481,7 +5500,7 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({
       User: { type: 'object' },
       Ref: { description: 'd', oneOf: [user, onlyNull] },
-      Wrapped: { oneOf: [user, onlyNull] },
+      Wrapped: { anyOf: [user, onlyNull] },
       WrappedNever: {
         type: 'boolean',
         nullable: true,
