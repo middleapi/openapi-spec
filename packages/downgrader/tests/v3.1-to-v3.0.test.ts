@@ -1649,7 +1649,7 @@ describe('downgradeSchemaV31ToV30', () => {
         downgradeSchemaV31ToV30({
           oneOf: [{ type: 'string' }, { type: 'null' }, { type: 'null' }],
         }),
-      ).toEqual({ oneOf: [{ type: 'string' }, onlyNull, onlyNull] })
+      ).toEqual({ type: 'string', nullable: true, oneOf: [{ type: 'string' }, onlyNull, onlyNull] })
       // A branch that takes null too, or a `$ref`, stays.
       for (const branch of [
         { type: ['string', 'null'] },
@@ -1749,6 +1749,8 @@ describe('downgradeSchemaV31ToV30', () => {
           oneOf: [{ minLength: 1 }, { maxLength: 0 }],
         }),
       ).toEqual({
+        type: 'string',
+        nullable: true,
         anyOf: [{ type: 'string', not: { minLength: 9 } }, onlyNull],
         oneOf: [{ minLength: 1 }, { maxLength: 0 }],
       })
@@ -1983,6 +1985,8 @@ describe('downgradeSchemaV31ToV30', () => {
         { type: 'string', format: 'uri' },
       ]
       expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: strings }, { type: 'null' }] })).toEqual({
+        type: 'string',
+        nullable: true,
         anyOf: [{ type: 'string', anyOf: strings }, onlyNull],
       })
     })
@@ -2520,6 +2524,7 @@ describe('downgradeSchemaV31ToV30', () => {
         ],
       },
       { anyOf: [email, { minLength: 1 }] },
+      { description: 'B', anyOf: [{ type: 'string', enum: ['a'], description: 'A' }] },
     ]
     for (const schema of kept) {
       expect(downgradeSchemaV31ToV30(schema)).toStrictEqual(schema)
@@ -3191,6 +3196,7 @@ describe('downgradeSchemaV31ToV30', () => {
     })
     const described = { type: 'string', description: 'b' } as const
     expect(downgradeSchemaV31ToV30({ anyOf: [described, described], description: 'a' })).toEqual({
+      type: 'string',
       anyOf: [described],
       description: 'a',
     })

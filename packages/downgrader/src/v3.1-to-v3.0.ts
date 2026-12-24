@@ -1743,9 +1743,9 @@ function valueType(value: unknown): string {
 
 // NSwag reads a union of strings with no `type` beside it, as Zod writes an
 // email or an empty string and OpenSearch a documented enum, as an empty class
-// or as a type it never defines, and oapi-codegen as a union it wraps. So a
-// union of one scalar type, or of that and null, gets the `type` its branches have.
-// Orval would read one with a file as only a string.
+// or as a type it never defines, and oapi-codegen as a union it wraps. So a union
+// of one scalar type, or of that and null, gets the `type` its branches have.
+// Beside a file or a lone `enum`, Orval would read that `type` alone.
 function typeUnion(schema: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void {
   const branches = schema[key]
   if (!Array.isArray(branches) || schema.type !== undefined) {
@@ -1754,7 +1754,7 @@ function typeUnion(schema: Record<string, unknown>, key: 'anyOf' | 'oneOf'): voi
   const others = branches.filter((branch) => !isNullBranch(branch, schema))
   const [first] = others
   if (
-    others.length > 1 &&
+    others.length > (hasEnum(first) ? 1 : 0) &&
     isRecord(first) &&
     (isCheckedType(first.type) || first.type === 'boolean') &&
     others.every(
