@@ -2478,10 +2478,7 @@ describe('downgradeSchemaV31ToV30', () => {
         oneOf: [{ anyOf: [branch, { type: 'number' }] }, { type: 'null' }],
       }),
     ).toEqual({
-      oneOf: [
-        { anyOf: [{ type: 'string', nullable: true, enum: ['a', 'b'] }, { type: 'number' }] },
-        onlyNull,
-      ],
+      oneOf: [{ type: 'string', nullable: true, enum: ['a', 'b'] }, { type: 'number' }, onlyNull],
     })
   })
 

@@ -1941,8 +1941,9 @@ function joinNullable(
     } else if (
       (key === 'oneOf' || isTarget) &&
       ((key === 'anyOf' && anyOf !== undefined) ||
-        // Null twice, as for `oneOf: [nullable, null]`, is no null.
-        (areDisjoint(own, ctx) && own.every((branch) => branchRejectsNull(branch, ctx))))
+        (areDisjoint(own, ctx) &&
+          // Null twice, as for `oneOf: [nullable, null]`, is no null.
+          (oneOf === undefined || own.every((branch) => branchRejectsNull(branch, ctx)))))
     ) {
       Object.assign(schema, { ...notes, ...schema, [key]: joined })
     }
