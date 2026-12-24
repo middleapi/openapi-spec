@@ -2731,6 +2731,7 @@ describe('downgradeSchemaV31ToV30', () => {
             // Null stays out of the union.
             Typed: { anyOf: [{ type: 'object', anyOf: [pet, dog, none] }, none] },
             NoNull: { anyOf: [{ anyOf: [missing, text] }, none] },
+            Third: { anyOf: [{ oneOf: [pet, dog, none] }, text, none] },
             Checked: { anyOf: [{ maxProperties: 1, anyOf: [missing, text, none] }, none] },
             Around: { maxProperties: 1, anyOf: [{ anyOf: [missing, text, none] }, none] },
           },
@@ -2778,6 +2779,7 @@ describe('downgradeSchemaV31ToV30', () => {
       Twice: { anyOf: [{ oneOf: [pet, dog, onlyNull, onlyNull] }, onlyNull] },
       Typed: { oneOf: [{ type: 'object', anyOf: [pet, dog, onlyNull] }, onlyNull] },
       NoNull: { anyOf: [{ anyOf: [missing, text] }, onlyNull] },
+      Third: { anyOf: [{ oneOf: [pet, dog, onlyNull] }, text, onlyNull] },
       Checked: { anyOf: [{ maxProperties: 1, anyOf: [missing, text, onlyNull] }, onlyNull] },
       Around: { maxProperties: 1, anyOf: [{ anyOf: [missing, text, onlyNull] }, onlyNull] },
     })
