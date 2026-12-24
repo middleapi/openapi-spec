@@ -2702,6 +2702,22 @@ describe('downgradeSchemaV31ToV30', () => {
           anyOf: [{ type: 'string', anyOf: [email, { type: 'string', enum: [''] }] }, onlyNull],
         },
       ],
+      // It stays where null can still fail a keyword of it.
+      [
+        { anyOf: [{ anyOf: [email, { const: '' }], not: { const: 'b' } }, none] },
+        {
+          type: 'string',
+          nullable: true,
+          anyOf: [
+            {
+              type: 'string',
+              anyOf: [email, { type: 'string', enum: [''] }],
+              not: { type: 'string', enum: ['b'] },
+            },
+            onlyNull,
+          ],
+        },
+      ],
       // It keeps the null branch where its own branches may take null already.
       [
         { oneOf: [{ type: 'string', oneOf: [{ type: ['string', 'null'] }, email] }, none] },
@@ -2751,6 +2767,26 @@ describe('downgradeSchemaV31ToV30', () => {
     for (const [input, output] of cases) {
       expect(downgradeSchemaV31ToV30(input)).toStrictEqual(output)
     }
+    // The branch that takes null is a copy, as other schemas can share it.
+    const shared: OpenAPIV3_1.SchemaObject = { type: 'string', default: 1 }
+    const union: OpenAPIV3_1.SchemaObject = { anyOf: [shared, { const: '' }, none] }
+    const nullableUnion = {
+      type: 'string',
+      nullable: true,
+      anyOf: [
+        { type: 'string', nullable: true },
+        { type: 'string', enum: [''] },
+      ],
+    }
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'object',
+        properties: { a: union, b: shared, c: { ...union } },
+      }),
+    ).toStrictEqual({
+      type: 'object',
+      properties: { a: nullableUnion, b: { type: 'string' }, c: nullableUnion },
+    })
     const kept: OpenAPIV3_1.SchemaObject[] = [
       { anyOf: [{ type: 'string', format: 'binary' }, { type: 'string' }] },
       {
