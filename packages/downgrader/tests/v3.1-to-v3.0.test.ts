@@ -6780,6 +6780,35 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgrade({}).match(/"oneOf"/g)).toHaveLength(8)
       expect(downgrade({ propertyNames: { pattern: '^a' } })).not.toContain('"oneOf"')
     })
+
+    it('drops a not over a recursive schema whose oneOf in the same place loses something', () => {
+      const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+      const lost = { type: 'object' as const, propertyNames: { pattern: '^a' } }
+      const Node = { properties: { a: { oneOf: [lost, {}], not: ref('Node') } } }
+      expect(convert({ components: { schemas: { Node } } }).components?.schemas).toEqual({
+        Node: { properties: { a: { anyOf: [{ type: 'object' }, {}] } } },
+      })
+    })
+
+    it('converts a recursive schema that loses something once if no oneOf or not holds it', () => {
+      const reads = (lost: object) => {
+        let count = 0
+        const Node = {
+          get title() {
+            count++
+            return 'Node'
+          },
+          properties: {
+            child: { $ref: '#/components/schemas/Node' },
+            leaf: { not: { type: 'string' } },
+          },
+          ...lost,
+        }
+        convert({ components: { schemas: { Node } } } as never)
+        return count
+      }
+      expect(reads({ propertyNames: { pattern: '^a' } })).toBe(reads({}))
+    })
   })
 
   it('drops an empty required, which 3.0 forbids', () => {
