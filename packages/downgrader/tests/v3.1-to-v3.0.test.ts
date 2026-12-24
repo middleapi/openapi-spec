@@ -6240,6 +6240,17 @@ describe('downgradeSchemaV31ToV30', () => {
           },
         }),
       ).toEqual({})
+      // Also one that another member of an `allOf` holds.
+      expect(
+        downgradeSchemaV31ToV30({
+          not: {
+            allOf: [
+              { type: 'object', required: ['id'] },
+              { type: 'object', properties: { id } },
+            ],
+          },
+        }),
+      ).toEqual({})
       // Also through a chain of $refs and a nullable $ref.
       const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
       const notWith = (property: OpenAPIV3_1.SchemaObject): OpenAPIV3_1.SchemaObject => ({

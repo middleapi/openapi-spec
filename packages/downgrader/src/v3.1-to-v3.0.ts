@@ -906,18 +906,13 @@ function tagsOf(schema: Record<string, unknown>, ctx: Context): Tags {
   return { type: schema.type, values }
 }
 
-// Whether 3.0 requires the property in one direction only, as it applies
-// `required` to a `readOnly` property in responses only, and to a `writeOnly`
-// one in requests only. Read through `$ref`s, `allOf`s and unions, as a
-// nullable one can give way to its branch.
-function isOneWay(value: unknown, ctx: Context): boolean {
-  const parts = new Set([value])
+// The schema with all that apply in place: its `$ref`, `allOf` and unions.
+function partsOf(schema: unknown, ctx: Context): Record<string, unknown>[] {
+  const parts = new Set([schema])
   for (const part of parts) {
     if (!isRecord(part)) {
+      parts.delete(part)
       continue
-    }
-    if (part.readOnly === true || part.writeOnly === true) {
-      return true
     }
     const ref = getRef(part)
     if (ref !== undefined) {
@@ -929,7 +924,14 @@ function isOneWay(value: unknown, ctx: Context): boolean {
       }
     }
   }
-  return false
+  return [...parts] as Record<string, unknown>[]
+}
+
+// Whether 3.0 requires the property in one direction only, as it applies
+// `required` to a `readOnly` property in responses only, and to a `writeOnly`
+// one in requests only. A nullable `$ref` or union can give way to a part of it.
+function isOneWay(value: unknown, ctx: Context): boolean {
+  return partsOf(value, ctx).some((part) => part.readOnly === true || part.writeOnly === true)
 }
 
 function convertOneWay(item: unknown): unknown {
@@ -938,18 +940,17 @@ function convertOneWay(item: unknown): unknown {
 }
 
 // Whether 3.0 lets a request or a response leave out a property that 2020-12
-// requires everywhere.
-function requiresOneWay(
-  schema: Record<string, unknown>,
-  out: Record<string, unknown>,
-  ctx: Context,
-): boolean {
-  const { required } = schema
-  const properties = schema.properties ?? out.properties
-  return (
-    Array.isArray(required) &&
-    isRecord(properties) &&
-    required.some((name) => isOneWay(properties[name as string], ctx))
+// requires everywhere, also one that another member of an `allOf` holds.
+function requiresOneWay(schema: Record<string, unknown>, ctx: Context): boolean {
+  const parts = partsOf(schema, ctx)
+  return parts.some(
+    ({ required }) =>
+      Array.isArray(required) &&
+      required.some((name) =>
+        parts.some(({ properties, additionalProperties }) =>
+          isOneWay(isRecord(properties) ? properties[name] : additionalProperties, ctx),
+        ),
+      ),
   )
 }
 
@@ -2418,7 +2419,7 @@ function finishSchema(
     schema.type !== 'null' &&
     (schema.type !== 'array' || out.items !== undefined)
   ) {
-    if ((LOOSE.size > 0 && holdsLoose(out)) || (hasOneWay && requiresOneWay(schema, out, ctx))) {
+    if ((LOOSE.size > 0 && holdsLoose(out)) || (hasOneWay && requiresOneWay(schema, ctx))) {
       LOOSE.add(out)
       markLoose(schema)
     }
@@ -2461,7 +2462,7 @@ function finishSchema(
     loosen(out, schema, ctx) ||
     lost ||
     constOutsideEnum ||
-    (hasOneWay && requiresOneWay(schema, out, ctx))
+    (hasOneWay && requiresOneWay(schema, ctx))
   // Written 3.0-style in a 3.1 document, `nullable` can only mean what it means
   // in 3.0.
   let { type } = schema
