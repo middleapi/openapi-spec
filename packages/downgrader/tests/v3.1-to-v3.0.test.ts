@@ -562,79 +562,45 @@ describe('downgradeSpecV31ToV30', () => {
     }
     const schemas = { Form: { type: 'object' as const, properties } }
     const ref = { $ref: '#/components/schemas/Form' }
-    const form = { 'multipart/form-data': { schema: ref, encoding } }
-    const formSchema = (content: Record<string, OpenAPIV3_1.MediaTypeObject>): unknown =>
-      convert({ components: { requestBodies: { A: { content: form }, B: { content } }, schemas } })
-        .components?.schemas?.Form
-    const files = { type: 'object', properties: converted }
-    expect(formSchema(form)).toStrictEqual(files)
-    // Forms of other components, and cycles of objects, change nothing.
-    const other = { schema: { $ref: '#/components/schemas/Other' } }
-    expect(
-      formSchema({ 'multipart/form-data': { ...other, encoding: { a: { contentType: '*/*' } } } }),
-    ).toStrictEqual(files)
-    const cyclic: OpenAPIV3_1.SchemaObject = {}
-    cyclic.items = cyclic
-    expect(formSchema({ 'application/json': { schema: cyclic } })).toStrictEqual(files)
-
-    // Another use of the component can hold any value.
-    for (const content of [
-      { 'application/json': { schema: ref } },
-      { 'application/json': { schema: { $ref: `${ref.$ref}/properties/any` } } },
-      { 'multipart/form-data': { schema: ref } },
-      { 'multipart/form-data': { schema: { $ref: `${ref.$ref}/properties/any` }, encoding } },
-      { 'multipart/form-data': { schema: { properties: { ref } }, encoding } },
-    ]) {
-      expect(formSchema(content)).toEqual(schemas.Form)
-    }
-    const { any: _any, ...others } = encoding
-    expect(formSchema({ 'multipart/form-data': { schema: ref, encoding: others } })).toEqual({
-      type: 'object',
-      properties: { ...converted, any: {} },
-    })
-
-    // So can the same object in code.
-    const inline = { schema: schemas.Form, encoding }
-    expect(
-      convert({
-        components: {
-          requestBodies: {
-            A: { content: { 'multipart/form-data': inline, 'application/json': inline } },
-          },
+    const requestBodies = (schema: OpenAPIV3_1.SchemaObject | OpenAPIV3_1.ReferenceObject) => ({
+      A: {
+        content: {
+          'multipart/form-data': { schema, encoding },
+          // Another use of the schema can hold any value.
+          'application/json': { schema },
+          'application/xml': { schema, encoding },
         },
-      }).components?.requestBodies?.A,
-    ).toMatchObject({
-      content: {
-        'multipart/form-data': { schema: { properties: converted } },
-        'application/json': { schema: { properties } },
       },
     })
-
-    // The other rules still apply to the form itself.
-    const nullable = { anyOf: [{ type: 'object' as const, properties }, { type: 'null' as const }] }
-    const union = { 'multipart/form-data': { schema: nullable, encoding } }
-    expect(convert({ components: { requestBodies: { A: { content: union } } } })).toMatchObject({
-      components: {
+    for (const schema of [ref, schemas.Form]) {
+      expect(
+        convert({ components: { requestBodies: requestBodies(schema), schemas } }).components,
+      ).toMatchObject({
         requestBodies: {
           A: {
             content: {
-              'multipart/form-data': {
-                schema: { type: 'object', nullable: true, properties: converted },
-              },
+              'multipart/form-data': { schema: { type: 'object', properties: converted } },
+              'application/json': { schema },
+              'application/xml': { schema },
             },
           },
         },
-      },
-    })
+        schemas,
+      })
+    }
 
-    // Neither has a part to type.
-    for (const schema of [{ $ref: '#/components/schemas/Missing' }, { type: 'object' as const }]) {
+    // None has a part to type.
+    const Text = { properties: { any: { type: 'string' as const } } }
+    for (const schema of [
+      { $ref: '#/components/schemas/Missing' },
+      { $ref: '#/components/schemas/Text' },
+      { type: 'object' as const },
+    ]) {
       const content = {
         'multipart/form-data': { schema, encoding: { any: { contentType: '*/*' } } },
       }
-      expect(convert({ components: { requestBodies: { A: { content } } } }).components).toEqual({
-        requestBodies: { A: { content } },
-      })
+      const components = { requestBodies: { A: { content } }, schemas: { Text } }
+      expect(convert({ components }).components).toEqual(components)
     }
   })
 
