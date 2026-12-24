@@ -2914,6 +2914,52 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('keeps a pair of null and a union that a $ref points to or that takes null twice', () => {
+    const union: OpenAPIV3_1.SchemaObject = {
+      anyOf: [{ type: 'string' }, { type: 'array', items: {} }, { type: 'null' }],
+    }
+    expect(
+      downgradeSpecV31ToV30({
+        openapi: '3.1.2',
+        info,
+        components: {
+          schemas: {
+            A: { anyOf: [union, { type: 'null' }] },
+            B: { $ref: '#/components/schemas/A/anyOf/0' },
+          },
+        },
+      }).components!.schemas!.A,
+    ).toEqual({
+      anyOf: [{ anyOf: [{ type: 'string' }, { type: 'array', items: {} }, onlyNull] }, onlyNull],
+    })
+    // Its `oneOf` rejects null, which only the outer branch takes.
+    expect(
+      downgradeSchemaV31ToV30({
+        oneOf: [
+          {
+            oneOf: [
+              { type: ['string', 'null'] },
+              { type: ['number', 'null'] },
+              { type: 'boolean' },
+            ],
+          },
+          { type: 'null' },
+        ],
+      }),
+    ).toEqual({
+      oneOf: [
+        {
+          oneOf: [
+            { type: 'string', nullable: true },
+            { type: 'number', nullable: true },
+            { type: 'boolean' },
+          ],
+        },
+        onlyNull,
+      ],
+    })
+  })
+
   it('types a nullable union of objects, whose null NSwag misses otherwise', () => {
     const onlyNull = { type: 'boolean', nullable: true, enum: [null] }
     const none = { type: 'null' } as const
@@ -3730,6 +3776,21 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(
       downgradeSchemaV31ToV30({ type: 'string', contentMediaType: 'text/plain', enum: ['a', 'b'] }),
     ).toEqual({ type: 'string', enum: ['a', 'b'] })
+    // Nor is a string of JSON, such as ArkType's `string.json`, or of a text type.
+    for (const contentMediaType of ['application/json', 'text/html']) {
+      expect(downgradeSchemaV31ToV30({ type: 'string', contentMediaType })).toEqual({
+        type: 'string',
+      })
+    }
+    for (const content of [{ enum: ['a'] }, { contentSchema: { type: 'object' as const } }]) {
+      expect(
+        downgradeSchemaV31ToV30({ contentMediaType: 'application/json', ...content }),
+      ).not.toHaveProperty('format')
+    }
+    // TypeSpec writes a text file with no `type`.
+    expect(downgradeSchemaV31ToV30({ contentMediaType: 'text/plain' })).toEqual({
+      format: 'binary',
+    })
     // A string with a contentSchema holds structured text, such as JSON in a server-sent event.
     expect(
       downgradeSchemaV31ToV30({
