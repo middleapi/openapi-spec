@@ -1770,7 +1770,11 @@ function valueType(value: unknown): string {
 // or as a type it never defines, and oapi-codegen as a union it wraps. So a union
 // of one scalar type, or of that and null, gets the `type` its branches have.
 // Beside a file or a lone `enum`, Orval would read that `type` alone.
-function typeUnion(schema: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void {
+function typeUnion(
+  schema: Record<string, unknown>,
+  key: 'anyOf' | 'oneOf',
+  isBranchTarget: boolean,
+): void {
   const branches = schema[key]
   if (!Array.isArray(branches) || schema.type !== undefined) {
     return
@@ -1792,8 +1796,53 @@ function typeUnion(schema: Record<string, unknown>, key: 'anyOf' | 'oneOf'): voi
     schema.type = first.type
     if (others.length < branches.length) {
       schema.nullable = true
+      // A `oneOf` with null twice rejects null. OpenAPI Generator's Java client does
+      // not compile with a `default` beside a union, but drops one beside a union
+      // of a union and null.
+      const isKept =
+        isBranchTarget ||
+        others.length !== branches.length - 1 ||
+        (others.length === 1 && schema.default !== undefined)
+      const taken = isKept ? undefined : branchesWithNull(others)
+      if (taken !== undefined) {
+        schema[key] = taken
+        if (taken.length === 1) {
+          unwrap(schema, key)
+        }
+      }
     }
   }
+}
+
+// Beside a nullable `type`, one of the branches can take null instead of a
+// branch of its own, which Kiota reads as a boolean, datamodel-code-generator as
+// an enum, and Hey API's Zod schemas as any value. It is copied, as other schemas
+// can share it.
+function branchesWithNull(branches: unknown[]): unknown[] | undefined {
+  if (branches.every(rejectsNull)) {
+    for (const [index, branch] of branches.entries()) {
+      const taker = withNull(branch as Record<string, unknown>)
+      if (taker !== undefined) {
+        return branches.map((other, at) => (at === index ? taker : other))
+      }
+    }
+  }
+  return undefined
+}
+
+function withNull(schema: Record<string, unknown>): Record<string, unknown> | undefined {
+  const [key, ...others] = NOT_NULLABLE_KEYWORDS.filter((name) => Object.hasOwn(schema, name))
+  const taker: Record<string, unknown> = { ...schema, nullable: true }
+  if (key !== undefined) {
+    const inner = others.length === 0 && (key === 'anyOf' || key === 'oneOf') && schema[key]
+    const branches = Array.isArray(inner) ? branchesWithNull(inner) : undefined
+    if (branches === undefined) {
+      return undefined
+    }
+    taker[key] = branches
+  }
+  withDefault.push(taker)
+  return taker
 }
 
 function hasEnum(schema: unknown): boolean {
@@ -2787,7 +2836,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     // got, and an `allOf` that of a union.
     for (const { schema, input, key } of composed) {
       if (key !== 'allOf') {
-        typeUnion(schema, key)
+        typeUnion(schema, key, branchTargets.has(input))
       } else if (!branchTargets.has(input)) {
         joinChecks(schema)
       }
