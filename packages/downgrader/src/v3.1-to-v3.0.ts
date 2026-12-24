@@ -3163,7 +3163,9 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         const branches = schema.anyOf ?? schema.oneOf
         // Most unions have no null, which comes last.
         if (Array.isArray(branches) && isNullBranch(branches.at(-1), schema)) {
-          if (!isBranchTarget && branches.length === 2 && isUnion(branches[0])) {
+          const [inner] = branches
+          // A cycle of objects, where the union holds itself, stays.
+          if (!isBranchTarget && branches.length === 2 && isUnion(inner) && inner !== schema) {
             dropOuterNull(schema, ctx, isTarget)
             joinNullable(schema, ctx, isTarget)
           }
