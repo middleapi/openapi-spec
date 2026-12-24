@@ -7215,7 +7215,11 @@ describe('unusual input', () => {
           T: { type: [] },
           P: { anyOf: [{ $ref: '#/x-none/a' }, { type: 'null' }] },
         },
-        requestBodies: { B: { content: { 'text/plain': null } }, C: { content: 'none' } },
+        requestBodies: {
+          B: { content: { 'text/plain': null } },
+          C: { content: 'none' },
+          D: { content: { 'multipart/form-data': { encoding: { a: null } } } },
+        },
       },
     }
     const out = downgradeSpecV31ToV30(doc as any)
@@ -7239,6 +7243,7 @@ describe('unusual input', () => {
     expect(out.components?.requestBodies).toEqual({
       B: { content: { 'text/plain': null } },
       C: { content: 'none' },
+      D: { content: { 'multipart/form-data': { encoding: { a: null } } } },
     })
   })
 })
