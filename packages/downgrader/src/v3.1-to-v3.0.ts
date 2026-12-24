@@ -2005,7 +2005,7 @@ function nullableObjects(schema: Record<string, unknown>, ctx: Context): void {
 // only from such a pair, unless it is an `anyOf` that a `$ref` points to. A
 // `oneOf` of objects stays, as ogen reads it only there.
 function joinNullable(schema: Record<string, unknown>, ctx: Context, isTarget: boolean): void {
-  const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
+  const key = Array.isArray(schema.anyOf) ? 'anyOf' : 'oneOf'
   const [inner, nullBranch, ...rest] = schema[key] as unknown[]
   if (!isRecord(inner) || rest.length > 0 || schema.type !== undefined) {
     return
