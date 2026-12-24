@@ -167,10 +167,18 @@ describe('Router', () => {
     })
 
     it('supports names that are not identifiers, and repeated names, the last value winning', () => {
-      expectMatches(routerOf('/users/{user-id}', '/digits/{0}/{1st}', '/repeated/{id}/{id}'), {
+      const router = routerOf(
+        '/users/{user-id}',
+        '/digits/{0}/{1st}',
+        '/repeated/{id}/{id}',
+        // shares both params with the route before it
+        '/repeated/{id}/{id}/x',
+      )
+      expectMatches(router, {
         '/users/a-id': ['/users/{user-id}', { 'user-id': 'a-id' }],
         '/digits/a/b': ['/digits/{0}/{1st}', { '0': 'a', '1st': 'b' }],
         '/repeated/a/b': ['/repeated/{id}/{id}', { id: 'b' }],
+        '/repeated/a/b/x': ['/repeated/{id}/{id}/x', { id: 'b' }],
       })
     })
 
