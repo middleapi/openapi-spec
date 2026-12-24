@@ -3832,6 +3832,25 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(input).toEqual(schemas)
     })
 
+    it('points a $recursiveRef to the body schema with $recursiveAnchor around it', () => {
+      const body = (schema: OpenAPIV3_1.SchemaObject) => ({
+        paths: {
+          '/a': {
+            post: { requestBody: { content: { 'application/json': { schema } } }, responses: {} },
+          },
+        },
+      })
+      expect(
+        convert(body({ $recursiveAnchor: true, properties: { a: { $recursiveRef: '#' } } })),
+      ).toMatchObject(
+        body({
+          properties: {
+            a: { $ref: '#/paths/~1a/post/requestBody/content/application~1json/schema' },
+          },
+        }),
+      )
+    })
+
     it('leaves a $ref that names no $id around it as written', () => {
       expect(
         downgradeSchemaV31ToV30({
