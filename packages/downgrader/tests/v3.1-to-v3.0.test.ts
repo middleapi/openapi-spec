@@ -1983,7 +1983,7 @@ describe('downgradeSchemaV31ToV30', () => {
         { type: 'string', format: 'uri' },
       ]
       expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: strings }, { type: 'null' }] })).toEqual({
-        anyOf: [{ anyOf: strings }, onlyNull],
+        anyOf: [{ type: 'string', anyOf: strings }, onlyNull],
       })
     })
 
@@ -2283,7 +2283,7 @@ describe('downgradeSchemaV31ToV30', () => {
       downgradeSchemaV31ToV30({
         anyOf: [{ type: 'string', anyOf: [{ minLength: 1 }, { pattern: 'a' }] }, { const: 'c' }],
       }),
-    ).not.toHaveProperty('type')
+    ).toHaveProperty('type', 'string')
     expect(
       downgradeSchemaV31ToV30({
         oneOf: [
@@ -2305,7 +2305,6 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({ type: 'string', nullable: true, enum: ['a', 'b', null] })
     const unions: OpenAPIV3_1.SchemaObject[][] = [
       [{ const: 'a' }, { const: 1 }],
-      [{ const: 'a' }, { type: 'string' }],
       [{ const: 'a' }, {}],
     ]
     for (const anyOf of unions) {
@@ -2407,6 +2406,8 @@ describe('downgradeSchemaV31ToV30', () => {
         { description: 'B', type: 'string', enum: ['b'] },
         onlyNull,
       ],
+      type: 'string',
+      nullable: true,
     })
     // One with null stays too, since the `nullable` of the union does not reach it.
     const nullable: OpenAPIV3_1.SchemaObject = { type: ['string', 'null'], enum: ['a', null] }
@@ -2474,6 +2475,57 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('gives a union of one scalar type that type, as NSwag reads it as an empty class otherwise', () => {
+    const email = { type: 'string', format: 'email' } as const
+    const none = { type: 'null' } as const
+    const cases: [OpenAPIV3_1.SchemaObject, OpenAPIV3_0.SchemaObject][] = [
+      // Zod's `z.email().or(z.literal(''))`.
+      [
+        { anyOf: [email, { const: '' }] },
+        { type: 'string', anyOf: [email, { type: 'string', enum: [''] }] },
+      ],
+      [
+        {
+          oneOf: [
+            { type: 'integer', minimum: 3 },
+            { type: 'integer', maximum: 1 },
+          ],
+        },
+        {
+          type: 'integer',
+          oneOf: [
+            { type: 'integer', minimum: 3 },
+            { type: 'integer', maximum: 1 },
+          ],
+        },
+      ],
+      [
+        { anyOf: [none, email, { type: 'string', maxLength: 0 }] },
+        {
+          type: 'string',
+          nullable: true,
+          anyOf: [email, { type: 'string', maxLength: 0 }, onlyNull],
+        },
+      ],
+    ]
+    for (const [input, output] of cases) {
+      expect(downgradeSchemaV31ToV30(input)).toStrictEqual(output)
+    }
+    const kept: OpenAPIV3_1.SchemaObject[] = [
+      { anyOf: [{ type: 'string', format: 'binary' }, { type: 'string' }] },
+      {
+        oneOf: [
+          { type: 'object', required: ['a'] },
+          { type: 'object', required: ['b'] },
+        ],
+      },
+      { anyOf: [email, { minLength: 1 }] },
+    ]
+    for (const schema of kept) {
+      expect(downgradeSchemaV31ToV30(schema)).toStrictEqual(schema)
+    }
+  })
+
   it('gives null its own branch inside a nullable schema, as one enum would reject null', () => {
     const schema = {
       type: 'string',
@@ -2500,7 +2552,6 @@ describe('downgradeSchemaV31ToV30', () => {
     const objects = { oneOf: [{ const: { a: 1, b: 2 } }, { const: { b: 2, a: 1 } }] }
     expect(downgradeSchemaV31ToV30({ not: objects })).toEqual({
       not: {
-        type: 'object',
         oneOf: [
           { type: 'object', enum: [{ a: 1, b: 2 }] },
           { type: 'object', enum: [{ b: 2, a: 1 }] },

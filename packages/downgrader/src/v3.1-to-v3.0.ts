@@ -1741,25 +1741,35 @@ function valueType(value: unknown): string {
   return isRecord(value) ? 'object' : 'string'
 }
 
-// The `type` of a union whose branches are all enums of that one `type`, or
-// such unions, as a union of `const`s becomes, and as Zod nests one for each
-// `.or()`. A branch with `nullable` lets null through.
-function enumUnionType(branches: unknown): string | undefined {
-  if (!Array.isArray(branches) || branches.length < 2) {
-    return undefined
+// NSwag reads a union of strings with no `type` beside it, as Zod writes an
+// email or an empty string and OpenSearch a documented enum, as an empty class
+// or as a type it never defines, and oapi-codegen as a union it wraps. So a
+// union of one scalar type, or of that and null, gets the `type` its branches have.
+// Orval would read one with a file as only a string.
+function typeUnion(schema: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void {
+  const branches = schema[key]
+  if (!Array.isArray(branches) || schema.type !== undefined) {
+    return
   }
-  const [first] = branches
-  const type = isRecord(first) ? first.type : undefined
-  return typeof type === 'string' &&
-    branches.every(
+  const others = branches.filter((branch) => !isNullBranch(branch, schema))
+  const [first] = others
+  if (
+    others.length > 1 &&
+    isRecord(first) &&
+    (isCheckedType(first.type) || first.type === 'boolean') &&
+    others.every(
       (branch) =>
         isRecord(branch) &&
-        branch.type === type &&
+        branch.type === first.type &&
         branch.nullable !== true &&
-        (Array.isArray(branch.enum) || enumUnionType(branch.anyOf ?? branch.oneOf) === type),
+        branch.format !== 'binary',
     )
-    ? type
-    : undefined
+  ) {
+    schema.type = first.type
+    if (others.length < branches.length) {
+      schema.nullable = true
+    }
+  }
 }
 
 function hasEnum(schema: unknown): boolean {
@@ -2143,13 +2153,6 @@ function finishSchema(
     if (single !== undefined) {
       out.enum = values
     }
-  }
-  // NSwag reads a union of enums with no `type` beside it, as Zod writes a
-  // union of literals and OpenSearch a documented enum, as an empty class or
-  // as a type it never defines. Every branch already has that `type`.
-  const unionType = out.type === undefined ? enumUnionType(out.anyOf ?? out.oneOf) : undefined
-  if (unionType !== undefined) {
-    out.type = unionType
   }
   // zod-to-openapi writes a nullable extended reference for Hono as a `$ref` and
   // a nullable schema. Code generators read `nullable` only beside the `allOf`,
@@ -2685,6 +2688,9 @@ function convertOnce(root: unknown, convert: Convert): unknown {
           scalarOneOf(schema)
         }
       }
+    }
+    for (const { schema, key } of nullableUnions) {
+      typeUnion(schema, key)
     }
     for (const { schema, input } of allOfSchemas) {
       if (!branchTargets.has(input)) {
