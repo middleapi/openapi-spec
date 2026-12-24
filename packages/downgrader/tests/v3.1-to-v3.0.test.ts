@@ -6781,31 +6781,33 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgrade({ propertyNames: { pattern: '^a' } })).not.toContain('"oneOf"')
     })
 
-    it('converts again for a recursive schema that loses something only if a oneOf or not holds it', () => {
+    it('drops a not over a recursive schema whose oneOf in the same place loses something', () => {
       const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
-      const readsOfNode = (other: object, lost: object) => {
-        let reads = 0
+      const lost = { type: 'object' as const, propertyNames: { pattern: '^a' } }
+      const Node = { properties: { a: { oneOf: [lost, {}], not: ref('Node') } } }
+      expect(convert({ components: { schemas: { Node } } }).components?.schemas).toEqual({
+        Node: { properties: { a: { anyOf: [{ type: 'object' }, {}] } } },
+      })
+    })
+
+    it('converts a recursive schema that loses something once if no oneOf or not holds it', () => {
+      const reads = (lost: object) => {
+        let count = 0
         const Node = {
-          type: 'object',
           get title() {
-            reads++
+            count++
             return 'Node'
           },
-          properties: { child: ref('Node') },
+          properties: {
+            child: { $ref: '#/components/schemas/Node' },
+            leaf: { not: { type: 'string' } },
+          },
           ...lost,
         }
-        // `Other` comes last, after `Node` was met again.
-        const schemas = { Leaf: { type: 'string' }, Node, Other: other }
-        const out = convert({ components: { schemas } } as never)
-        return [reads, Object.keys(out.components?.schemas?.Other ?? {})]
+        convert({ components: { schemas: { Node } } } as never)
+        return count
       }
-      const lost = { propertyNames: { pattern: '^a' } }
-      const leaf = { not: { allOf: [ref('Leaf')] } }
-      const [once] = readsOfNode(leaf, {})
-      expect(readsOfNode(leaf, lost)).toEqual([once, ['not']])
-      expect(readsOfNode({ not: { allOf: [ref('Node')] } }, lost)[0]).toBeGreaterThan(
-        once as number,
-      )
+      expect(reads({ propertyNames: { pattern: '^a' } })).toBe(reads({}))
     })
   })
 

@@ -1073,6 +1073,8 @@ function loosen(
   if (isLoose(out.not)) {
     delete out.not
     loose = true
+  } else if (metUnfinished.size > 0) {
+    strict.add(schema.not)
   }
   // drf-spectacular writes a nullable JSON field as a `oneOf` of null and `{}`,
   // and ASP.NET a `$ref` to a schema that admits null, such as `JsonNode?`.
@@ -1093,7 +1095,7 @@ function loosen(
     }
     loose = true
   } else if (metUnfinished.size > 0) {
-    strict.add(schema.not).add(schema.oneOf)
+    strict.add(schema.oneOf)
   }
   return (
     loose ||
