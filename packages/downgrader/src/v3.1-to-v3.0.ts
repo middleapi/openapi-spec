@@ -1744,12 +1744,9 @@ function mergeNullable(
     // that Zod writes for a described reference, or either side of an
     // intersection.
     const ref = getRef(other)
-    if (
-      // A pair a `$ref` points to keeps an inline union, since NSwag gives each
-      // `$ref` to a `oneOf` with null a type it never defines.
-      branchRejectsNull(other, ctx) &&
-      !(isTarget && unionRejectsNull(other, ctx))
-    ) {
+    // A pair a `$ref` points to stays, since NSwag gives each `$ref` to a `oneOf`
+    // with null a type it never defines.
+    if (!isTarget && branchRejectsNull(other, ctx)) {
       // Null once, since `oneOf` rejects a value that matches two branches.
       out.oneOf = branches.slice(0, 2)
       delete out.anyOf
@@ -1791,6 +1788,8 @@ function dropOuterNull(schema: Record<string, unknown>, ctx: Context, isTarget: 
   const branches = inner[key]
   if (
     !Array.isArray(branches) ||
+    // Its `type` rejects the null of its branch.
+    (inner.type !== undefined && inner.nullable !== true) ||
     !hasOnly(schema, (name) => name === 'anyOf' || isAnnotation(name)) ||
     !hasOnly(
       inner,
