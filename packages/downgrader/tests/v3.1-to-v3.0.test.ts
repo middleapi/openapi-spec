@@ -4396,7 +4396,7 @@ describe('downgradeSchemaV31ToV30', () => {
       }
     })
 
-    it('keeps a $ref beside only annotations bare in a union beside a discriminator', () => {
+    it('keeps a $ref beside only annotations bare in a union', () => {
       // As Anthropic describes each branch of a tagged union. 3.0 maps a
       // discriminator only to the `$ref`s among the branches.
       const text = '#/components/schemas/Text'
@@ -4421,10 +4421,10 @@ describe('downgradeSchemaV31ToV30', () => {
           }),
         ).toEqual({ [key]: [{ $ref: text }, { $ref: image }], discriminator })
       }
-      // Without a discriminator, or beside one 3.0 removes, it is wrapped.
+      // Also without a discriminator, as utoipa describes each variant.
       const branches = [{ $ref: text, description: 'Text' }, { $ref: image }]
       expect(downgradeSchemaV31ToV30({ oneOf: branches })).toEqual({
-        oneOf: [{ description: 'Text', allOf: [{ $ref: text }] }, { $ref: image }],
+        oneOf: [{ $ref: text }, { $ref: image }],
       })
       expect(
         downgradeSchemaV31ToV30({
@@ -4432,13 +4432,15 @@ describe('downgradeSchemaV31ToV30', () => {
           discriminator,
           $defs: { Dog: { type: 'object' } },
         }),
-      ).toEqual({
-        oneOf: [
-          { description: 'Text', allOf: [{ $ref: text }] },
-          { $ref: image },
-          { type: 'object' },
-        ],
+      ).toEqual({ oneOf: [{ $ref: text }, { $ref: image }, { type: 'object' }] })
+      expect(downgradeSchemaV31ToV30({ anyOf: [...branches, { type: 'null' }] })).toMatchObject({
+        anyOf: [{ $ref: text }, { $ref: image }, onlyNull],
       })
+      // The only one beside null leaves its annotations to the pair, and an inline one keeps them.
+      const pair = { anyOf: [branches[0]!, { type: 'null' as const }] }
+      expect(downgradeSchemaV31ToV30(pair)).toMatchObject({ description: 'Text' })
+      const inline = [{ type: 'object' as const, description: 'Text' }, { $ref: image }]
+      expect(downgradeSchemaV31ToV30({ oneOf: inline })).toEqual({ oneOf: inline })
     })
 
     it('writes a component that is only a nullable $ref where it is used, as Zod names one in a recursive schema', () => {

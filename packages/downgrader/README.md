@@ -267,7 +267,7 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
 
 #### References
 
-- A `$ref` with only annotations beside it, such as `description`, `default`, or `readOnly`, loses them and stays bare when it is a branch of a union with a `discriminator`, or points to a schema with one. 3.0 maps a discriminator only to bare `$ref`s, and reads an `allOf` around such a schema as one more of its variants.
+- A `$ref` with only annotations beside it, such as `description`, `default`, or `readOnly`, loses them and stays bare when it is one of several branches of a union, or points to a schema with a `discriminator`. Kiota and ogen read no type from an `allOf` in a union, 3.0 maps a discriminator only to bare `$ref`s, and reads an `allOf` around a schema with one as one more of its variants.
 - A property, array item, map value, or body that is a `$ref` to a component that is only a nullable `$ref`, as Zod names one in a recursive schema, becomes that nullable `$ref`. The component stays. Code generators otherwise write a type such as `Schema0` for it, which NSwag never defines.
 - A member of an `allOf` with only annotations or limits, as in `allOf: [{ $ref }, { maxLength: 9 }]`, moves them beside the `allOf`, unless one is there already. Code generators otherwise read it as one more type, such as `Slug & unknown`, and NSwag's C# client does not compile.
 - A described `$ref` in an `allOf`, as utoipa writes a flattened field, becomes bare, and its description moves beside the `allOf`, unless one is there already. Otherwise Kiota loses the name of the schema.
