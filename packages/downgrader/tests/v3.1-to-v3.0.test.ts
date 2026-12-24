@@ -653,9 +653,9 @@ describe('downgradeSpecV31ToV30', () => {
     })
   })
 
-  it('writes */* as the contentType of an Encoding Object that sets style, explode, or allowReserved', () => {
+  it('writes */* as the contentType of an Encoding Object that sets style, explode, or allowReserved in multipart', () => {
     // 3.1 ignores contentType there, also its default, and 3.0 ignores the
-    // others in multipart instead.
+    // others instead.
     const encoding = {
       id: { contentType: 'text/plain', explode: true },
       tag: { style: 'spaceDelimited' },
@@ -664,18 +664,28 @@ describe('downgradeSpecV31ToV30', () => {
       key: { contentType: 'application/json', allowReserved: false },
       photo: { contentType: 'image/png', headers: { 'X-Size': { schema: { type: 'integer' } } } },
     } as const
-    const schema = { type: 'object' } as const
+    // A file has the form converted again.
+    const schema = { type: 'object', properties: { photo: {} } } as const
+    const urlencoded = { schema, encoding: { tag: encoding.tag } }
     const body = convert({
       paths: {
         '/a': {
-          post: { requestBody: { content: { 'multipart/form-data': { schema, encoding } } } },
+          post: {
+            requestBody: {
+              content: {
+                'multipart/form-data': { schema, encoding },
+                'application/x-www-form-urlencoded': urlencoded,
+              },
+            },
+          },
         },
       },
     }).paths['/a']?.post?.requestBody
     expect(body).toEqual({
       content: {
+        'application/x-www-form-urlencoded': urlencoded,
         'multipart/form-data': {
-          schema,
+          schema: { type: 'object', properties: { photo: { type: 'string', format: 'binary' } } },
           encoding: {
             id: { contentType: '*/*', explode: true },
             tag: { contentType: '*/*', style: 'spaceDelimited' },

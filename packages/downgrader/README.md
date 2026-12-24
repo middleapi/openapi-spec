@@ -160,7 +160,7 @@ Schema Objects inside the document convert as in [Schema](#schema-downgradeschem
 | [`mutualTLS`][3.1-security-scheme-type] security schemes                                           | Removed, with the `$ref`s to them and their names in security requirements. A requirement left empty stays and needs no security, since 3.0 cannot ask for mutual TLS at all. |
 | [Security requirement][3.1-security-requirement] scopes on `apiKey` and `http` schemes             | `[]`. 3.0 allows scopes only for OAuth2 and OpenID Connect.                                                                                                                   |
 | A file body: no schema, or an empty one, under a media type such as `image/png`                    | `schema: { type: "string", format: "binary" }`, as 3.0 writes one.                                                                                                            |
-| Encoding Object `contentType` beside `style`, `explode`, or `allowReserved`                        | `*/*`. 3.1 ignores it there, also its default, and 3.0 ignores the others in `multipart` instead. A lone `style: form` is left as is.                                         |
+| Encoding Object `contentType` beside `style`, `explode`, or `allowReserved` in `multipart`         | `*/*`. 3.1 ignores it there, also its default, and 3.0 ignores the others instead. A lone `style: form` is left as is.                                                        |
 
 [3.1-json-schema-dialect]: https://spec.openapis.org/oas/v3.1.2.html#oas-json-schema-dialect
 [3.1-webhooks]: https://spec.openapis.org/oas/v3.1.2.html#oas-webhooks

@@ -297,7 +297,7 @@ const ENCODING_FIELDS = defineFields({
 })
 
 const MEDIA_TYPE_FIELDS = defineFields({
-  encoding: map((item, ctx) => convertObject(item, ctx, ENCODING_FIELDS, finishEncoding)),
+  encoding: map((item, ctx) => convertObject(item, ctx, ENCODING_FIELDS)),
   examples: map(convertReference),
   schema: convertBody,
 })
@@ -2776,12 +2776,20 @@ function markFile(name: string, mediaType: unknown, source: unknown, ctx: Contex
       ? { ...mediaType, schema: { type: 'string', format: 'binary', ...schema } }
       : mediaType
   }
-  const form =
-    isRecord(mediaType.encoding) && /^multipart\//i.test(name)
-      ? withFiles(source as Record<string, unknown>, ctx)
-      : undefined
-  return form === undefined ? mediaType : convertMediaType(form, ctx)
+  if (!isRecord(mediaType.encoding) || !/^multipart\//i.test(name)) {
+    return mediaType
+  }
+  const form = withFiles(source as Record<string, unknown>, ctx)
+  const out = form === undefined ? mediaType : (convertMediaType(form, ctx) as typeof mediaType)
+  return { ...out, encoding: anyMediaType(out.encoding, ctx) }
 }
+
+// 3.0 ignores `style` and the others in `multipart` instead of `contentType`,
+// so such a part takes any type. ogen cannot read `*/*`, so it is only written
+// where needed.
+const anyMediaType = map((part) =>
+  isRecord(part) && ignoresMediaType(part) ? { ...part, contentType: '*/*' } : part,
+)
 
 const BINARY_MEDIA_TYPE =
   /^(?:(?:audio|font|image|video)\/|application\/(?:x-)?(?:g?zip|msword|octet-stream|pdf|tar|vnd\.(?:ms-|openxmlformats)))/i
@@ -2835,14 +2843,6 @@ function ignoresMediaType(encoding: Record<string, unknown>): boolean {
     encoding.explode !== undefined ||
     encoding.allowReserved !== undefined
   )
-}
-
-// 3.0 ignores `style` and the others in `multipart` instead, so the part takes
-// any type. ogen cannot read `*/*`, so it is only written where needed.
-function finishEncoding(out: Record<string, unknown>, source: Record<string, unknown>): void {
-  if (ignoresMediaType(source)) {
-    out.contentType = '*/*'
-  }
 }
 
 function convertRequestBody(value: unknown, ctx: Context): unknown {
