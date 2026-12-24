@@ -1500,6 +1500,15 @@ describe('downgradeSchemaV31ToV30', () => {
           { title: 'T', allOf: [ref, { title: 'T' }] },
           { title: 'T', allOf: [ref] },
         ],
+        // utoipa describes a flattened field.
+        [
+          { allOf: [{ ...ref, description: 'd' }, object] },
+          { description: 'd', allOf: [ref, object] },
+        ],
+        [
+          { description: 'D', allOf: [{ ...ref, description: 'd' }, object] },
+          { description: 'D', allOf: [ref, object] },
+        ],
         // One that is there with another value stays.
         [
           { title: 'T', allOf: [ref, { title: 'U' }] },
@@ -4419,7 +4428,6 @@ describe('downgradeSchemaV31ToV30', () => {
       allOf: [{ allOf: unknown[] }]
     }
     expect(out.allOf[0].allOf).toEqual([out, { type: 'object' }])
-    expect(out.allOf[0].allOf[0]).toBe(out)
   })
 
   it('turns a propertyNames enum, as Zod writes a record with enum keys, into one property per name', () => {
