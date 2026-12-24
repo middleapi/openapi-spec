@@ -2303,7 +2303,7 @@ function withFiles(form: unknown, ctx: Context): object | undefined {
   let hasFile = false
   for (const [name, part] of Object.entries(form.encoding)) {
     const property = Object.hasOwn(properties, name) ? properties[name] : undefined
-    const isList = isRecord(property) && property.type === 'array'
+    const isList = isRecord(property) && hasType(property.type, 'array')
     const item = isList ? property.items : property
     if (
       isRecord(part) &&

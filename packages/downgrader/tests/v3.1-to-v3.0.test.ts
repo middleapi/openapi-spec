@@ -530,6 +530,7 @@ describe('downgradeSpecV31ToV30', () => {
       any: {},
       described: { description: 'd' },
       list: { type: 'array' as const, items: {} },
+      nullableList: { type: ['array' as const, 'null' as const], items: {} },
       json: {},
       styled: {},
       exploded: {},
@@ -544,6 +545,7 @@ describe('downgradeSpecV31ToV30', () => {
       lines: { contentType: 'application/jsonl' },
       described: { contentType: 'image/png, image/jpeg' },
       list: { contentType: 'image/png' },
+      nullableList: { contentType: 'image/png' },
       json: { contentType: 'application/json' },
       styled: { contentType: '*/*', style: 'form' as const },
       exploded: { contentType: '*/*', explode: true },
@@ -559,6 +561,7 @@ describe('downgradeSpecV31ToV30', () => {
       lines: file,
       described: { ...file, description: 'd' },
       list: { type: 'array', items: file },
+      nullableList: { type: 'array', nullable: true, items: file },
     }
     const schemas = { Form: { type: 'object' as const, properties } }
     const ref = { $ref: '#/components/schemas/Form' }
@@ -572,7 +575,14 @@ describe('downgradeSpecV31ToV30', () => {
         },
       },
     })
-    for (const schema of [ref, schemas.Form]) {
+    const plainForm = {
+      type: 'object',
+      properties: { ...properties, nullableList: { type: 'array', nullable: true, items: {} } },
+    }
+    for (const [schema, plain] of [
+      [ref, ref],
+      [schemas.Form, plainForm],
+    ] as const) {
       expect(
         convert({ components: { requestBodies: requestBodies(schema), schemas } }).components,
       ).toMatchObject({
@@ -580,12 +590,12 @@ describe('downgradeSpecV31ToV30', () => {
           A: {
             content: {
               'multipart/form-data': { schema: { type: 'object', properties: converted } },
-              'application/json': { schema },
-              'application/xml': { schema },
+              'application/json': { schema: plain },
+              'application/xml': { schema: plain },
             },
           },
         },
-        schemas,
+        schemas: { Form: plainForm },
       })
     }
 
