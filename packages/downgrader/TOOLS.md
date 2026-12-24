@@ -87,6 +87,10 @@ Four shapes come up often:
 
 - Reads the null branch as a boolean, so a nullable `$ref` or union also takes any boolean, in its types and its Zod schemas.
 
+### ng-openapi-gen 1.1
+
+- Writes nothing for the null branch, as in `reply: (Reply |  | null)`, so a nullable `$ref`, or a nullable union, does not compile. Give it the 3.1 document, which it reads right.
+
 ### NSwag
 
 - Writes a type it never defines for an `allOf` that holds a `$ref` to a `oneOf`, as a described `$ref` becomes, and for a `$ref` in a property, array item or map value to a component that is a `oneOf`, unless the first branch is a plain scalar. 3.1 has both problems too.
