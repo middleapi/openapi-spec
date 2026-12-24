@@ -2934,6 +2934,51 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({ oneOf: [{ type: 'string', format: 'binary' }, { type: 'integer' }] })
   })
 
+  it('gives the branches of a union that hold only checks the scalar type beside it', () => {
+    expect(
+      downgradeSchemaV31ToV30({ type: 'string', oneOf: [{ format: 'ipv4' }, { format: 'ipv6' }] }),
+    ).toStrictEqual({
+      type: 'string',
+      oneOf: [
+        { type: 'string', format: 'ipv4' },
+        { type: 'string', format: 'ipv6' },
+      ],
+    })
+    // Null passes a branch without a type, and still does.
+    expect(
+      downgradeSchemaV31ToV30({
+        type: ['string', 'null'],
+        oneOf: [{ format: 'uri' }, { const: '' }],
+      }),
+    ).toStrictEqual({
+      type: 'string',
+      nullable: true,
+      oneOf: [
+        { type: 'string', nullable: true, format: 'uri' },
+        { type: 'string', enum: [''] },
+      ],
+    })
+    // Null matched both branches, so this rejects null.
+    expect(
+      downgradeSchemaV31ToV30({
+        type: ['integer', 'null'],
+        oneOf: [{ minimum: 1 }, { type: 'null' }],
+      }),
+    ).toStrictEqual({
+      type: 'integer',
+      nullable: true,
+      oneOf: [{ type: 'integer', nullable: true, minimum: 1 }, onlyNull],
+    })
+    const kept: OpenAPIV3_1.SchemaObject[] = [
+      { type: 'object', properties: {}, anyOf: [{ required: ['a'] }, { required: ['b'] }] },
+      { type: 'string', oneOf: [{ title: 'A' }, { not: { pattern: 'a' } }] },
+      { anyOf: [{ minLength: 1 }, { pattern: 'a' }] },
+    ]
+    for (const schema of kept) {
+      expect(downgradeSchemaV31ToV30(schema)).toStrictEqual(schema)
+    }
+  })
+
   it('drops an anyOf whose branches all hold only format, as Zod 3 writes an IP address', () => {
     const anyOf = [{ format: 'ipv4' }, { format: 'ipv6' }]
     expect(downgradeSchemaV31ToV30({ type: 'string', anyOf })).toEqual({ type: 'string' })
@@ -2945,7 +2990,13 @@ describe('downgradeSchemaV31ToV30', () => {
       type: 'string',
       anyOf: [{ format: 'email' }, { maxLength: 0 }],
     }
-    expect(downgradeSchemaV31ToV30(email)).toEqual(email)
+    expect(downgradeSchemaV31ToV30(email)).toEqual({
+      type: 'string',
+      anyOf: [
+        { type: 'string', format: 'email' },
+        { type: 'string', maxLength: 0 },
+      ],
+    })
     const described = { anyOf: [{ format: 'ipv4', description: 'd' }, { format: 'ipv6' }] }
     expect(downgradeSchemaV31ToV30(described)).toEqual(described)
     const one: OpenAPIV3_1.SchemaObject = { type: 'string', anyOf: [{ format: 'ipv4' }] }
@@ -4479,7 +4530,11 @@ describe('downgradeSchemaV31ToV30', () => {
       },
       Beside: { type: 'object', minProperties: 1, nullable: true, oneOf: [user, onlyNull] },
       Other: { type: 'string', nullable: true, oneOf: [user, onlyNull] },
-      Untyped: { type: 'string', nullable: true, anyOf: [{ minLength: 1 }, onlyNull] },
+      Untyped: {
+        type: 'string',
+        nullable: true,
+        oneOf: [{ type: 'string', minLength: 1 }, onlyNull],
+      },
     })
   })
 
