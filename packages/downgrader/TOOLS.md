@@ -129,7 +129,7 @@ Four shapes come up often:
 
 ### OpenAPI Generator
 
-We tried 7.28.
+We tried 7.29.
 
 **A nullable `$ref` to an enum**, as an array item or map value, becomes a class for the `oneOf`. We tried it with a number enum.
 
@@ -153,7 +153,7 @@ We tried 7.28.
 - `csharp` does not compile a union with an `enum` in a branch.
 - `python-flask`, `python-aiohttp` and `scala-http4s` stop at a nullable string enum written inline, and `scala-http4s` also at a body or parameter that is only null.
 - `rust` does not compile a `oneOf` with an array whose `title` has a space.
-- `java`, `kotlin` and `go` read an integer with no `format`, such as `z.int()`, as 32-bit, and so does Kiota. `go` then does not compile one in a parameter, as its limits need 64 bits. `z.int().meta({ format: "int64" })` helps, but Hey API's Zod schemas read that as a `bigint`.
+- `kotlin`, `go`, and up to 7.28 `java` read an integer with no `format`, such as `z.int()`, as 32-bit, and so does Kiota. `go` then does not compile one in a parameter, as its limits need 64 bits. `z.int().meta({ format: "int64" })` helps, but Hey API's Zod schemas read that as a `bigint`.
 - `java` does not compile an `anyOf` with a map in a branch, such as `extra` in the 400 response of a Litestar API.
 - `java` with `native` or `jersey3` rejects null in a tuple with a nullable member.
 - `java` does not compile a parameter that is a `$ref` to a string with two patterns, such as a named `z.string().regex(/a/).regex(/b/)`, and `go` and `rust` no `$ref` to one at all. Written inline it compiles.
@@ -165,15 +165,15 @@ We tried 7.28.
 - `rust` and `go` do not compile an array item or map value that is a described `$ref` to an array or map, such as `z.array(Tags.describe("a"))`, where `Tags` is a named array. `kotlin` does not compile the map value. In 3.1, only the map value fails.
 - `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response.
 - `php` throws on an array whose items are a `$ref` with siblings, and `rust-server` writes no code for one.
-- `csharp` breaks on a string `const` with a `format`.
-- `typescript-fetch` does not compile an array item or map value that is a nullable discriminated union. It reads one in a property.
+- `csharp` breaks on a string `const` with a `format`, and `typescript-fetch` on one with `format: date`.
+- `typescript-fetch` does not compile an array item or map value that is a nullable discriminated union or a described `$ref` to an array. It reads one in a property.
 
 ### openapi-codegen (TypeScript)
 
 - Before 12, it types the null branch as `any`, so a nullable `$ref` or union becomes `any`.
 - 12.1 leaves null out of a nullable file. In 3.1, it types a `type` list as `void`.
 
-### openapi-generator-plus 2.33
+### openapi-generator-plus 2.23
 
 - Its TypeScript clients read the null branch as a boolean, and give a nullable enum a `Null = 'null'` member.
 - Rejects `openapi: 3.0.4`, so set `3.0.3`. In 3.1, it stops on a `const` with no `type`, as Valibot and ArkType write a literal.
