@@ -887,11 +887,50 @@ describe('downgradeSchemaV31ToV30', () => {
         expect(
           union(...branches.slice(0, 4), { type: 'array', minItems: 1 }, { type: 'object' }),
         ).toHaveProperty(key)
+        expect(
+          union(...branches.slice(0, 4), { type: 'array', uniqueItems: true }, { type: 'object' }),
+        ).toHaveProperty(key)
       }
       // An integer matches two branches, so this one rejects it.
       expect(downgradeSchemaV31ToV30({ oneOf: [...branches, { type: 'integer' }] })).toHaveProperty(
         'oneOf',
       )
+    })
+
+    it('drops a union of every type whose arrays and objects hold it, as z.json() writes one', () => {
+      const json = (ref: string, rest: object = {}): OpenAPIV3_1.SchemaObject => ({
+        anyOf: [
+          { type: 'string' },
+          { type: 'number' },
+          { type: 'boolean' },
+          { type: 'null' },
+          { type: 'array', items: { $ref: ref } },
+          { type: 'object', additionalProperties: { $ref: ref } },
+        ],
+        ...rest,
+      })
+      expect(downgradeSchemaV31ToV30(json('#', { description: 'Any JSON' }))).toEqual({
+        description: 'Any JSON',
+      })
+      // TypeBox writes a recursive schema with an `$id`.
+      expect(downgradeSchemaV31ToV30(json('T0', { $id: 'T0' }))).toEqual({})
+      // Inside an array, this one still rejects a string of three characters.
+      expect(downgradeSchemaV31ToV30(json('#', { maxLength: 2 }))).toHaveProperty('anyOf')
+      const self = '#/components/schemas/Json'
+      const text = '#/components/schemas/Text'
+      const schemas = convert({
+        components: {
+          schemas: {
+            Json: json(self),
+            Other: json(text),
+            Text: { type: 'string' },
+            Nullable: { anyOf: [{ $ref: self }, { type: 'null' }] },
+          },
+        },
+      }).components?.schemas
+      expect(schemas?.Json).toEqual({})
+      expect(schemas?.Other).toHaveProperty('anyOf')
+      expect(schemas?.Nullable).toEqual({ $ref: self })
     })
 
     it('moves the object keywords into the object branch, as WordPress writes a theme feature', () => {
@@ -3344,6 +3383,8 @@ describe('downgradeSchemaV31ToV30', () => {
       const node = '#/components/schemas/Node'
       const next = '#/components/schemas/__schema0'
       const more = '#/components/schemas/More'
+      const one = '#/components/schemas/One'
+      const three = '#/components/schemas/Three'
       const pair = { oneOf: [{ $ref: node }, { type: 'boolean', nullable: true, enum: [null] }] }
       const out = convert({
         paths: {
@@ -3365,7 +3406,9 @@ describe('downgradeSchemaV31ToV30', () => {
               properties: {
                 next: { $ref: next },
                 described: { $ref: next, description: 'Mine' },
-                // Neither is only a nullable `$ref`.
+                one: { $ref: one },
+                // None of these is only a nullable `$ref`.
+                three: { $ref: three },
                 more: { $ref: more },
                 closed: { $ref: next, minProperties: 1 },
               },
@@ -3373,6 +3416,8 @@ describe('downgradeSchemaV31ToV30', () => {
             },
             __schema0: { anyOf: [{ $ref: node }, { type: 'null' }], description: 'The next' },
             More: { anyOf: [{ $ref: node }, { type: 'null' }], minProperties: 1 },
+            One: { oneOf: [{ $ref: node }, { type: 'null' }] },
+            Three: { anyOf: [{ $ref: node }, { $ref: next }, { type: 'null' }] },
             List: { type: 'array', items: { $ref: next } },
           },
         },
@@ -3382,6 +3427,8 @@ describe('downgradeSchemaV31ToV30', () => {
         properties: {
           next: { ...pair, description: 'The next' },
           described: { ...pair, description: 'Mine' },
+          one: pair,
+          three: { $ref: three },
           more: { $ref: more },
           closed: { allOf: [{ $ref: next }], minProperties: 1 },
         },

@@ -1392,7 +1392,11 @@ function isSameBranch(a: unknown, b: unknown): boolean {
 // `$ref`, whose siblings 3.0 ignores, moves to an `allOf` beside them. NSwag
 // and oapi-codegen then read a file upload, and `mergeNullable` a nullable one
 // as a pair. Returns whether several branches are left.
-function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boolean {
+function dropBranches(
+  out: Record<string, unknown>,
+  key: 'anyOf' | 'oneOf',
+  isSelf: (ref: string | undefined) => boolean,
+): boolean {
   const branches = key === 'anyOf' ? joinUnions(out) : (out[key] as unknown[])
   const hasNumber = key === 'anyOf' && branches.some((branch) => isPlain(branch, 'number'))
   // Null goes last. Before the others, mock servers and documentation answer with
@@ -1412,7 +1416,7 @@ function dropBranches(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): boo
   }
   const matching = [...others, ...nulls]
   const kept = matching.length === 0 ? branches.slice(0, 1) : matching
-  if (takesAnyValue(kept, out)) {
+  if (takesAnyValue(kept, out, isSelf)) {
     delete out[key]
     return false
   }
@@ -1476,20 +1480,29 @@ function withoutNull(schema: Record<string, unknown>): Record<string, unknown> {
 }
 
 // Whether the branches are one for each type, as Payload writes a JSON field in
-// a `type` list and Connect a `google.protobuf.Value`. NSwag reads such a union
-// as its first branch, ogen stops at it, and others write a class for it.
-function takesAnyValue(branches: unknown[], out: Record<string, unknown>): boolean {
+// a `type` list and Connect a `google.protobuf.Value`. Its arrays and objects may
+// hold the union itself, as in `z.json()`. NSwag reads such a union as its first
+// branch, ogen stops at it, and others write a class for it.
+function takesAnyValue(
+  branches: unknown[],
+  out: Record<string, unknown>,
+  isSelf: (ref: string | undefined) => boolean,
+): boolean {
   return (
     branches.length === EVERY_TYPE.length &&
     EVERY_TYPE.every((type) =>
       branches.some((branch) =>
-        type === 'null' ? isNullBranch(branch, out) : takesWholeType(branch, type),
+        type === 'null' ? isNullBranch(branch, out) : takesWholeType(branch, type, isSelf),
       ),
     )
   )
 }
 
-function takesWholeType(branch: unknown, type: string): boolean {
+function takesWholeType(
+  branch: unknown,
+  type: string,
+  isSelf: (ref: string | undefined) => boolean,
+): boolean {
   return (
     isRecord(branch) &&
     branch.type === type &&
@@ -1499,7 +1512,7 @@ function takesWholeType(branch: unknown, type: string): boolean {
         key === 'type' ||
         isAnnotation(key) ||
         ((key === 'items' || key === 'additionalProperties') &&
-          (branch[key] === true || isEmptyRecord(branch[key]))),
+          (branch[key] === true || isEmptyRecord(branch[key]) || isSelf(getRef(branch[key])))),
     )
   )
 }
@@ -2598,7 +2611,14 @@ function convertOnce(root: unknown, convert: Convert): unknown {
       }
     }
     for (const { schema, input, key } of nullableUnions) {
-      if (!branchTargets.has(input) && dropBranches(schema, key)) {
+      const isSelf = (ref: string | undefined): boolean =>
+        ref !== undefined &&
+        resolvePointer(ref, ctx) === input &&
+        hasOnly(
+          input as Record<string, unknown>,
+          (name) => name === key || IDENTIFIER_KEYWORDS.has(name) || isInputAnnotation(name),
+        )
+      if (!branchTargets.has(input) && dropBranches(schema, key, isSelf)) {
         const isTarget = refTargets.has(input)
         mergeEnums(schema, key)
         const branches = schema[key]
