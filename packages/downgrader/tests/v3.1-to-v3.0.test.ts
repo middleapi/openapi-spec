@@ -3344,7 +3344,6 @@ describe('downgradeSchemaV31ToV30', () => {
       const node = '#/components/schemas/Node'
       const next = '#/components/schemas/__schema0'
       const more = '#/components/schemas/More'
-      const money = '#/components/schemas/Money'
       const pair = { oneOf: [{ $ref: node }, { type: 'boolean', nullable: true, enum: [null] }] }
       const out = convert({
         paths: {
@@ -3366,7 +3365,6 @@ describe('downgradeSchemaV31ToV30', () => {
               properties: {
                 next: { $ref: next },
                 described: { $ref: next, description: 'Mine' },
-                money: { $ref: money },
                 // Neither is only a nullable `$ref`.
                 more: { $ref: more },
                 closed: { $ref: next, minProperties: 1 },
@@ -3374,7 +3372,6 @@ describe('downgradeSchemaV31ToV30', () => {
               additionalProperties: { $ref: next },
             },
             __schema0: { anyOf: [{ $ref: node }, { type: 'null' }], description: 'The next' },
-            Money: { type: 'null', $ref: node },
             More: { anyOf: [{ $ref: node }, { type: 'null' }], minProperties: 1 },
             List: { type: 'array', items: { $ref: next } },
           },
@@ -3385,7 +3382,6 @@ describe('downgradeSchemaV31ToV30', () => {
         properties: {
           next: { ...pair, description: 'The next' },
           described: { ...pair, description: 'Mine' },
-          money: pair,
           more: { $ref: more },
           closed: { allOf: [{ $ref: next }], minProperties: 1 },
         },

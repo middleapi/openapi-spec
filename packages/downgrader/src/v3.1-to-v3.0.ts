@@ -2150,11 +2150,10 @@ function hasNullBranch(branches: unknown): boolean {
 // component as a type of its own, which NSwag never defines.
 function inlineNullableRef(value: unknown, ctx: Context): unknown {
   const ref = getRef(value)
-  if (ref === undefined) {
+  if (!ref?.startsWith('#/components/')) {
     return value
   }
-  const target = resolvePointer(ref, ctx)
-  const pair = nullPair(target) ?? target
+  const pair = resolvePointer(ref, ctx)
   const branches = isRecord(pair) ? (pair.anyOf ?? pair.oneOf) : undefined
   if (
     !Array.isArray(branches) ||
