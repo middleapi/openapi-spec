@@ -2798,6 +2798,27 @@ describe('downgradeSchemaV31ToV30', () => {
         { type: 'string', enum: [''] },
       ],
     })
+    // Nor does a `default` that moves out of a branch stay beside another `type`.
+    const wrongDefault = { default: 1, anyOf: [email, { const: '' }] }
+    expect(downgradeSchemaV31ToV30({ anyOf: [wrongDefault, none] })).toStrictEqual({
+      type: 'string',
+      nullable: true,
+      anyOf: [
+        { ...email, nullable: true },
+        { type: 'string', enum: [''] },
+      ],
+    })
+    expect(downgradeSchemaV31ToV30({ anyOf: [{ ...email, default: 1 }, none] })).toStrictEqual({
+      ...email,
+      nullable: true,
+    })
+    const cyclic: { type: 'string'; oneOf?: OpenAPIV3_1.SchemaObject[] } = { type: 'string' }
+    cyclic.oneOf = [cyclic, { const: 'a' }]
+    expect(downgradeSchemaV31ToV30({ oneOf: [cyclic, none] })).toMatchObject({
+      type: 'string',
+      nullable: true,
+      oneOf: [{ type: 'string' }, onlyNull],
+    })
     const malformed = { anyOf: [{ type: 'string', anyOf: 'x' }, { type: 'string' }, none] }
     expect(downgradeSchemaV31ToV30(malformed as unknown as OpenAPIV3_1.SchemaObject)).toStrictEqual(
       {
