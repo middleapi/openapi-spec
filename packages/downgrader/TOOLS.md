@@ -201,6 +201,12 @@ We tried 7.28.
 - † Reads the null branch as a string, so a nullable `$ref` also takes any string, and a nullable union of scalars with a string becomes `any`.
 - Fails on a recursive component with a property that is the null branch alone.
 
+### Swagger Codegen 3.0.86 (3.0 only)
+
+- Writes a union as an empty type in `java`, `csharp`, `go` and `php`, and so the `oneOf` that a nullable `$ref` becomes.
+- `java` does not compile an `allOf` with a `$ref` to an enum or a union, as a described `$ref` becomes.
+- OpenAPI Generator, its fork, reads both, except as [listed there](#openapi-generator).
+
 ### swagger_dart_code_generator
 
 - Types a nullable `$ref` as `dynamic`. In 3.1, it stops on a boolean schema, such as a tuple's `items: false`, and on a nullable array.
