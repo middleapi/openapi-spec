@@ -229,7 +229,7 @@ An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as
 | Anything else, such as a `$ref`, an `allOf` of several, or a union | Both branches stay, as a `oneOf` when the other one is known to reject null. |
 
 - A nullable `type` that only repeats those of the pair beside it, as SmallRye writes, is removed.
-- Both branches also stay when the schema around the pair has a `type` or an `enum` that the other branch has too, or another keyword with a different value.
+- Both branches also stay when the schema around the pair has a `type` or an `enum` that the other branch has too, or another keyword with a different value. An annotation there, such as a `description`, replaces the branch's own.
 - `type: "null"` beside a `$ref`, an `allOf`, or a union, as swagger-core and Swashbuckle write a nullable one, matches at most null. A 3.0-style `nullable: true` there, as tsoa and OpenAI write it, means nothing. Both are read as such a pair.
 - A description beside the `$ref` of a pair, as Zod and utoipa write one, moves around the pair, where code generators read it.
 - An `allOf` of a `$ref` and then `{ type: ["object", "null"] }`, as Hono's Zod OpenAPI writes a nullable reference, rejects null, as the `$ref` does. It is read as such a pair too. With more keywords beside the `type`, as for `User.extend({ ... }).nullable()`, the `allOf` stays, and its `type` and `nullable` are repeated beside it, where code generators read them.

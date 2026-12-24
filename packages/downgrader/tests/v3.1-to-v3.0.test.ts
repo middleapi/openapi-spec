@@ -1324,16 +1324,12 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({ anyOf: [{ ...annotations, examples: [1] }, { type: 'null' }] }),
       ).toEqual({ ...annotations, example: 1 })
-      // The branch's description would replace the one beside it.
       expect(
         downgradeSchemaV31ToV30({
           description: 'A',
-          anyOf: [{ description: 'B' }, { type: 'null' }],
+          anyOf: [{ description: 'B', deprecated: true }, { type: 'null' }],
         }),
-      ).toEqual({
-        description: 'A',
-        anyOf: [{ description: 'B' }, onlyNull],
-      })
+      ).toEqual({ description: 'A', deprecated: true })
       expect(downgradeSchemaV31ToV30({ anyOf: [{ minLength: 1 }, { type: 'null' }] })).toEqual({
         anyOf: [{ minLength: 1 }, onlyNull],
       })
@@ -1389,7 +1385,6 @@ describe('downgradeSchemaV31ToV30', () => {
       ).toEqual({ description: 'd', type: 'string', enum: ['a', 'b', null], nullable: true })
       // A keyword with another value beside it still keeps the pair.
       const kept: OpenAPIV3_1.SchemaObject[] = [
-        { description: 'd', anyOf: [{ type: 'string', description: 'e' }, { type: 'null' }] },
         { maxLength: 3, anyOf: [{ type: 'string', maxLength: 5 }, { type: 'null' }] },
         // A `type` or `enum` beside the pair rejects null, so `nullable` would widen it.
         { type: 'string', anyOf: [{ type: 'string' }, { type: 'null' }] },
@@ -1402,6 +1397,23 @@ describe('downgradeSchemaV31ToV30', () => {
         const out = downgradeSchemaV31ToV30(schema) as OpenAPIV3_0.SchemaObject
         expect(out.anyOf ?? out.oneOf).toHaveLength(2)
       }
+    })
+
+    it('keeps the description beside a pair over the one in its branch, as Zod writes .describe().nullable().describe()', () => {
+      const inner = { title: 'A', description: 'a', default: 'x', example: 'x' }
+      const outer = { description: 'b', default: null }
+      expect(
+        downgradeSchemaV31ToV30({
+          ...outer,
+          anyOf: [{ type: 'string', maxLength: 3, ...inner }, { type: 'null' }],
+        }),
+      ).toStrictEqual({ ...inner, ...outer, type: 'string', maxLength: 3, nullable: true })
+      expect(
+        downgradeSchemaV31ToV30({
+          description: 'b',
+          oneOf: [{ enum: ['x'], description: 'a' }, { type: 'null' }],
+        }),
+      ).toStrictEqual({ description: 'b', type: 'string', enum: ['x', null], nullable: true })
     })
 
     it('merges a pair whose null branch documents null, as Lithic and Mailgun write it', () => {
@@ -1565,12 +1577,6 @@ describe('downgradeSchemaV31ToV30', () => {
           anyOf: [downgradeSchemaV31ToV30(branch), onlyNull],
         })
       }
-      expect(
-        downgradeSchemaV31ToV30({
-          description: 'A',
-          anyOf: [{ type: 'string', description: 'B' }, { type: 'null' }],
-        }),
-      ).toEqual({ description: 'A', oneOf: [{ type: 'string', description: 'B' }, onlyNull] })
       // `additionalProperties` reads the `properties` beside it, so neither joins the other.
       const closed: OpenAPIV3_1.SchemaObject = { type: 'object', additionalProperties: false }
       const properties = { b: { type: 'string' } } as const
@@ -1645,7 +1651,7 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(convert({ components: { schemas } }).components?.schemas?.Owner).toEqual({
         oneOf: [ref, { ...onlyNull, description: 'a' }],
       })
-      // As utoipa writes it. Another description around the pair keeps both.
+      // As utoipa writes it. Another description around the pair wins.
       const utoipa = { oneOf: [{ type: 'null' as const }, { ...ref, description: 'd' }] }
       expect(downgradeSchemaV31ToV30(utoipa)).toEqual({ description: 'd', oneOf: [ref, onlyNull] })
       const titled = {
@@ -1653,7 +1659,8 @@ describe('downgradeSchemaV31ToV30', () => {
       }
       expect(downgradeSchemaV31ToV30({ ...titled, description: 'e' })).toEqual({
         description: 'e',
-        oneOf: [{ title: 't', description: 'd', allOf: [ref] }, onlyNull],
+        title: 't',
+        oneOf: [ref, onlyNull],
       })
       expect(
         downgradeSchemaV31ToV30({ anyOf: [{ allOf: [{ type: 'object' }] }, { type: 'null' }] }),
