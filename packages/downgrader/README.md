@@ -243,7 +243,8 @@ An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as
 
 Code generators read a small union better than a large one, and a `oneOf` better than an `anyOf`, so a union is simplified where it keeps accepting the same values:
 
-- Literals of one type become one `enum`, as for `z.union([z.literal("a"), z.literal("b")])`. Beside other branches, there is one `enum` per type. A literal with its own description stays a branch.
+- Literals of one type become one `enum`, as for `z.union([z.literal("a"), z.literal("b")])`. Beside other branches, there is one `enum` per type.
+- Literals of one type that each have a `title` or a `description`, as Discord documents an enum, become one `enum` too. The descriptions move to `x-enum-descriptions`, and the titles to `x-enum-varnames`, which code generators read. Titles that cannot name a value in code, such as `Very low`, stand in for missing descriptions. Beside other branches, such a literal stays a branch.
 - An `anyOf` whose branches each have their own scalar or `"array"` `type` becomes a `oneOf`, since no value matches two of them. `"integer"` beside `"number"` with other keywords keeps the `anyOf`, and so does a schema that a `$ref` points to. A union nested in one of its branches joins it.
 - A branch that matches nothing, such as the `{ not: {} }` that oRPC 1.x and Zod write for `undefined`, is dropped, unless no other is left.
 - A union of only strings, only numbers, or only booleans, as for `z.email().or(z.literal(""))`, gets that `type`, and `nullable: true` when null is in it too. Without the `type`, NSwag reads an empty class. One with a file has none, since Orval would then drop the file.

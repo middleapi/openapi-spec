@@ -1780,6 +1780,7 @@ function hasEnum(schema: unknown): boolean {
 // A `oneOf` rejects a value that two branches share.
 function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void {
   const branches = out[key] as unknown[]
+  const notes = enumNotes(out, branches)
   const merged = new Map<unknown, { enum: unknown[]; seen: Set<unknown> }>()
   const result: unknown[] = []
   for (const branch of branches) {
@@ -1789,7 +1790,11 @@ function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void 
       branch.nullable === true ||
       !(out.type === undefined || out.type === branch.type) ||
       !Object.keys(branch).every(
-        (name) => name === 'type' || name === 'enum' || repeats(out, branch, name),
+        (name) =>
+          name === 'type' ||
+          name === 'enum' ||
+          (notes !== undefined && (name === 'title' || name === 'description')) ||
+          repeats(out, branch, name),
       )
     ) {
       result.push(branch)
@@ -1799,7 +1804,7 @@ function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void 
     if (group === undefined) {
       group = { enum: [], seen: new Set() }
       merged.set(branch.type, group)
-      result.push({ type: branch.type, enum: group.enum })
+      result.push({ type: branch.type, enum: group.enum, ...notes })
     }
     for (const value of branch.enum) {
       if (mayRepeatUnseen(key, value)) {
@@ -1819,6 +1824,59 @@ function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void 
   } else {
     delete out[key]
     Object.assign(out, result[0])
+  }
+}
+
+const NOTED_KEYWORDS = new Set(['type', 'enum', 'title', 'description'])
+
+// Discord and schemars write an enum with documented values as a union of
+// `const`s that each have a `title` or a `description`. When every branch is
+// one, or null, those move to the extensions that code generators read, with
+// one item per value. A `title` that is no identifier, such as `Very low`,
+// names nothing in code, but still describes its value.
+function enumNotes(
+  out: Record<string, unknown>,
+  branches: unknown[],
+): Record<string, unknown[]> | undefined {
+  const literals = branches.filter((branch) => !isNullBranch(branch, out))
+  const [first] = literals
+  const values = new Set<unknown>()
+  const titles: unknown[] = []
+  const descriptions: unknown[] = []
+  for (const branch of literals) {
+    if (
+      !isRecord(branch) ||
+      !Array.isArray(branch.enum) ||
+      branch.enum.includes(null) ||
+      branch.type !== (first as Record<string, unknown>).type ||
+      !Object.keys(branch).every((name) => NOTED_KEYWORDS.has(name) || repeats(out, branch, name))
+    ) {
+      return undefined
+    }
+    const title = repeats(out, branch, 'title') ? undefined : branch.title
+    const description = repeats(out, branch, 'description') ? undefined : branch.description
+    if (branch.enum.length > 1 && (title ?? description) !== undefined) {
+      return undefined
+    }
+    for (const value of branch.enum) {
+      values.add(jsonKey(value))
+      titles.push(title)
+      descriptions.push(description)
+    }
+  }
+  // One value beside null keeps its annotations, which the pair merges.
+  if (literals.length < 2 || values.size < titles.length) {
+    return undefined
+  }
+  const areNames =
+    new Set(titles).size === titles.length &&
+    titles.every((title) => typeof title === 'string' && /^(?!None$)[A-Z]\w*$/.test(title))
+  const notes = areNames
+    ? descriptions
+    : descriptions.map((description, index) => description ?? titles[index])
+  return {
+    ...(areNames && { 'x-enum-varnames': titles }),
+    ...(notes.some(Boolean) && { 'x-enum-descriptions': notes.map((note) => note ?? '') }),
   }
 }
 
