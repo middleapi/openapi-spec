@@ -1208,10 +1208,6 @@ describe('downgradeSchemaV31ToV30', () => {
           },
         },
       })
-      // 3.0 no longer requires a `readOnly` property in a request, so the `not` would reject more.
-      expect(
-        downgradeSchemaV31ToV30({ not: { properties: { a: { type: 'null', readOnly: true } } } }),
-      ).toEqual({})
     })
 
     it('writes array items and map values that are only null the same way', () => {
@@ -6224,24 +6220,63 @@ describe('downgradeSchemaV31ToV30', () => {
       const id = { type: 'string', readOnly: true } as const
       const withId: OpenAPIV3_1.SchemaObject = {
         type: 'object',
-        properties: { id },
-        required: ['id'],
+        properties: { id, kind: {} },
+        required: ['id', 'kind'],
       }
       expect(downgradeSchemaV31ToV30({ not: withId })).toEqual({})
-      expect(downgradeSchemaV31ToV30({ not: { type: 'string', writeOnly: true } })).toEqual({})
-      // Also an optional one, and through a chain of $refs.
-      const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+      // One that no object requires loses nothing.
+      const optional: OpenAPIV3_1.SchemaObject = {
+        not: { type: 'object', properties: { id, kind: {} }, required: ['kind'] },
+      }
+      expect(downgradeSchemaV31ToV30(optional)).toEqual(optional)
+      // Also as each value of a record.
       expect(
-        convert({
-          components: {
-            schemas: {
-              Not: { not: { type: 'object', properties: { id: ref('IdAlias') } } },
-              IdAlias: ref('Id'),
-              Id: id,
-            },
+        downgradeSchemaV31ToV30({
+          not: {
+            type: 'object',
+            propertyNames: { enum: ['id'] },
+            additionalProperties: id,
+            required: ['id'],
           },
-        }).components?.schemas?.Not,
+        }),
       ).toEqual({})
+      // Also one that another member of an `allOf` holds.
+      expect(
+        downgradeSchemaV31ToV30({
+          not: {
+            allOf: [
+              { type: 'object', required: ['id'] },
+              { type: 'object', properties: { id } },
+            ],
+          },
+        }),
+      ).toEqual({})
+      // Also through a chain of $refs and a nullable $ref.
+      const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+      const notWith = (property: OpenAPIV3_1.SchemaObject): OpenAPIV3_1.SchemaObject => ({
+        not: { type: 'object', properties: { id: property }, required: ['id'] },
+      })
+      const schemas = convert({
+        components: {
+          schemas: {
+            Chain: notWith(ref('IdAlias')),
+            IdAlias: ref('Id'),
+            Id: id,
+            Nullable: notWith({ anyOf: [ref('Id'), { type: 'null' }] }),
+          },
+        },
+      }).components?.schemas
+      expect(schemas?.Chain).toEqual({})
+      expect(schemas?.Nullable).toEqual({})
+      // Also around a cycle, where the property is met before it is converted.
+      const Cycle: OpenAPIV3_1.SchemaObject = {
+        type: 'array',
+        items: notWith(ref('Cycle')),
+        readOnly: true,
+      }
+      expect(convert({ components: { schemas: { Cycle } } }).components?.schemas).toEqual({
+        Cycle: { type: 'array', items: {}, readOnly: true },
+      })
       // Nor does such a property tell branches apart as a required tag.
       const tagged = (kind: string, more: object = {}): OpenAPIV3_1.SchemaObject => ({
         type: 'object',
