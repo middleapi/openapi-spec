@@ -2787,6 +2787,28 @@ describe('downgradeSchemaV31ToV30', () => {
       type: 'object',
       properties: { a: nullableUnion, b: { type: 'string' }, c: nullableUnion },
     })
+    const nested = { type: 'string', default: 1, anyOf: [{ type: 'string' }, email] }
+    expect(
+      downgradeSchemaV31ToV30({ anyOf: [nested, { const: '' }, none] } as OpenAPIV3_1.SchemaObject),
+    ).toStrictEqual({
+      type: 'string',
+      nullable: true,
+      anyOf: [
+        { type: 'string', nullable: true, anyOf: [{ type: 'string', nullable: true }, email] },
+        { type: 'string', enum: [''] },
+      ],
+    })
+    const malformed = { anyOf: [{ type: 'string', anyOf: 'x' }, { type: 'string' }, none] }
+    expect(downgradeSchemaV31ToV30(malformed as unknown as OpenAPIV3_1.SchemaObject)).toStrictEqual(
+      {
+        type: 'string',
+        nullable: true,
+        anyOf: [
+          { type: 'string', anyOf: 'x' },
+          { type: 'string', nullable: true },
+        ],
+      },
+    )
     const kept: OpenAPIV3_1.SchemaObject[] = [
       { anyOf: [{ type: 'string', format: 'binary' }, { type: 'string' }] },
       {

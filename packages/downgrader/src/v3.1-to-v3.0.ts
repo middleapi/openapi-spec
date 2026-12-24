@@ -1832,13 +1832,14 @@ function branchesWithNull(branches: unknown[]): unknown[] | undefined {
 
 function withNull(schema: Record<string, unknown>): Record<string, unknown> | undefined {
   const [key, ...others] = NOT_NULLABLE_KEYWORDS.filter((name) => Object.hasOwn(schema, name))
-  const taker = { ...schema, nullable: true }
+  const taker: Record<string, unknown> = { ...schema, nullable: true }
   if (key !== undefined) {
-    const branches =
-      others.length === 0 && (key === 'anyOf' || key === 'oneOf')
-        ? branchesWithNull(schema[key] as unknown[])
-        : undefined
-    return branches && { ...taker, [key]: branches }
+    const inner = others.length === 0 && (key === 'anyOf' || key === 'oneOf') && schema[key]
+    const branches = Array.isArray(inner) ? branchesWithNull(inner) : undefined
+    if (branches === undefined) {
+      return undefined
+    }
+    taker[key] = branches
   }
   withDefault.push(taker)
   return taker
