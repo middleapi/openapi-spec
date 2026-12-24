@@ -1356,11 +1356,10 @@ function isSameBranch(a: unknown, b: unknown): boolean {
 // neighbors, as oRPC writes them, keeps the cost linear. An integer beside a
 // number, as Pydantic writes `int | float`, is one of its values, so it goes as
 // well: code generators write a class for the union. A lone branch, as
-// Valibot also writes a union of one, takes the place of the union when the
-// schema around it holds only annotations that the branch lacks or repeats. A
-// `$ref`, whose siblings 3.0 ignores, moves to an `allOf` beside them. NSwag
-// and oapi-codegen then read a file upload, and `mergeNullable` a nullable one
-// as a pair. Returns whether several branches are left.
+// Valibot also writes a union of one, takes the place of the union. A `$ref`,
+// whose siblings 3.0 ignores, moves to an `allOf` beside them. NSwag and
+// oapi-codegen then read a file upload, and `mergeNullable` a nullable one as a
+// pair. Returns whether several branches are left.
 function dropBranches(
   out: Record<string, unknown>,
   key: 'anyOf' | 'oneOf',
@@ -1394,17 +1393,43 @@ function dropBranches(
     return true
   }
   const [branch] = kept
-  if (isRecord(branch) && canJoin(out, branch, key)) {
+  if (isRecord(branch) && getRef(branch) !== undefined && canJoin(out, branch, key)) {
     delete out[key]
-    Object.assign(
-      out,
-      getRef(branch) === undefined || isEmptyRecord(out) ? branch : { allOf: kept },
-    )
-    if (Array.isArray(out.allOf)) {
-      joinChecks(out)
-    }
+    Object.assign(out, isEmptyRecord(out) ? branch : { allOf: kept })
+  } else {
+    unwrap(out, key)
+  }
+  if (Array.isArray(out.allOf)) {
+    joinChecks(out)
   }
   return false
+}
+
+// A union or an `allOf` of one schema gives way to it when only annotations sit
+// beside it, or keywords that it repeats. An annotation there describes the
+// whole, so it wins. NSwag and oapi-codegen otherwise write a class around the
+// schema, and Kiota gives several such schemas the same class. An empty
+// `enum` becomes an `allOf` of `{ not: {} }`, which stays.
+function unwrap(out: Record<string, unknown>, key: 'allOf' | 'anyOf' | 'oneOf'): void {
+  const [member] = out[key] as unknown[]
+  if (
+    isRecord(member) &&
+    getRef(member) === undefined &&
+    !(key === 'allOf' && matchesNothing(member)) &&
+    // Beside a `type` without it, null stays out.
+    (out.type === undefined || member.nullable === out.nullable) &&
+    hasOnly(
+      out,
+      (name) =>
+        name === key ||
+        isAnnotation(name) ||
+        repeats(member, out, name) ||
+        (name === 'format' && member.format === undefined),
+    )
+  ) {
+    delete out[key]
+    Object.assign(out, { ...member, ...out })
+  }
 }
 
 // The branches of an `anyOf`, where another `anyOf`, as Zod nests one for each
@@ -1608,6 +1633,9 @@ function joinChecks(schema: Record<string, unknown>): void {
     delete schema.allOf
   } else {
     schema.allOf = members
+    if (members.length === 1) {
+      unwrap(schema, 'allOf')
+    }
   }
 }
 
