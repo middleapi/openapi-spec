@@ -1761,13 +1761,14 @@ function branchRejectsNull(branch: unknown, ctx: Context): boolean {
 function dropOuterNull(schema: Record<string, unknown>, ctx: Context, isTarget: boolean): void {
   // Null is the last branch.
   const [inner, none] = Array.isArray(schema.anyOf) ? (schema.anyOf as unknown[]) : []
-  if (!isRecord(inner) || !isNullBranch(none, schema)) {
+  if (!isRecord(inner)) {
     return
   }
   const key = inner.anyOf === undefined ? 'oneOf' : 'anyOf'
   const branches = inner[key]
   if (
     !Array.isArray(branches) ||
+    !isNullBranch(none, schema) ||
     !hasOnly(schema, (name) => name === 'anyOf' || isAnnotation(name)) ||
     !hasOnly(
       inner,
@@ -1794,6 +1795,10 @@ function dropOuterNull(schema: Record<string, unknown>, ctx: Context, isTarget: 
     delete schema.oneOf
     schema.anyOf = branches
   }
+}
+
+function isUnion(schema: unknown): boolean {
+  return isRecord(schema) && (schema.anyOf !== undefined || schema.oneOf !== undefined)
 }
 
 // Whether no value matches two of the branches, by their types.
@@ -2953,11 +2958,16 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     // got, and an `allOf` that of a union.
     for (const { schema, input, key } of composed) {
       if (key !== 'allOf') {
-        if (!branchTargets.has(input)) {
-          dropOuterNull(schema, ctx, refTargets.has(input))
+        const isBranchTarget = branchTargets.has(input)
+        typeUnion(schema, key, isBranchTarget)
+        const branches = schema.anyOf ?? schema.oneOf
+        // Most unions are a pair of a `$ref` and null, which has nothing to join.
+        if (Array.isArray(branches) && (branches.length > 2 || isUnion(branches[0]))) {
+          if (!isBranchTarget) {
+            dropOuterNull(schema, ctx, refTargets.has(input))
+          }
+          nullableObjects(schema, ctx, isBranchTarget)
         }
-        typeUnion(schema, key, branchTargets.has(input))
-        nullableObjects(schema, ctx, branchTargets.has(input))
       } else if (!branchTargets.has(input)) {
         joinChecks(schema)
       }
