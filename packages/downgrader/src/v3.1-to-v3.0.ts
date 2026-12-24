@@ -172,8 +172,9 @@ let hasInnerRef = false
 // null, or a union that may become that.
 const maybeOnlyNull: Record<string, unknown>[] = []
 
-// Converted schemas that may have a `default`, whose `type` a union may still give.
-const withDefault: Record<string, unknown>[] = []
+// Converted schemas that may have a `default` or an enum of numbers, whose `type`
+// a union may still give.
+const unsettled: Record<string, unknown>[] = []
 
 // Pairs of null and a `$ref` that became the `$ref`, with their branches.
 const collapsedPairs: [schema: Record<string, unknown>, anyOf: unknown[]][] = []
@@ -2007,7 +2008,7 @@ function withNull(
     }
     taker[key] = branches
   }
-  withDefault.push(taker)
+  unsettled.push(taker)
   return taker
 }
 
@@ -2476,8 +2477,8 @@ function finishSchema(
   if (out.type === 'array' && out.items === undefined) {
     out.items = {}
   }
-  if (out.default !== undefined) {
-    withDefault.push(out)
+  if (out.default !== undefined || (out.type === 'number' && out.enum !== undefined)) {
+    unsettled.push(out)
   }
   // Two named reads, as reading `out[key]` in a loop here costs a few percent of a conversion.
   if (Array.isArray(out.anyOf)) {
@@ -3049,10 +3050,29 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     // other, and OpenAPI Generator at some, such as the `"Files"` Elysia writes
     // for an array of files.
     for (const { schema } of composed) {
-      // One that moved here from a branch.
-      withDefault.push(schema)
+      // A `default` may have moved here from a branch, and a branch may be a copy.
+      unsettled.push(schema)
+      const members = schema.oneOf ?? schema.anyOf ?? schema.allOf
+      if (Array.isArray(members)) {
+        for (const member of members) {
+          if (isRecord(member)) {
+            unsettled.push(member)
+          }
+        }
+      }
     }
-    for (const schema of withDefault) {
+    for (const schema of unsettled) {
+      // Zod gives `z.literal(1)` and a numeric TypeScript enum the `type`
+      // `"number"`. OpenAPI Generator's C# client does not compile such an enum,
+      // and NSwag reads any number. Both read one of integers, if 32 bits hold them.
+      if (
+        schema.type === 'number' &&
+        schema.format === undefined &&
+        Array.isArray(schema.enum) &&
+        schema.enum.every((value) => value === null || (value | 0) === value)
+      ) {
+        schema.type = 'integer'
+      }
       if (
         schema.default !== undefined &&
         typeof schema.type === 'string' &&
@@ -3077,7 +3097,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     // Cleared even when conversion throws, so nothing keeps the input alive.
     composed.length = 0
     maybeOnlyNull.length = 0
-    withDefault.length = 0
+    unsettled.length = 0
     branchTargets.clear()
     refTargets.clear()
     cutHolders.clear()

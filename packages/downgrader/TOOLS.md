@@ -100,7 +100,7 @@ Four shapes come up often:
 - Writes a type it never defines for an `allOf` that holds a `$ref` to a `oneOf`, as a described `$ref` becomes, and for a `$ref` in a property, array item or map value to a component that is a `oneOf`, unless the first branch is a plain scalar. 3.1 has both problems too.
 - Writes an `allOf` that holds an inline scalar or enum, as a described `$ref` into `$defs` becomes, as a class that derives from `string`, which does not compile. So it does in 3.1.
 - Reads a `oneOf` as its first branch, so the C# client throws on a value of another branch, such as of a `z.discriminatedUnion()`.
-- Does not compile a number or boolean `const` with a `default`, such as `z.literal(true).default(true)`.
+- Does not compile a boolean `const` with a `default`, such as `z.literal(true).default(true)`, or a number one that is not whole.
 - Its C# client writes a string `const` as an enum, so it sends the value for an optional property left unset, unless `GenerateOptionalPropertiesAsNullable` is on.
 
 ### oapi-codegen 2.9
