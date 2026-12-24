@@ -2005,7 +2005,8 @@ function nullableObjects(schema: Record<string, unknown>, ctx: Context): void {
 // `oneOf` of objects stays, as ogen reads it only there.
 function joinNullable(schema: Record<string, unknown>, ctx: Context, isTarget: boolean): void {
   const key = Array.isArray(schema.anyOf) ? 'anyOf' : 'oneOf'
-  const [inner, nullBranch, ...rest] = schema[key] as unknown[]
+  // A union that holds itself is gone once `dropOuterNull` unwraps it.
+  const [inner, nullBranch, ...rest] = (schema[key] ?? []) as unknown[]
   if (!isRecord(inner) || rest.length > 0 || schema.type !== undefined) {
     return
   }

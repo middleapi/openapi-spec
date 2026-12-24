@@ -2299,6 +2299,9 @@ describe('downgradeSchemaV31ToV30', () => {
       const cyclic: Record<string, any> = { anyOf: [{ type: 'null' }] }
       cyclic.anyOf.unshift({ anyOf: [cyclic, { type: 'null' }] })
       expect(schemas({ A: pair('B'), B: cyclic })?.A).toEqual(ref('B'))
+      const nullableSelf: Record<string, any> = { anyOf: [{ type: 'null' }] }
+      nullableSelf.anyOf.unshift(nullableSelf)
+      expect(() => schemas({ A: nullableSelf })).not.toThrow()
       // A `$ref` whose target moves in 3.0 leads nowhere.
       expect(
         schemas({
