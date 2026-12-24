@@ -547,13 +547,15 @@ function trimTrailingSlash(path: string): string {
 }
 
 /**
- * Splits a path with its trailing slash trimmed, keeping the empty string
- * before its first slash, and decodes each segment if `encoded`. A loop is
- * faster than `path.split('/')`, which V8 makes cheap only for strings it has
- * interned, unlike request paths.
+ * Splits a path with its trailing slash trimmed into segments, which start at
+ * index 1, and decodes each if `encoded`. A loop is faster than
+ * `path.split('/')`, which V8 makes cheap only for strings it has interned,
+ * unlike request paths.
  */
 function split(path: string, encoded: boolean): string[] {
-  const segments = ['']
+  // Nothing reads index 0. It holds the path, as a push to a constant array such
+  // as `['']` first copies it, which takes Bun a fifth of a request.
+  const segments = [path]
 
   // Every path but the root's, which is empty, starts with a slash.
   let start = 1
