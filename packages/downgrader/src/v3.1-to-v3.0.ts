@@ -167,10 +167,6 @@ const cutHolders = new Set<unknown>()
 // The input of `downgradeSchemaV31ToV30`, whose own keys `$ref`s can point into.
 let schemaRoot: unknown
 
-// Whether a schema holds a `$ref` that is no JSON Pointer from the root, or a
-// `$recursiveRef`, for `pointInnerRefs`.
-let hasInnerRef = false
-
 // Whether a schema is `readOnly` or `writeOnly`, for `requiresOneWay`.
 let hasOneWay = false
 
@@ -240,7 +236,7 @@ const convertReference = refOr(clone)
 const SCHEMA_FIELDS = defineFields({
   ...Object.fromEntries(REMOVED_KEYWORDS.map((key) => [key, DROP])),
   $recursiveRef: (item) => {
-    hasInnerRef = true
+    pointRefs()
     return clone(item)
   },
   additionalProperties: (item, ctx, schema) =>
@@ -657,10 +653,13 @@ function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
       branchTargets.add(resolvePointer(ref.slice(0, ref.lastIndexOf('/', at)), ctx))
     }
     const target = resolvePointer(ref, ctx)
-    hasInnerRef ||=
+    if (
       !ref.startsWith('#') ||
       (ref === '#' && schemaRoot === undefined) ||
       (target === undefined && DEFS_REF.test(ref))
+    ) {
+      pointRefs()
+    }
     refTargets.add(target)
     const out = { $ref: ref }
     return losesInTarget(ref, target, ctx) ? loosened(out) : out
@@ -2964,20 +2963,16 @@ const WHOLE_SCHEMA = /^#\/components\/schemas\/[^/]+$|\/schema$/
 // `$id`, so each such `$ref`, or one to the `$id` of a component, becomes a
 // JSON Pointer here, in place, and so does each `$recursiveRef: "#"` in a
 // schema with `$recursiveAnchor: true`, as OpenAI writes a recursive filter.
-// Validators still follow these keywords of 2019-09. A schema that Zod or Pydantic wrote on its own, put
-// into a document as it is, means itself by `#`, not the document. Returns
-// whether any `$ref` changed.
+// Validators still follow these keywords of 2019-09. A schema that Zod or
+// Pydantic wrote on its own, put into a document as it is, means itself by `#`,
+// not the document. Returns whether any `$ref` changed.
 function pointInnerRefs(
-  value: unknown,
+  node: Record<string, unknown>,
   pointer: string,
   outer: ReadonlyMap<unknown, string>,
   seen: Set<unknown>,
 ): boolean {
-  if (!(isRecord(value) || Array.isArray(value)) || seen.has(value)) {
-    return false
-  }
-  seen.add(value)
-  const node = value as Record<string, unknown>
+  seen.add(node)
   const inner = idPointers(node.$defs, `${pointer}/$defs`)
   if (typeof node.$id === 'string') {
     inner.push([node.$id, pointer])
@@ -3000,24 +2995,53 @@ function pointInnerRefs(
   }
   let changed = target !== undefined
   for (const key of Object.keys(node)) {
-    changed = pointInnerRefs(node[key], pointTo(pointer, key), pointers, seen) || changed
+    const item = node[key]
+    if ((isRecord(item) || Array.isArray(item)) && !seen.has(item)) {
+      changed =
+        pointInnerRefs(item as typeof node, pointTo(pointer, key), pointers, seen) || changed
+    }
   }
   return changed
 }
 
+// The input, until `pointRefs` has looked at it.
+let unpointed: unknown
+
+// Thrown to convert this copy in place of the input.
+class PointedCopy {
+  constructor(readonly root: unknown) {}
+}
+
 function downgradeV30(root: unknown, convert: Convert): unknown {
-  const out = convertRoot(root, convert)
-  if (!hasInnerRef) {
-    return out
+  unpointed = root
+  try {
+    return convertRoot(root, convert)
+  } catch (error) {
+    if (error instanceof PointedCopy) {
+      return convertRoot(error.root, convert)
+    }
+    throw error
+  } finally {
+    unpointed = undefined
   }
-  // Rare, so found while converting, not by a walk before it.
-  const copy = clone(root)
-  const components = isRecord(copy) && isRecord(copy.components) ? copy.components : {}
+}
+
+// Called at a `$ref` that is no JSON Pointer from the root, or a `$recursiveRef`.
+// Few documents have one, so no walk looks for them before the conversion.
+function pointRefs(): void {
+  if (unpointed === undefined) {
+    return
+  }
+  const root = clone(unpointed) as Record<string, unknown>
+  unpointed = undefined
+  const components = isRecord(root.components) ? root.components : {}
   const ids = new Map(idPointers(components.schemas, '#/components/schemas'))
-  if (convert === convertSchema || (isRecord(copy) && (copy.$defs ?? copy.definitions))) {
+  if (schemaRoot !== undefined || (root.$defs ?? root.definitions)) {
     ids.set('#', '#')
   }
-  return pointInnerRefs(copy, '#', ids, new Set()) ? convertRoot(copy, convert) : out
+  if (pointInnerRefs(root, '#', ids, new Set())) {
+    throw new PointedCopy(root)
+  }
 }
 
 function convertRoot(root: unknown, convert: Convert): unknown {
@@ -3063,7 +3087,6 @@ function holdsKnownLoose(root: unknown): boolean {
 }
 
 function convertOnce(root: unknown, convert: Convert): unknown {
-  hasInnerRef = false
   hasOneWay = false
   try {
     const ctx = createContext(root)
