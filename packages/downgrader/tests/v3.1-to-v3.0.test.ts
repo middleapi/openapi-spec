@@ -2692,6 +2692,7 @@ describe('downgradeSchemaV31ToV30', () => {
             Name: { anyOf: [{ oneOf: [texts, { ...texts, minItems: 1 }, none] }, none] },
             Either: { anyOf: [{ oneOf: [pet, text, none] }, none] },
             Any: { anyOf: [{ anyOf: [missing, text, none] }, none] },
+            Texts: { anyOf: [{ anyOf: [text, { ...text, format: 'email' }, none] }, none] },
             Objects: { anyOf: [{ anyOf: [pet, dog, none] }, none] },
             // The `oneOf` may reject null, where the pair takes it.
             Unknown: { anyOf: [{ oneOf: [missing, text, none] }, none] },
@@ -2726,6 +2727,14 @@ describe('downgradeSchemaV31ToV30', () => {
       Name: { anyOf: [{ oneOf: [texts, { ...texts, minItems: 1 }, onlyNull] }, onlyNull] },
       Either: { anyOf: [{ oneOf: [pet, text, onlyNull] }, onlyNull] },
       Any: { anyOf: [missing, text, onlyNull] },
+      Texts: {
+        type: 'string',
+        nullable: true,
+        anyOf: [
+          { ...text, nullable: true },
+          { ...text, format: 'email' },
+        ],
+      },
       Objects: { type: 'object', nullable: true, anyOf: [pet, dog, onlyNull] },
       Unknown: { anyOf: [{ oneOf: [missing, text, onlyNull] }, onlyNull] },
       Twice: { anyOf: [{ oneOf: [pet, dog, onlyNull, onlyNull] }, onlyNull] },

@@ -1777,7 +1777,10 @@ function dropOuterNull(schema: Record<string, unknown>, ctx: Context, isTarget: 
   ) {
     return
   }
-  const others = branches.filter((branch) => !isNullBranch(branch, inner))
+  // `typeUnion` lets a branch of an `anyOf` take null in place of a branch of its own.
+  const others = branches.filter(
+    (branch) => !isNullBranch(branch, inner) && !(key === 'anyOf' && takesNull(branch)),
+  )
   if (
     others.length === branches.length ||
     // A `oneOf` rejects null when two branches take it.
