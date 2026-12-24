@@ -193,7 +193,18 @@ const TYPE_KEYWORDS = new Map([
 ])
 
 // What a member of an `allOf` can hold for `joinChecks`, besides annotations. Null passes each.
-const SCALAR_CHECKS = new Set([...NUMBER_KEYWORDS, 'format', 'maxLength', 'minLength', 'pattern'])
+const CHECKS = new Set([
+  ...NUMBER_KEYWORDS,
+  'format',
+  'maxItems',
+  'maxLength',
+  'maxProperties',
+  'minItems',
+  'minLength',
+  'minProperties',
+  'pattern',
+  'uniqueItems',
+])
 
 const EVERY_TYPE = ['array', 'boolean', 'null', 'number', 'object', 'string']
 
@@ -1572,7 +1583,7 @@ function isCheck(member: unknown, type?: unknown): member is Record<string, unkn
     hasOnly(
       member,
       (name) =>
-        SCALAR_CHECKS.has(name) ||
+        CHECKS.has(name) ||
         isAnnotation(name) ||
         (type !== undefined && member.type === type && ['type', 'enum', 'nullable'].includes(name)),
     )

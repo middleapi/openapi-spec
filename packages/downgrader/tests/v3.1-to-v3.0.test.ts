@@ -1466,7 +1466,6 @@ describe('downgradeSchemaV31ToV30', () => {
       // Others stay, as does every member when a `$ref` points to one.
       const kept: OpenAPIV3_1.SchemaObject[] = [
         { type: 'string', allOf: [{ not: { pattern: 'a' } }] },
-        { type: 'array', items: {}, allOf: [{ minItems: 1 }] },
         {
           type: 'object',
           properties: {
@@ -1495,6 +1494,18 @@ describe('downgradeSchemaV31ToV30', () => {
           { maxLength: 9, description: 'd', allOf: [ref, { maxLength: 8 }] },
         ],
         [{ allOf: [{ minLength: 1 }, { maxLength: 2 }] }, { minLength: 1, maxLength: 2 }],
+        [
+          {
+            type: 'array',
+            items: ref,
+            allOf: [{ minItems: 1, maxItems: 2 }, { uniqueItems: true }],
+          },
+          { type: 'array', items: ref, minItems: 1, maxItems: 2, uniqueItems: true },
+        ],
+        [
+          { allOf: [ref, { minProperties: 1 }, { maxProperties: 2 }] },
+          { minProperties: 1, maxProperties: 2, allOf: [ref] },
+        ],
         [
           { title: 'T', allOf: [ref, { title: 'T' }] },
           { title: 'T', allOf: [ref] },
@@ -6501,7 +6512,7 @@ describe('downgradeSchemaV31ToV30', () => {
       properties: { kind: { type: 'string' } },
       additionalProperties: { type: 'string' },
       items: { type: 'string' },
-      allOf: [{ minProperties: 1 }],
+      allOf: [{ required: ['kind'] }],
       anyOf: [{ required: ['kind'] }],
       oneOf: [{ maxProperties: 4 }],
       not: { type: 'string' },
