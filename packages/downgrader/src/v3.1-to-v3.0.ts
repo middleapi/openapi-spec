@@ -1407,6 +1407,7 @@ function dropBranches(
       out,
       getRef(branch) === undefined || isEmptyRecord(out) ? branch : { allOf: kept },
     )
+    joinChecks(out)
   }
   return false
 }
@@ -1607,7 +1608,7 @@ function mergeNullable(
       (name) =>
         name !== 'enum' &&
         Object.hasOwn(other, name) &&
-        !(name === 'allOf' && (other.allOf as unknown[]).every(isCheck)),
+        !(name === 'allOf' && Array.isArray(other.allOf) && other.allOf.every(isCheck)),
     ) &&
     // A `type` beside the pair rejects the null that this one admits.
     Object.keys(other).every(

@@ -1406,6 +1406,13 @@ describe('downgradeSchemaV31ToV30', () => {
         pattern: 'a',
         allOf: [{ type: 'string', pattern: 'b' }],
       })
+      expect(
+        downgradeSchemaV31ToV30({ anyOf: [{ type: 'string', allOf: patterns }] }),
+      ).toStrictEqual({
+        type: 'string',
+        pattern: 'a',
+        allOf: [{ type: 'string', pattern: 'b' }],
+      })
       const nullable = {
         type: 'string',
         nullable: true,
@@ -5972,6 +5979,7 @@ describe('unusual input', () => {
           R: { $ref: 1 },
           U: { anyOf: [1, 2] },
           V: { anyOf: [1, { type: 'null' }] },
+          W: { anyOf: [{ type: 'string', allOf: 'x' }, { type: 'null' }] },
           N: { anyOf: [null, { const: 'a' }, { const: 'b' }] },
         },
       },
@@ -5988,6 +5996,7 @@ describe('unusual input', () => {
       R: {},
       U: { anyOf: [1, 2] },
       V: { anyOf: [1, onlyNull] },
+      W: { oneOf: [{ type: 'string', allOf: 'x' }, onlyNull] },
       N: { anyOf: [null, { type: 'string', enum: ['a', 'b'] }] },
     })
   })
