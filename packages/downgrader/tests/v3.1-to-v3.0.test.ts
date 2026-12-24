@@ -7189,6 +7189,7 @@ describe('unusual input', () => {
           V: { anyOf: [1, { type: 'null' }] },
           W: { anyOf: [{ type: 'string', allOf: 'x' }, { type: 'null' }] },
           N: { anyOf: [null, { const: 'a' }, { const: 'b' }] },
+          O: { anyOf: null, oneOf: [{ anyOf: [{ type: 'string' }, {}] }, { type: 'null' }] },
         },
       },
     }
@@ -7206,6 +7207,7 @@ describe('unusual input', () => {
       V: { anyOf: [1, onlyNull] },
       W: { oneOf: [{ type: 'string', allOf: 'x' }, onlyNull] },
       N: { anyOf: [null, { type: 'string', enum: ['a', 'b'] }] },
+      O: { anyOf: null, oneOf: [{ anyOf: [{ type: 'string' }, {}] }, onlyNull] },
     })
   })
 })

@@ -408,6 +408,16 @@ const DOCUMENT_FIELDS = defineFields({
 // segments, such as `#/%24defs/Pet`. The segment after `#/components/<type>/`
 // is a name, so a component named `items` is not one.
 function isInlined(ref: string, ctx: Context): boolean {
+  // Most name a schema component of the document, which stays.
+  const isNamed =
+    schemaRoot === undefined &&
+    ref.startsWith('#/components/schemas/') &&
+    ref.lastIndexOf('/') === 20 &&
+    !ref.includes('%')
+  return !isNamed && isReplaced(ref, ctx)
+}
+
+function isReplaced(ref: string, ctx: Context): boolean {
   let keywords = ref
   // Extensions pass through unconverted, so a target kept in one, as Stoplight
   // bundles files into `x-ext`, is converted where a `$ref` uses it.
@@ -647,13 +657,7 @@ function markLoose(schema: unknown): void {
 }
 
 function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
-  // Most name a component of the document, which stays.
-  const isNamed =
-    schemaRoot === undefined &&
-    ref.startsWith('#/components/schemas/') &&
-    ref.lastIndexOf('/') === 20 &&
-    !ref.includes('%')
-  if (isNamed || !isInlined(ref, ctx)) {
+  if (!isInlined(ref, ctx)) {
     // The schema before each `allOf`, `anyOf` or `oneOf` in the path.
     for (let at = ref.indexOf('Of/'); at !== -1; at = ref.indexOf('Of/', at + 1)) {
       branchTargets.add(resolvePointer(ref.slice(0, ref.lastIndexOf('/', at)), ctx))
@@ -1982,59 +1986,54 @@ function typeUnion(
 }
 
 // An `anyOf` of objects and null, as Pydantic writes one, gets `type: "object"`
-// and `nullable: true`, without which NSwag misses the null. A pair of null and a
-// union, as Zod nests them, becomes one union, since Kiota skips a union inside
-// another and then reads only null. It stays where the branches are neither all
-// objects nor of different types, as NSwag reads null only from such a pair, unless
-// it is an `anyOf` that a `$ref` points to. A `oneOf` of objects stays, as ogen
-// reads it only there.
-function joinNullable(
-  schema: Record<string, unknown>,
-  ctx: Context,
-  isTarget: boolean,
-  isBranchTarget: boolean,
-): void {
-  const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
-  const branches = schema[key]
-  if (!Array.isArray(branches) || schema.type !== undefined) {
-    return
-  }
-  const others = branches.slice(0, -1)
-  const [inner] = others
-  const areObjects = (items: unknown[]) => items.every((item) => isObject(item, ctx))
-  if (others.length > 1) {
-    if (key === 'anyOf' && areObjects(others)) {
-      Object.assign(schema, { type: 'object', nullable: true })
-    }
-  } else if (!isBranchTarget && isRecord(inner)) {
-    const { anyOf, oneOf, ...notes } = inner
-    const own = anyOf ?? oneOf
-    if (
-      !Array.isArray(own) ||
-      (anyOf !== undefined && oneOf !== undefined) ||
-      !hasOnly(notes, isAnnotation) ||
-      !hasOnly(schema, (name) => name === key || isAnnotation(name))
-    ) {
-      return
-    }
-    const joined = [...own, branches[1]]
-    if (anyOf !== undefined && areObjects(own)) {
-      delete schema[key]
-      Object.assign(schema, { ...notes, ...schema, type: 'object', nullable: true, anyOf: joined })
-    } else if (
-      (key === 'oneOf' || isTarget) &&
-      ((key === 'anyOf' && anyOf !== undefined) ||
-        (areDisjoint(own, ctx) &&
-          // Null twice, as for `oneOf: [nullable, null]`, is no null.
-          (oneOf === undefined || own.every((branch) => branchRejectsNull(branch, ctx)))))
-    ) {
-      Object.assign(schema, { ...notes, ...schema, [key]: joined })
-    }
+// and `nullable: true`, without which NSwag misses the null.
+function nullableObjects(schema: Record<string, unknown>, ctx: Context): void {
+  const { anyOf } = schema
+  if (
+    Array.isArray(anyOf) &&
+    anyOf.length > 2 &&
+    schema.type === undefined &&
+    anyOf.slice(0, -1).every((branch) => isObject(branch, ctx))
+  ) {
+    Object.assign(schema, { type: 'object', nullable: true })
   }
 }
 
-// A schema that takes only objects, or null too, by its `type` or that of an
-// `allOf` member, each read through one `$ref`.
+// A pair of null and a union, as Zod nests them, becomes one union, since Kiota
+// skips a union inside another and then reads only null. It stays where the
+// branches are neither all objects nor of different types, as NSwag reads null
+// only from such a pair, unless it is an `anyOf` that a `$ref` points to. A
+// `oneOf` of objects stays, as ogen reads it only there.
+function joinNullable(schema: Record<string, unknown>, ctx: Context, isTarget: boolean): void {
+  const key = Array.isArray(schema.anyOf) ? 'anyOf' : 'oneOf'
+  const [inner, nullBranch, ...rest] = schema[key] as unknown[]
+  if (!isRecord(inner) || rest.length > 0 || schema.type !== undefined) {
+    return
+  }
+  const { anyOf, oneOf, ...notes } = inner
+  const own = anyOf ?? oneOf
+  if (
+    !Array.isArray(own) ||
+    (anyOf !== undefined && oneOf !== undefined) ||
+    !hasOnly(notes, isAnnotation) ||
+    !hasOnly(schema, (name) => name === key || isAnnotation(name))
+  ) {
+    return
+  }
+  if (anyOf !== undefined && own.every((branch) => isObject(branch, ctx))) {
+    delete schema[key]
+    Object.assign(schema, { ...notes, ...schema, anyOf: [...own, nullBranch] })
+  } else if (
+    (key === 'oneOf' || isTarget) &&
+    ((key === 'anyOf' && anyOf !== undefined) ||
+      (areDisjoint(own, ctx) &&
+        // Null twice, as for `oneOf: [nullable, null]`, is no null.
+        (oneOf === undefined || own.every((branch) => branchRejectsNull(branch, ctx)))))
+  ) {
+    Object.assign(schema, { ...notes, ...schema, [key]: [...own, nullBranch] })
+  }
+}
+
 function isObject(schema: unknown, ctx: Context): boolean {
   const target = throughRef(schema, ctx)
   return (
@@ -2099,7 +2098,10 @@ function hasEnum(schema: unknown): boolean {
 // A `oneOf` rejects a value that two branches share.
 function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void {
   const branches = out[key] as unknown[]
-  const notes = enumNotes(out, branches)
+  const hasNotes = branches.some(
+    (branch) => isRecord(branch) && (branch.title ?? branch.description) !== undefined,
+  )
+  const notes = hasNotes ? enumNotes(out, branches) : undefined
   const merged = new Map<unknown, { enum: unknown[]; seen: Set<unknown> }>()
   const result: unknown[] = []
   for (const branch of branches) {
@@ -2510,7 +2512,11 @@ function finishSchema(
     out.enum = [...out.enum, null]
     loose = true
   }
-  if (repeatsType(schema, ctx)) {
+  if (
+    type !== undefined &&
+    (schema.anyOf ?? schema.oneOf) !== undefined &&
+    repeatsType(schema, ctx)
+  ) {
     delete out.type
   } else {
     convertType(out, type)
@@ -2592,12 +2598,14 @@ function isBareRef(value: Record<string, unknown>, ctx: Context): boolean {
 
 // Apart from `readNullPair`, since it runs for every schema.
 function nullPair(value: unknown): Record<string, unknown> | undefined {
-  const { type: own, nullable, allOf: members } = (value ?? {}) as Record<string, unknown>
-  return (members !== undefined ||
-    nullable === true ||
-    (own === 'null' && Object.keys(value as object).length > 1)) &&
-    isRecord(value)
-    ? readNullPair(value)
+  const { type, nullable, allOf } = (value ?? {}) as Record<string, unknown>
+  if ((type !== 'null' && nullable !== true && allOf === undefined) || !isRecord(value)) {
+    return undefined
+  }
+  const notes = allOf === undefined ? undefined : nullableNotes(allOf)
+  const isComposed = (value.$ref ?? allOf ?? value.anyOf ?? value.oneOf) !== undefined
+  return notes !== undefined || (isComposed && (nullable === true || type === 'null'))
+    ? readNullPair(value, notes)
     : undefined
 }
 
@@ -2607,11 +2615,10 @@ function nullPair(value: unknown): Record<string, unknown> | undefined {
 // null pass an `allOf` of a `$ref` and a nullable `type`, as zod-to-openapi
 // writes a nullable reference for Hono. All are read as the `anyOf` their
 // author meant.
-function readNullPair(value: Record<string, unknown>): Record<string, unknown> | undefined {
-  const notes = value.allOf === undefined ? undefined : nullableNotes(value.allOf)
-  if (value.type !== 'null' && value.nullable !== true && notes === undefined) {
-    return undefined
-  }
+function readNullPair(
+  value: Record<string, unknown>,
+  notes: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
   const {
     type,
     nullable: _,
@@ -2619,12 +2626,8 @@ function readNullPair(value: Record<string, unknown>): Record<string, unknown> |
   } = notes === undefined
     ? value
     : { ...notes, ...value, allOf: (value.allOf as unknown[]).slice(0, 1) }
-  const { $ref, allOf } = rest
-  const branches = rest.anyOf ?? rest.oneOf
-  if (
-    ($ref === undefined && allOf === undefined && branches === undefined) ||
-    (type !== 'null' && (type !== undefined || hasNullBranch(branches)))
-  ) {
+  const { allOf } = rest
+  if (type !== 'null' && (type !== undefined || hasNullBranch(rest.anyOf ?? rest.oneOf))) {
     return undefined
   }
   let pair = nullPairs.get(value)
@@ -3124,8 +3127,12 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         )
       if (!branchTargets.has(input) && dropBranches(schema, key, isSelf)) {
         const isTarget = refTargets.has(input)
-        // Only two enums can merge, which most unions, such as a nullable pair, lack.
-        if (schema.enum === undefined && (schema[key] as unknown[]).filter(hasEnum).length > 1) {
+        // Only two enums can merge, which most unions lack. Null alone is none.
+        const enums = (schema[key] as unknown[]).filter(hasEnum)
+        if (
+          schema.enum === undefined &&
+          enums.length > (isNullBranch(enums.at(-1), schema) ? 2 : 1)
+        ) {
           mergeEnums(schema, key)
         }
         if (schema.type !== undefined) {
@@ -3153,17 +3160,13 @@ function convertOnce(root: unknown, convert: Convert): unknown {
           typeUnion(schema, key, isBranchTarget)
         }
         const branches = schema.anyOf ?? schema.oneOf
-        // Most unions are a pair of a `$ref` and null, which has nothing to join, or
-        // have no null, which comes last.
-        if (
-          Array.isArray(branches) &&
-          (branches.length > 2 || isUnion(branches[0])) &&
-          isNullBranch(branches.at(-1), schema)
-        ) {
-          if (!isBranchTarget) {
+        // Most unions have no null, which comes last.
+        if (Array.isArray(branches) && isNullBranch(branches.at(-1), schema)) {
+          if (!isBranchTarget && branches.length === 2 && isUnion(branches[0])) {
             dropOuterNull(schema, ctx, isTarget)
+            joinNullable(schema, ctx, isTarget)
           }
-          joinNullable(schema, ctx, isTarget, isBranchTarget)
+          nullableObjects(schema, ctx)
         }
       } else if (!branchTargets.has(input)) {
         joinChecks(schema)
