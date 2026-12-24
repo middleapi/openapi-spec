@@ -150,10 +150,14 @@ We tried 7.28.
 - `csharp` does not compile a union with an `enum` in a branch.
 - `python-flask`, `python-aiohttp` and `scala-http4s` stop at a nullable string enum written inline, and `scala-http4s` also at a body or parameter that is only null.
 - `rust` does not compile a `oneOf` with an array whose `title` has a space.
+- `java`, `kotlin` and `go` read an integer with no `format`, such as `z.int()`, as 32-bit, and so does Kiota. `go` then does not compile one in a parameter, as its limits need 64 bits. `z.int().meta({ format: "int64" })` helps, but Hey API's Zod schemas read that as a `bigint`.
 - `java` does not compile an `anyOf` with a map in a branch, such as `extra` in the 400 response of a Litestar API.
 - `java` with `native` or `jersey3` rejects null in a tuple with a nullable member.
-- `java` does not compile a parameter that is a `$ref` to a string with two patterns, such as a named `z.string().regex(/a/).regex(/b/)`. Written inline it compiles.
+- `java` does not compile a parameter that is a `$ref` to a string with two patterns, such as a named `z.string().regex(/a/).regex(/b/)`, and `go` and `rust` no `$ref` to one at all. Written inline it compiles.
 - `php` reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one.
+- `php` reads a value of any other union, such as `z.union([z.string(), z.number()])`, as an empty object, and `dart` does not compile a union without an object.
+- `csharp` does not compile a `date` or `date-time` with a `pattern`, as Zod writes `z.iso.date()` and `z.iso.datetime()`, and `php` rejects every value of one.
+- `csharp`, `php`, `python` and `dart` fail on an array or map of arrays of an enum, such as `z.record(z.string(), z.array(z.enum(["a"])))`. With an `id` on the enum, `csharp` and `php` read it.
 - `ruby` rejects a whole number in a union with a number, such as `1` for `z.union([z.string(), z.number()])`.
 - `rust` and `go` do not compile an array item or map value that is a described `$ref` to an array or map, such as `z.array(Tags.describe("a"))`, where `Tags` is a named array. `kotlin` does not compile the map value. In 3.1, only the map value fails.
 - `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response.
@@ -188,6 +192,10 @@ We tried 7.28.
 - Writes a nullable string enum as `z.enum(["a", "b", null])`, which runs but does not type-check.
 - Leaves null out of a union branch with `nullable: true`, and out of a component with it, except where a bare `$ref` to that component is a property, a parameter, a body or a response.
 - Rejects `openapi: 3.1.2`, so set `3.1.1` to give it 3.1.
+
+### Orval 8.55
+
+- Its Zod client calls `.nullable().regex()` for a nullable string with two patterns, such as `z.string().regex(/a/).regex(/b/).nullable()`, so the file it writes throws on import.
 
 ### progenitor (3.0 only)
 
