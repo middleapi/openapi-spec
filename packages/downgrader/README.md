@@ -226,7 +226,7 @@ An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as
 | ------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
 | Has a single `type`                                                | That branch with `nullable: true`, and null in its `enum` when it has one.   |
 | Accepts every value, such as `{}`                                  | The union is removed, and the branch's annotations stay.                     |
-| A `$ref` to a schema that already admits null                      | In an `anyOf` with nothing beside it, the `$ref` alone.                      |
+| A `$ref` to a schema that already admits null                      | In an `anyOf`, the `$ref`, or an `allOf` of it beside annotations.           |
 | Anything else, such as a `$ref`, an `allOf` of objects, or a union | Both branches stay, as a `oneOf` when the other one is known to reject null. |
 
 - A nullable `type` that only repeats those of the pair beside it, as SmallRye writes, is removed.

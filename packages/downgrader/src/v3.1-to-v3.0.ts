@@ -175,7 +175,7 @@ const maybeOnlyNull: Record<string, unknown>[] = []
 // Converted schemas with a `default`, whose `type` a union may still give.
 const withDefault: Record<string, unknown>[] = []
 
-// Pairs of null and a `$ref` that became the `$ref` alone, with their branches.
+// Pairs of null and a `$ref` that became the `$ref`, with their branches.
 const collapsedPairs: [schema: Record<string, unknown>, anyOf: unknown[]][] = []
 
 // The 3.0 keywords that apply only to one type, which `convertType` moves into
@@ -1734,16 +1734,16 @@ function mergeNullable(
       delete out.anyOf
     } else if (
       ref !== undefined &&
-      Object.keys(out).length === 1 &&
+      hasOnly(out, (name) => name === 'anyOf' || isAnnotation(name)) &&
       admitsNull(resolvePointer(ref, ctx))
     ) {
       // GitHub writes a nullable reference this way to a schema that already
       // admits null, and Zod and Pydantic to a nullable one, which 3.0 writes as
-      // the `$ref` alone. NSwag reads the pair as an empty class, and
-      // oapi-codegen as a union.
+      // the `$ref` alone, or as an `allOf` of it beside annotations. NSwag reads
+      // the pair as an empty class, and oapi-codegen as a union.
       collapsedPairs.push([out, out.anyOf as unknown[]])
       delete out.anyOf
-      out.$ref = ref
+      Object.assign(out, isEmptyRecord(out) ? { $ref: ref } : { allOf: [{ $ref: ref }] })
     }
   }
 }
@@ -2621,17 +2621,22 @@ function convertDocument(value: unknown, ctx: Context): unknown {
   return convertObject(value, ctx, DOCUMENT_FIELDS, finishDocument)
 }
 
-// A chain of `$ref`s from `schema` that comes back to it. 3.0 has no `$ref`
-// with siblings, so each is bare.
+// The `$ref` of a converted schema, which 3.0 puts in an `allOf` beside siblings.
+function aliasRef(schema: unknown): string | undefined {
+  const [member] = isRecord(schema) && Array.isArray(schema.allOf) ? schema.allOf : [schema]
+  return getRef(member)
+}
+
+// A chain of `$ref`s from `schema` that comes back to it.
 function leadsBack(schema: Record<string, unknown>, ctx: Context): boolean {
   const seen = new Set<string>()
-  for (let ref = getRef(schema); ref !== undefined && !seen.has(ref);) {
+  for (let ref = aliasRef(schema); ref !== undefined && !seen.has(ref);) {
     seen.add(ref)
     const next = resolvePointer(ref, ctx)
     if (next === schema) {
       return true
     }
-    ref = getRef(next)
+    ref = aliasRef(next)
   }
   return false
 }
@@ -2817,6 +2822,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
       const outCtx = createContext(out)
       for (const [schema, anyOf] of collapsedPairs.filter(([item]) => leadsBack(item, outCtx))) {
         delete schema.$ref
+        delete schema.allOf
         schema.anyOf = anyOf
       }
     }
