@@ -549,17 +549,15 @@ function toSegment(text: string, index: number): Pattern {
 /**
  * Whether a decoded segment matches a param, with a non-empty value
  * between its texts. It slices nothing, as most segments it checks fail. The
- * chars at the end and start of `before` rule out most params fast, as
- * Microsoft Graph's 113 at `/reports` share a long start, and those like
- * `user-{id}` and `org-{id}` share their end. `lastIndexOf` from 0 beats V8's
- * `startsWith`, which compares a char at a time.
+ * last char of `before` rules out most params fast, as Microsoft Graph's 113 at
+ * `/reports` share a long start. `lastIndexOf` from 0 beats V8's `startsWith`,
+ * which compares a char at a time.
  */
 function matchesParam({ before, after }: RouteParam, segment: string): boolean {
   return (
     segment.length - after.length > before.length &&
     (before === '' ||
       (segment[before.length - 1] === before[before.length - 1] &&
-        segment[0] === before[0] &&
         segment.lastIndexOf(before, 0) === 0)) &&
     segment.endsWith(after)
   )
