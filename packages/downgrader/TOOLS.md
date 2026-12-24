@@ -75,6 +75,7 @@ Four shapes come up often:
 - Reads a property that several objects of a union share, such as a tag, with one of their enums, so it drops the tag of a value from the others. Python, C#, Java and TypeScript do this for an `anyOf`, TypeScript also for a `oneOf`, and Python for a `oneOf` inside another union.
 - Reads an array of a union of scalars, such as FastAPI's `loc`, as an array of the first type by name, so it throws on the others. From 3.1 it reads the first branch's type instead.
 - Reads an array of `format: byte` strings, such as `z.array(z.base64())`, as one byte array.
+- The TypeScript generator stops at a union with a `$ref` to an enum, from 3.1 too.
 
 ### Kubb
 
