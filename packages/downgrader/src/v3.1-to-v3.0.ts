@@ -1105,9 +1105,11 @@ function convertType(out: Record<string, unknown>, type: unknown): void {
       }),
       ...(nullable ? [onlyNull()] : []),
     ])
-    delete out.enum
-    for (const key of [...TYPE_KEYWORDS.values()].flat()) {
-      delete out[key]
+    // Deleting a key slows an object down, also one that it lacks.
+    for (const key of ['enum', ...TYPE_KEYWORDS.values()].flat()) {
+      if (out[key] !== undefined) {
+        delete out[key]
+      }
     }
   } else if (nullable) {
     // 3.0 has no null type, so only null may match, and an `enum` without it matches nothing.
