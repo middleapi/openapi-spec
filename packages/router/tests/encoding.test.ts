@@ -19,6 +19,23 @@ describe('percent-encoding', () => {
     })
   })
 
+  it('decodes the last segments of long routes and requests', () => {
+    const router = routerOf(
+      '/a/long/static/path/caf%C3%A9',
+      '/a/long/static/path/x%2Fy',
+      '/a/long/{b}/path/%C3%A9{c}%C3%A9',
+      '/a/long/{+rest}',
+    )
+
+    expectMatches(router, {
+      '/a/long/static/path/café': ['/a/long/static/path/caf%C3%A9'],
+      '/a/long/static/path/x%2fy': ['/a/long/static/path/x%2Fy'],
+      '/a/long/1/path/é2é': ['/a/long/{b}/path/%C3%A9{c}%C3%A9', { b: '1', c: '2' }],
+      '/a/long/catch-all/path/a%20b': ['/a/long/{+rest}', { rest: 'catch-all/path/a b' }],
+      '/a/long/x%2Fy/path/a%20b': ['/a/long/{+rest}', { rest: 'x/y/path/a b' }],
+    })
+  })
+
   it('keeps a whole segment as written when any of its escapes is malformed', () => {
     const router = routerOf('/v/{value}', '/files/{+path}')
 
