@@ -216,7 +216,7 @@ We tried 7.29.
 
 ### Speakeasy
 
-- Reads the null branch by its type, so a nullable `$ref` should also take any boolean. We last tried it with the string of 0.11, when a nullable union with a string became `any`.
+- Read the string null branch of 0.11 as any string, and a nullable union of scalars with a string as `any`. We have not tried the boolean one.
 - Fails on a recursive component with a property that is the null branch alone.
 
 ### Swagger Codegen 3.0.86 (3.0 only)
