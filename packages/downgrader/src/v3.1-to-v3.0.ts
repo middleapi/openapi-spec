@@ -1769,16 +1769,14 @@ function branchRejectsNull(branch: unknown, ctx: Context): boolean {
 // `stop`, gives way to the union. Kiota skips a union inside another, and ogen
 // stops at one.
 function dropOuterNull(schema: Record<string, unknown>, ctx: Context, isTarget: boolean): void {
-  // Null is the last branch.
-  const [inner, none] = Array.isArray(schema.anyOf) ? (schema.anyOf as unknown[]) : []
-  if (!isRecord(inner)) {
+  const [inner, ...rest] = Array.isArray(schema.anyOf) ? (schema.anyOf as unknown[]) : []
+  if (!isRecord(inner) || rest.length > 1) {
     return
   }
   const key = inner.anyOf === undefined ? 'oneOf' : 'anyOf'
   const branches = inner[key]
   if (
     !Array.isArray(branches) ||
-    !isNullBranch(none, schema) ||
     !hasOnly(schema, (name) => name === 'anyOf' || isAnnotation(name)) ||
     !hasOnly(
       inner,
@@ -1911,9 +1909,7 @@ function joinNullable(
 ): void {
   const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
   const branches = schema[key]
-  // Null is the last branch.
-  const none: unknown = Array.isArray(branches) ? branches.at(-1) : undefined
-  if (!Array.isArray(branches) || schema.type !== undefined || !isNullBranch(none, schema)) {
+  if (!Array.isArray(branches) || schema.type !== undefined) {
     return
   }
   const others = branches.slice(0, -1)
@@ -1930,7 +1926,7 @@ function joinNullable(
     hasOnly(inner, (name) => name === 'anyOf' || isAnnotation(name)) &&
     hasOnly(schema, (name) => name === key || isAnnotation(name))
   ) {
-    const joined = [...inner.anyOf, none]
+    const joined = [...inner.anyOf, branches[1]]
     const { anyOf: _, ...notes } = inner
     if (areObjects(inner.anyOf)) {
       delete schema[key]
@@ -2987,8 +2983,13 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         const isTarget = refTargets.has(input)
         typeUnion(schema, key, isBranchTarget)
         const branches = schema.anyOf ?? schema.oneOf
-        // Most unions are a pair of a `$ref` and null, which has nothing to join.
-        if (Array.isArray(branches) && (branches.length > 2 || isUnion(branches[0]))) {
+        // Most unions are a pair of a `$ref` and null, which has nothing to join, or
+        // have no null, which comes last.
+        if (
+          Array.isArray(branches) &&
+          (branches.length > 2 || isUnion(branches[0])) &&
+          isNullBranch(branches.at(-1), schema)
+        ) {
           if (!isBranchTarget) {
             dropOuterNull(schema, ctx, isTarget)
           }
