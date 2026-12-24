@@ -1331,7 +1331,6 @@ describe('downgradeSchemaV31ToV30', () => {
         'deprecated': true,
         'externalDocs': { url: 'https://example.com' },
         'readOnly': true,
-        'writeOnly': true,
         'xml': { name: 'b' },
         'x-a': 1,
       }
@@ -6882,6 +6881,16 @@ describe('downgradeSchemaV31ToV30', () => {
       }
       expect(reads({ propertyNames: { pattern: '^a' } })).toBe(reads({}))
     })
+  })
+
+  it('drops writeOnly beside readOnly, as 3.0 forbids both', () => {
+    expect(
+      downgradeSchemaV31ToV30({ type: ['string', 'null'], readOnly: true, writeOnly: true }),
+    ).toEqual({ type: 'string', nullable: true, readOnly: true })
+    const writeOnly = { type: 'string', readOnly: false, writeOnly: true } as const
+    expect(downgradeSchemaV31ToV30(writeOnly)).toEqual(writeOnly)
+    const readOnly = { type: 'string', readOnly: true, writeOnly: false } as const
+    expect(downgradeSchemaV31ToV30(readOnly)).toEqual(readOnly)
   })
 
   it('drops an empty required, which 3.0 forbids', () => {
