@@ -2962,7 +2962,7 @@ describe('downgradeSchemaV31ToV30', () => {
 
   it('keeps a pair of null and a union whose type rejects its null', () => {
     const none: OpenAPIV3_1.SchemaObject = { type: 'null' }
-    const inner: OpenAPIV3_1.SchemaObject = { type: 'object', oneOf: [{ minProperties: 1 }, none] }
+    const inner: OpenAPIV3_1.SchemaObject = { type: 'object', anyOf: [{ minProperties: 1 }, none] }
     expect(
       downgradeSpecV31ToV30({
         openapi: '3.1.2',
@@ -2975,7 +2975,7 @@ describe('downgradeSchemaV31ToV30', () => {
         },
       }).components!.schemas!.A,
     ).toEqual({
-      anyOf: [{ type: 'object', oneOf: [{ minProperties: 1 }, onlyNull] }, onlyNull],
+      anyOf: [{ type: 'object', anyOf: [{ minProperties: 1 }, onlyNull] }, onlyNull],
     })
   })
 
