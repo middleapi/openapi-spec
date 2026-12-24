@@ -314,28 +314,26 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   if (UNUSUAL_BRACE.test(prefix)) {
     rejectParams(prefix)
   }
-  const head: Pattern[] = []
-  // `text` is the prefix's first `literals` segments, up to one that is not
-  // literal, is empty, or has `/` or `%` once decoded, so a path that starts
-  // with it has nothing there to decode. A loop, unlike a new callback, adds no
-  // function for a cold start to compile.
+  // `text` is the prefix's first segments, up to one that is not literal, is
+  // empty, or has `/` or `%` once decoded, so a path that starts with it has
+  // nothing there to decode. `rest` is those after it, none for most prefixes,
+  // and `head` is all of them.
   let text = ''
-  let literals = 0
+  const rest: Pattern[] = []
+  const head: Pattern[] = []
 
+  // A loop, unlike a new callback, adds no function for a cold start to compile.
   for (const segment of trimTrailingSlash(prefix).split('/').slice(1).map(toSegment)) {
-    if (typeof segment === 'string') {
-      if (literals === head.length && /^[^/%]+$/.test(segment)) {
-        text += '/' + segment
-        literals++
-      }
-    } else if (segment.catchAll) {
+    if (typeof segment !== 'string' && segment.catchAll) {
       break
     }
     head.push(segment)
+    if (typeof segment === 'string' && rest.length === 0 && /^[^/%]+$/.test(segment)) {
+      text += '/' + segment
+    } else {
+      rest.push(segment)
+    }
   }
-
-  // The segments after `text`, none for most prefixes.
-  const rest = head.slice(literals)
 
   // oRPC tests each pending lazy router's prefix on every request, so the
   // literal start is compared as text first. The char that must follow it is
