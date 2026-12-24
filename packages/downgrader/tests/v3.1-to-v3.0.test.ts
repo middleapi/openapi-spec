@@ -2291,26 +2291,99 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
-  it('types a union of consts of one type, as OpenSearch writes a documented enum', () => {
+  it('merges a union of documented consts into one enum, as Discord and OpenSearch write it', () => {
     expect(
       downgradeSchemaV31ToV30({
-        anyOf: [{ type: 'string', const: 'a', description: 'A' }, { const: 'b' }],
+        type: 'integer',
+        description: 'Level',
+        oneOf: [
+          { const: 0, title: 'Low', description: 'Can wait' },
+          { const: 1, title: 'High', description: 'Level' },
+        ],
       }),
-    ).toEqual({
-      anyOf: [
-        { type: 'string', enum: ['a'], description: 'A' },
-        { type: 'string', enum: ['b'] },
-      ],
-      type: 'string',
+    ).toStrictEqual({
+      'type': 'integer',
+      'description': 'Level',
+      'enum': [0, 1],
+      'x-enum-varnames': ['Low', 'High'],
+      'x-enum-descriptions': ['Can wait', ''],
     })
+    expect(
+      downgradeSchemaV31ToV30({
+        oneOf: [{ const: 'a', title: 'A' }, { const: 'b', title: 'B' }, { type: 'null' }],
+      }),
+    ).toStrictEqual({
+      'type': 'string',
+      'enum': ['a', 'b', null],
+      'nullable': true,
+      'x-enum-varnames': ['A', 'B'],
+    })
+    // schemars writes the values with no description as one enum.
+    expect(
+      downgradeSchemaV31ToV30({
+        oneOf: [
+          { type: 'string', enum: ['a', 'b'] },
+          { const: 'c', description: 'C' },
+        ],
+      }),
+    ).toStrictEqual({
+      'type': 'string',
+      'enum': ['a', 'b', 'c'],
+      'x-enum-descriptions': ['', '', 'C'],
+    })
+    // Titles that cannot name every value in code describe it.
+    for (const title of ['Very high', 'Low', 'None', 'True', 'Self', 'class', undefined]) {
+      expect(
+        downgradeSchemaV31ToV30({
+          anyOf: [
+            { const: 0, title: 'Low' },
+            { const: 1, title },
+          ],
+        }),
+      ).toStrictEqual({
+        'type': 'integer',
+        'enum': [0, 1],
+        'x-enum-descriptions': ['Low', title ?? ''],
+      })
+    }
+    expect(
+      downgradeSchemaV31ToV30({
+        'x-enum-varnames': ['First', 'Second'],
+        'oneOf': [
+          { const: 'a', title: 'A' },
+          { const: 'b', title: 'B' },
+        ],
+      }),
+    ).toStrictEqual({
+      'type': 'string',
+      'enum': ['a', 'b'],
+      'x-enum-varnames': ['First', 'Second'],
+    })
+    // A value twice would shift the descriptions.
+    expect(
+      downgradeSchemaV31ToV30({
+        anyOf: [{ const: 'a', description: 'A' }, { const: 'a' }, { const: 'b' }],
+      }),
+    ).toHaveProperty('anyOf')
+    // So would a value that stays in a branch of its own.
+    for (const other of [{ const: 'b', default: 'b' }, { const: 1 }]) {
+      expect(
+        Object.values(
+          downgradeSchemaV31ToV30({ anyOf: [{ const: 'a', description: 'A' }, other] }),
+        )[0],
+      ).toContainEqual({ type: 'string', enum: ['a'], description: 'A' })
+    }
+  })
+
+  it('types a union of strings or numbers', () => {
     // Zod nests a union for each `.or()`.
     const ab: OpenAPIV3_1.SchemaObject = {
       anyOf: [{ const: 'a', description: 'A' }, { const: 'b' }],
     }
     expect(downgradeSchemaV31ToV30({ anyOf: [ab, { const: 'c' }] })).toEqual({
       anyOf: [
-        { type: 'string', enum: ['a'], description: 'A' },
-        { type: 'string', enum: ['b', 'c'] },
+        { 'type': 'string', 'enum': ['a', 'b'], 'x-enum-descriptions': ['A', ''] },
+        { type: 'string', enum: ['c'] },
       ],
       type: 'string',
     })
@@ -2320,12 +2393,10 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({
       anyOf: [
         {
-          anyOf: [
-            { type: 'string', enum: ['a'], description: 'A' },
-            { type: 'string', enum: ['b'] },
-          ],
-          type: 'string',
-          description: 'AB',
+          'type': 'string',
+          'enum': ['a', 'b'],
+          'x-enum-descriptions': ['A', ''],
+          'description': 'AB',
         },
         { type: 'string', enum: ['c'] },
       ],
@@ -2450,12 +2521,12 @@ describe('downgradeSchemaV31ToV30', () => {
     // An enum with another keyword, or with no `type`, stays.
     expect(
       downgradeSchemaV31ToV30({
-        anyOf: [{ const: 'a' }, { const: 'b', description: 'B' }, { const: 'c' }, { type: 'null' }],
+        anyOf: [{ const: 'a' }, { const: 'b', default: 'b' }, { const: 'c' }, { type: 'null' }],
       }),
     ).toEqual({
       anyOf: [
         { type: 'string', enum: ['a', 'c'] },
-        { description: 'B', type: 'string', enum: ['b'] },
+        { default: 'b', type: 'string', enum: ['b'] },
         onlyNull,
       ],
       type: 'string',
