@@ -332,6 +332,8 @@ describe('a catch-all param with text around it', () => {
       '/f/{+p}/x/{id}',
       '/f/{+p}/{id}/log',
       '/f/{+p}:run/log',
+      '/f/x{+p}',
+      '/f/x{+p}!',
     ] as const
 
     for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
@@ -343,6 +345,8 @@ describe('a catch-all param with text around it', () => {
         '/f/1/x/2:run': ['/f/{+p}:run', { p: '1/x/2' }],
         '/f/1/2/log': ['/f/{+p}/{id}/log', { p: '1', id: '2' }],
         '/f/1/2:run/log': ['/f/{+p}:run/log', { p: '1/2' }],
+        '/f/x1/2': ['/f/{+p}/{id}', { p: 'x1', id: '2' }],
+        '/f/x1/2!': ['/f/x{+p}!', { p: '1/2' }],
       })
     }
   })
