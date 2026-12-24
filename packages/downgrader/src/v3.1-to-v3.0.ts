@@ -140,25 +140,18 @@ const scalarUnions = new Set<unknown>()
 // What `nullPair` made of each schema, so one met again converts once.
 const nullPairs = new Map<object, Record<string, unknown>>()
 
-// Converted schemas with an `anyOf` or `oneOf` of several branches, for
-// `mergeEnums` and `mergeNullable`. They run once the whole input is converted,
+// Converted schemas with an `anyOf`, `oneOf` or `allOf`, for `mergeEnums`,
+// `mergeNullable` and `joinChecks`. They run once the whole input is converted,
 // since a cycle can meet a branch before its conversion is done.
-const nullableUnions: {
+const composed: {
   readonly schema: Record<string, unknown>
   readonly input: object
-  readonly key: 'anyOf' | 'oneOf'
+  readonly key: 'anyOf' | 'oneOf' | 'allOf'
 }[] = []
 
 // Input schemas whose `allOf`, `anyOf` or `oneOf` a `$ref` kept as written
 // points into. They keep every branch, so the `$ref` still resolves to the same one.
 const branchTargets = new Set<unknown>()
-
-// Converted schemas with an `allOf`, whose empty members, such as one that
-// held only the `if` and `then` 3.0 lacks, match every value, and Redocly
-// warns on them. They are removed once the whole input is converted, since a
-// cycle can meet a member before its conversion is done, and `mergeNullable`
-// can empty one, as an `anyOf` of such a member and null.
-const allOfSchemas: { readonly schema: Record<string, unknown>; readonly input: object }[] = []
 
 // Input schemas a `$ref` kept as written points to, for `scalarOneOf`.
 const refTargets = new Set<unknown>()
@@ -689,7 +682,7 @@ function convertTuple(
   } else {
     // Merged like any other `anyOf` once the whole input is converted.
     const union = { anyOf: [first, ...rest] }
-    nullableUnions.push({ schema: union, input: prefixItems, key: 'anyOf' })
+    composed.push({ schema: union, input: prefixItems, key: 'anyOf' })
     out.items = union
   }
   return closed && rest.length === 0 && !isLoose(first)
@@ -1569,8 +1562,9 @@ function hasTypeOf(member: unknown, schema: Record<string, unknown>): boolean {
 // generators read as a value of any type. Zod's `.and()` and TypeBox's
 // `Intersect` write the `type` in each member instead, which NSwag and Kiota
 // read as a class. Each joins the schema when none of its keywords is taken
-// there, and gets the schema's `type` when one is. Empty members go, whatever
-// the `type`.
+// there, and gets the schema's `type` when one is. Empty members, such as one
+// that held only the `if` and `then` 3.0 lacks, match every value and go, whatever
+// the `type`, since Redocly warns on them.
 function joinChecks(schema: Record<string, unknown>): void {
   const { allOf } = schema
   if (!Array.isArray(allOf)) {
@@ -1741,25 +1735,35 @@ function valueType(value: unknown): string {
   return isRecord(value) ? 'object' : 'string'
 }
 
-// The `type` of a union whose branches are all enums of that one `type`, or
-// such unions, as a union of `const`s becomes, and as Zod nests one for each
-// `.or()`. A branch with `nullable` lets null through.
-function enumUnionType(branches: unknown): string | undefined {
-  if (!Array.isArray(branches) || branches.length < 2) {
-    return undefined
+// NSwag reads a union of strings with no `type` beside it, as Zod writes an
+// email or an empty string and OpenSearch a documented enum, as an empty class
+// or as a type it never defines, and oapi-codegen as a union it wraps. So a union
+// of one scalar type, or of that and null, gets the `type` its branches have.
+// Beside a file or a lone `enum`, Orval would read that `type` alone.
+function typeUnion(schema: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void {
+  const branches = schema[key]
+  if (!Array.isArray(branches) || schema.type !== undefined) {
+    return
   }
-  const [first] = branches
-  const type = isRecord(first) ? first.type : undefined
-  return typeof type === 'string' &&
-    branches.every(
+  const others = branches.filter((branch) => !isNullBranch(branch, schema))
+  const [first] = others
+  if (
+    others.length > (hasEnum(first) ? 1 : 0) &&
+    isRecord(first) &&
+    (isCheckedType(first.type) || first.type === 'boolean') &&
+    others.every(
       (branch) =>
         isRecord(branch) &&
-        branch.type === type &&
+        branch.type === first.type &&
         branch.nullable !== true &&
-        (Array.isArray(branch.enum) || enumUnionType(branch.anyOf ?? branch.oneOf) === type),
+        branch.format !== 'binary',
     )
-    ? type
-    : undefined
+  ) {
+    schema.type = first.type
+    if (others.length < branches.length) {
+      schema.nullable = true
+    }
+  }
 }
 
 function hasEnum(schema: unknown): boolean {
@@ -2097,9 +2101,6 @@ function finishSchema(
     !includesJson(schema.enum, schema.const)
   const lost = isRare && finishRare(out, schema, ctx)
   let loose = loosen(out, schema, ctx) || lost || constOutsideEnum
-  if (Array.isArray(out.allOf)) {
-    allOfSchemas.push({ schema: out, input: schema })
-  }
   // Written 3.0-style in a 3.1 document, `nullable` can only mean what it means
   // in 3.0.
   let { type } = schema
@@ -2144,13 +2145,6 @@ function finishSchema(
       out.enum = values
     }
   }
-  // NSwag reads a union of enums with no `type` beside it, as Zod writes a
-  // union of literals and OpenSearch a documented enum, as an empty class or
-  // as a type it never defines. Every branch already has that `type`.
-  const unionType = out.type === undefined ? enumUnionType(out.anyOf ?? out.oneOf) : undefined
-  if (unionType !== undefined) {
-    out.type = unionType
-  }
   // zod-to-openapi writes a nullable extended reference for Hono as a `$ref` and
   // a nullable schema. Code generators read `nullable` only beside the `allOf`,
   // where it says no more than that schema does.
@@ -2169,10 +2163,13 @@ function finishSchema(
   }
   // Two named reads, as reading `out[key]` in a loop here costs a few percent of a conversion.
   if (Array.isArray(out.anyOf)) {
-    nullableUnions.push({ schema: out, input: schema, key: 'anyOf' })
+    composed.push({ schema: out, input: schema, key: 'anyOf' })
   }
   if (Array.isArray(out.oneOf)) {
-    nullableUnions.push({ schema: out, input: schema, key: 'oneOf' })
+    composed.push({ schema: out, input: schema, key: 'oneOf' })
+  }
+  if (Array.isArray(out.allOf)) {
+    composed.push({ schema: out, input: schema, key: 'allOf' })
   }
   if (loose) {
     LOOSE.add(out)
@@ -2659,7 +2656,10 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         refTargets.add(pair)
       }
     }
-    for (const { schema, input, key } of nullableUnions) {
+    for (const { schema, input, key } of composed) {
+      if (key === 'allOf') {
+        continue
+      }
       const isSelf = (ref: string | undefined): boolean =>
         ref !== undefined &&
         resolvePointer(ref, ctx) === input &&
@@ -2686,8 +2686,12 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         }
       }
     }
-    for (const { schema, input } of allOfSchemas) {
-      if (!branchTargets.has(input)) {
+    // Inner schemas come first, so a union reads the `type` that an `allOf` in it
+    // got, and an `allOf` that of a union.
+    for (const { schema, input, key } of composed) {
+      if (key !== 'allOf') {
+        typeUnion(schema, key)
+      } else if (!branchTargets.has(input)) {
         joinChecks(schema)
       }
     }
@@ -2727,11 +2731,10 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     return out
   } finally {
     // Cleared even when conversion throws, so nothing keeps the input alive.
-    nullableUnions.length = 0
+    composed.length = 0
     maybeOnlyNull.length = 0
     withDefault.length = 0
     branchTargets.clear()
-    allOfSchemas.length = 0
     refTargets.clear()
     cutHolders.clear()
     collapsedPairs.length = 0
