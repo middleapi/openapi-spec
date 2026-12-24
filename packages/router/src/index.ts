@@ -248,10 +248,6 @@ export class Router<T> {
       return undefined
     }
 
-    if (root.pending !== undefined) {
-      expand(root, root.pending, 1)
-    }
-
     const segments = split(decoded, encoded && decoded === path)
     const found = find(root, segments, 1)
 
@@ -607,6 +603,10 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
     return node.route
   }
 
+  if (node.pending !== undefined) {
+    expand(node, node.pending, index)
+  }
+
   const segment = segments[index]!
 
   // Comparing with an only literal is cheaper than hashing the segment.
@@ -621,12 +621,6 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
     if (route !== undefined) {
       return route
     }
-  }
-
-  // Routes wait here only before a param, so any literal child beats them, and
-  // they can wait until it fails.
-  if (node.pending !== undefined) {
-    expand(node, node.pending, index)
   }
 
   if (node.templates !== undefined) {
