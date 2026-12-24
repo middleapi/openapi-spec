@@ -74,10 +74,10 @@ Four shapes come up often:
 
 ### Kubb
 
-- Leaves null out of an array item, a map value, or a union branch with `nullable: true`, and Kubb 5 also out of a nullable file.
-- Its Zod plugin makes each object `$ref` in a `oneOf` strict, so a nullable `$ref` rejects keys the schema does not list.
-- Types a `$ref` with siblings in a map value as `unknown`, or drops it from a `oneOf` there.
-- Reads an array `const`, such as `["raw"]`, as an array of an enum of its items.
+- Kubb 4.39 reads the null branch as `never`, so a nullable `$ref` leaves null out. From 3.1 it keeps the null.
+- Kubb 4.39 leaves null out of the type of an array item, and out of a union branch with `nullable: true`.
+- Kubb 5.43 leaves null out of a nullable file. Its Zod plugin also leaves null out of a map value, and makes each object `$ref` in a `oneOf` strict, so a nullable `$ref` rejects keys the schema does not list.
+- Types an array `const`, such as `["raw"]`, as an enum of its items.
 
 ### Modelina 5
 
