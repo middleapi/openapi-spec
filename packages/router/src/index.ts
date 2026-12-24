@@ -398,33 +398,25 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
   // to, as routes added one after the other often share it.
   let part: string | undefined
   let segment!: Pattern
-  let child: Node<T> | undefined
+  let child!: Node<T>
 
   for (let p = 0; p < pending.length; p += 3) {
-    const path = pending[p]
-    const parts = typeof path === 'string' ? trimTrailingSlash(path).split('/') : (path as string[])
+    // Only the root's, at 1, are not split yet.
+    const parts =
+      index === 1 ? trimTrailingSlash(pending[p] as string).split('/') : (pending[p] as string[])
     const data = pending[p + 1] as T
     let params = pending[p + 2] as RouteParam[] | undefined
 
     if (part !== parts[index]) {
       part = parts[index]!
       segment = toSegment(part, index)
-      child = undefined
-    }
-
-    if (typeof segment !== 'string') {
-      ;(params ??= []).push(segment)
-      if (segment.catchAll) {
-        addCatchAll(node, parts, index, data, params, segment)
-        continue
-      }
-    }
-
-    if (child === undefined) {
       if (typeof segment !== 'string') {
-        child = segment.key
-          ? insert((node.templates ??= []), { ...segment, node: { ...EMPTY_NODE } }).node
-          : (node.param ??= { ...EMPTY_NODE })
+        // A catch-all param leads to no child.
+        if (!segment.catchAll) {
+          child = segment.key
+            ? insert((node.templates ??= []), { ...segment, node: { ...EMPTY_NODE } }).node
+            : (node.param ??= { ...EMPTY_NODE })
+        }
       } else if (node.literalNode === undefined) {
         node.literal = segment
         node.literalNode = child = { ...EMPTY_NODE }
@@ -434,6 +426,14 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
         node.literal = undefined
         child = node.literals.get(segment) ?? { ...EMPTY_NODE }
         node.literals.set(segment, child)
+      }
+    }
+
+    if (typeof segment !== 'string') {
+      ;(params ??= []).push(segment)
+      if (segment.catchAll) {
+        addCatchAll(node, parts, index, data, params, segment)
+        continue
       }
     }
 
