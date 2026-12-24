@@ -2387,6 +2387,15 @@ describe('downgradeSchemaV31ToV30', () => {
       'enum': ['a', 'b'],
       'x-enum-varnames': ['First', 'Second'],
     })
+    const malformed = {
+      oneOf: [
+        { const: 'a', title: ['A'] },
+        { const: 'b', title: 'B' },
+      ],
+    }
+    expect(
+      downgradeSchemaV31ToV30(malformed as unknown as OpenAPIV3_1.SchemaObject),
+    ).not.toHaveProperty('x-enum-varnames')
     // A value twice would shift the descriptions.
     expect(
       downgradeSchemaV31ToV30({
