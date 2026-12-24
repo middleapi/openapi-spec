@@ -83,6 +83,12 @@ describe('createPrefixMatcher', () => {
       '/o/a/b/1/cx/d': false,
       '/o/a/b/1/c/dx': false,
     })
+    expectPrefix('/api/v1/users', {
+      '/api/v1/users': true,
+      '/api/v1/users/1/api/v1/users/2': true,
+      '/api/v1/teams': false,
+      '//api/v1/user/api/v1/users': false,
+    })
     expectPrefix('/a/b/c/d', {
       '/%61/b/c/d/e': true,
       '/a/b/c/%64/e': true,
