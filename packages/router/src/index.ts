@@ -554,8 +554,9 @@ function toSegment(text: string, index: number): string | RouteParam {
 /**
  * Whether a decoded segment matches a template, with a non-empty value
  * between its texts. It slices nothing, as most segments it checks fail. The
- * last char of `before` rules out most templates fast, as Microsoft Graph's 113
- * at `/reports` share a long start. `lastIndexOf` from 0 beats V8's
+ * chars at the end and start of `before` rule out most templates fast, as
+ * Microsoft Graph's 113 at `/reports` share a long start, and those like
+ * `user-{id}` and `org-{id}` share their end. `lastIndexOf` from 0 beats V8's
  * `startsWith`, which compares a char at a time.
  */
 function matchesTemplate({ before, after }: Template, segment: string): boolean {
@@ -563,6 +564,7 @@ function matchesTemplate({ before, after }: Template, segment: string): boolean 
     segment.length - after.length > before.length &&
     (before === '' ||
       (segment.charCodeAt(before.length - 1) === before.charCodeAt(before.length - 1) &&
+        segment.charCodeAt(0) === before.charCodeAt(0) &&
         segment.lastIndexOf(before, 0) === 0)) &&
     segment.endsWith(after)
   )
