@@ -1408,14 +1408,12 @@ function dropBranches(
 // A union or an `allOf` of one schema gives way to it when only annotations sit
 // beside it, or keywords that it repeats. An annotation there describes the
 // whole, so it wins. NSwag and oapi-codegen otherwise write a class around the
-// schema, and Kiota gives several such schemas the same class. An empty
-// `enum` becomes an `allOf` of `{ not: {} }`, which stays.
+// schema, and Kiota gives several such schemas the same class.
 function unwrap(out: Record<string, unknown>, key: 'allOf' | 'anyOf' | 'oneOf'): void {
   const [member] = out[key] as unknown[]
   if (
     isRecord(member) &&
     getRef(member) === undefined &&
-    !(key === 'allOf' && matchesNothing(member)) &&
     // Beside a `type` without it, null stays out.
     (out.type === undefined || member.nullable === out.nullable) &&
     hasOnly(

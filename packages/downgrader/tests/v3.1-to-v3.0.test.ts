@@ -2302,14 +2302,14 @@ describe('downgradeSchemaV31ToV30', () => {
         description: 'Level',
         oneOf: [
           { const: 0, title: 'Low', description: 'Can wait' },
-          { const: 1, title: 'High', description: 'Level' },
+          { const: 1, title: 'Selfish', description: 'Level' },
         ],
       }),
     ).toStrictEqual({
       'type': 'integer',
       'description': 'Level',
       'enum': [0, 1],
-      'x-enum-varnames': ['Low', 'High'],
+      'x-enum-varnames': ['Low', 'Selfish'],
       'x-enum-descriptions': ['Can wait', ''],
     })
     expect(
@@ -2321,6 +2321,21 @@ describe('downgradeSchemaV31ToV30', () => {
       'enum': ['a', 'b', null],
       'nullable': true,
       'x-enum-varnames': ['A', 'B'],
+    })
+    // A title that repeats the one of the union names no value.
+    expect(
+      downgradeSchemaV31ToV30({
+        title: 'T',
+        oneOf: [
+          { const: 'a', title: 'T', description: 'A' },
+          { const: 'b', title: 'T' },
+        ],
+      }),
+    ).toStrictEqual({
+      'title': 'T',
+      'type': 'string',
+      'enum': ['a', 'b'],
+      'x-enum-descriptions': ['A', ''],
     })
     // schemars writes the values with no description as one enum.
     expect(
@@ -2336,7 +2351,16 @@ describe('downgradeSchemaV31ToV30', () => {
       'x-enum-descriptions': ['', '', 'C'],
     })
     // Titles that cannot name every value in code describe it.
-    for (const title of ['Very high', 'Low', 'None', 'True', 'Self', 'class', undefined]) {
+    for (const title of [
+      'Very high',
+      'very High',
+      'Low',
+      'None',
+      'True',
+      'Self',
+      'class',
+      undefined,
+    ]) {
       expect(
         downgradeSchemaV31ToV30({
           anyOf: [
@@ -2363,6 +2387,15 @@ describe('downgradeSchemaV31ToV30', () => {
       'enum': ['a', 'b'],
       'x-enum-varnames': ['First', 'Second'],
     })
+    const malformed = {
+      oneOf: [
+        { const: 'a', title: ['A'] },
+        { const: 'b', title: 'B' },
+      ],
+    }
+    expect(
+      downgradeSchemaV31ToV30(malformed as unknown as OpenAPIV3_1.SchemaObject),
+    ).not.toHaveProperty('x-enum-varnames')
     // A value twice would shift the descriptions.
     expect(
       downgradeSchemaV31ToV30({
@@ -2623,6 +2656,10 @@ describe('downgradeSchemaV31ToV30', () => {
   it('gives a union of one scalar type that type, as NSwag reads it as an empty class otherwise', () => {
     const email = { type: 'string', format: 'email' } as const
     const none = { type: 'null' } as const
+    const status: OpenAPIV3_0.SchemaObject & OpenAPIV3_1.SchemaObject = {
+      type: 'integer',
+      allOf: [{ $ref: '#/components/schemas/Status' }],
+    }
     const cases: [OpenAPIV3_1.SchemaObject, OpenAPIV3_0.SchemaObject][] = [
       // Zod's `z.email().or(z.literal(''))`.
       [
@@ -2701,6 +2738,37 @@ describe('downgradeSchemaV31ToV30', () => {
           nullable: true,
           anyOf: [{ type: 'string', anyOf: [email, { type: 'string', enum: [''] }] }, onlyNull],
         },
+      ],
+      // A `default` beside branches with no union in them changes nothing.
+      [
+        { default: '', anyOf: [email, { const: '' }, none] },
+        {
+          default: '',
+          type: 'string',
+          nullable: true,
+          anyOf: [
+            { ...email, nullable: true },
+            { type: 'string', enum: [''] },
+          ],
+        },
+      ],
+      // Null fails the other members of an `allOf`, so its own branch stays.
+      [
+        { anyOf: [{ ...email, allOf: [{ pattern: 'a' }, { pattern: 'b' }] }, { const: '' }, none] },
+        {
+          type: 'string',
+          nullable: true,
+          anyOf: [
+            { ...email, pattern: 'a', allOf: [{ type: 'string', pattern: 'b' }] },
+            { type: 'string', enum: [''] },
+            onlyNull,
+          ],
+        },
+      ],
+      // Orval would read the `type` instead of a lone `enum`, which Discord writes this way.
+      [
+        { oneOf: [none, { ...status, enum: [1, 2] }] },
+        { oneOf: [{ ...status, enum: [1, 2] }, onlyNull] },
       ],
       // It stays where null can still fail a keyword of it.
       [
@@ -3029,7 +3097,7 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(downgradeSchemaV31ToV30({ enum: [1, new Date(0)] })).toEqual({
       oneOf: [branches[0], { type: 'string', enum: [new Date(0)] }],
     })
-    expect(downgradeSchemaV31ToV30({ enum: [] })).not.toHaveProperty('type')
+    expect(downgradeSchemaV31ToV30({ enum: [] })).toStrictEqual({ not: {} })
   })
 
   it('makes an enum with no type and null nullable, as Zod writes a literal union with null', () => {
@@ -3595,6 +3663,7 @@ describe('downgradeSchemaV31ToV30', () => {
       const kept: OpenAPIV3_1.SchemaObject[] = [
         { required: ['a'], [key]: [object] },
         { type: 'object', [key]: [{ type: 'object', nullable: true }] },
+        { type: 'integer', format: 'int32', [key]: [{ type: 'integer', format: 'int64' }] },
       ]
       for (const schema of kept) {
         expect(downgradeSchemaV31ToV30(schema)).toStrictEqual(schema)
