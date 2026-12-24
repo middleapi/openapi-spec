@@ -483,7 +483,6 @@ function refOr(convert: Convert): Convert {
 function keepsDiscriminator(schema: Record<string, unknown>, ctx: Context): boolean {
   const { type } = schema
   return (
-    schema.discriminator !== undefined &&
     (schema.oneOf !== undefined ||
       schema.anyOf !== undefined ||
       schema.allOf !== undefined ||
@@ -611,7 +610,7 @@ function isTaggedRef(value: unknown, ctx: Context): boolean {
 }
 
 function isTagged(schema: Record<string, unknown>, ctx: Context, seen: Set<unknown>): boolean {
-  if (keepsDiscriminator(schema, ctx)) {
+  if (schema.discriminator !== undefined && keepsDiscriminator(schema, ctx)) {
     return true
   }
   seen.add(schema)
@@ -2757,29 +2756,31 @@ function convertMediaType(value: unknown, ctx: Context): unknown {
 function convertContent(value: unknown, ctx: Context): unknown {
   const out = convertMediaTypes(value, ctx)
   if (isRecord(out)) {
-    for (const [name, mediaType] of Object.entries(out)) {
-      // Most bodies, for which no pattern needs to be compiled.
-      if (name === 'application/json') {
-        continue
-      }
-      if (BINARY_MEDIA_TYPE.test(name) && isRecord(mediaType)) {
-        const { schema = {} } = mediaType
-        if (isRecord(schema) && hasOnly(schema, isAnnotation)) {
-          out[name] = { ...mediaType, schema: { type: 'string', format: 'binary', ...schema } }
-        }
-      } else if (
-        isRecord(mediaType) &&
-        isRecord(mediaType.encoding) &&
-        /^multipart\//i.test(name)
-      ) {
-        const form = withFiles((value as Record<string, Record<string, unknown>>)[name]!, ctx)
-        if (form !== undefined) {
-          out[name] = convertMediaType(form, ctx)
-        }
+    for (const name in out) {
+      // Most bodies are JSON.
+      if (name !== 'application/json') {
+        out[name] = markFile(name, out[name], (value as Record<string, unknown>)[name], ctx)
       }
     }
   }
   return out
+}
+
+function markFile(name: string, mediaType: unknown, source: unknown, ctx: Context): unknown {
+  if (!isRecord(mediaType)) {
+    return mediaType
+  }
+  if (BINARY_MEDIA_TYPE.test(name)) {
+    const { schema = {} } = mediaType
+    return isRecord(schema) && hasOnly(schema, isAnnotation)
+      ? { ...mediaType, schema: { type: 'string', format: 'binary', ...schema } }
+      : mediaType
+  }
+  const form =
+    isRecord(mediaType.encoding) && /^multipart\//i.test(name)
+      ? withFiles(source as Record<string, unknown>, ctx)
+      : undefined
+  return form === undefined ? mediaType : convertMediaType(form, ctx)
 }
 
 const BINARY_MEDIA_TYPE =
