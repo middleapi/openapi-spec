@@ -168,6 +168,11 @@ We tried 7.28.
 - Cannot parse a nullable extended reference, such as `User.extend({ ... }).nullable()` in Hono, that is a shared schema of its own. In a property it can.
 - Reads a boolean `const` as any boolean, so it can read a value of a union tagged with `true` and `false` as the wrong object.
 
+### openapi-typescript-codegen 0.32
+
+- Reads the null branch as a nullable boolean, so a nullable `$ref`, or a nullable union, also takes any boolean.
+- Writes the enum of a property under the property's name, so one on a property named `object`, such as `object: z.literal("list")`, does not compile. Pass `--useUnionTypes`.
+
 ### openapi-zod-client 1.18
 
 - Writes a nullable string enum as `z.enum(["a", "b", null])`, which runs but does not type-check.
