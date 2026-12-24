@@ -2319,11 +2319,56 @@ describe('downgradeSchemaV31ToV30', () => {
       nullable: true,
       enum: [null],
     })
-    // As Zod emits `z.literal(5)`: the written type stays, though 5 is an integer.
+  })
+
+  it('turns an enum of whole numbers into one of integers', () => {
+    // As Zod writes `z.literal(5)` and a numeric TypeScript enum.
     expect(downgradeSchemaV31ToV30({ type: 'number', const: 5 })).toEqual({
-      type: 'number',
+      type: 'integer',
       enum: [5],
     })
+    expect(
+      downgradeSchemaV31ToV30({
+        anyOf: [{ type: 'number', enum: [-1, 0], default: 0 }, { type: 'null' }],
+      }),
+    ).toEqual({ type: 'integer', nullable: true, enum: [-1, 0, null], default: 0 })
+    expect(
+      downgradeSchemaV31ToV30({
+        anyOf: [
+          { type: 'string', const: 'a' },
+          { type: 'number', const: 1 },
+          { type: 'number', const: 2 },
+        ],
+      }),
+    ).toEqual({
+      oneOf: [
+        { type: 'string', enum: ['a'] },
+        { type: 'integer', enum: [1, 2] },
+      ],
+    })
+    // The union still becomes one of numbers.
+    expect(
+      downgradeSchemaV31ToV30({
+        anyOf: [
+          { type: 'number', minimum: 1 },
+          { type: 'number', const: -1 },
+        ],
+      }),
+    ).toEqual({
+      type: 'number',
+      anyOf: [
+        { type: 'number', minimum: 1 },
+        { type: 'integer', enum: [-1] },
+      ],
+    })
+    const kept: OpenAPIV3_1.SchemaObject[] = [
+      { type: 'number', enum: [1, 1.5] },
+      { type: 'number', enum: [2 ** 31] },
+      { type: 'number', format: 'double', enum: [1] },
+    ]
+    for (const schema of kept) {
+      expect(downgradeSchemaV31ToV30(schema)).toEqual(schema)
+    }
   })
 
   it('types a const with no type after its value', () => {
