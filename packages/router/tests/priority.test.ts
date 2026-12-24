@@ -31,6 +31,9 @@ describe('priority', () => {
       // a param beats a catch-all param, even with literals after it
       '/1/x/y/z': ['/{e}/{f}/{g}/{h}', { e: '1', f: 'x', g: 'y', h: 'z' }],
       '/1/2/x/y/z': ['/{+p}/x/y/z', { p: '1/2' }],
+      '/1/2/a/y/z': undefined,
+      '/1/2/x/a/z': undefined,
+      '/1/2/x/y/a': undefined,
       '/1/2/3': undefined,
     })
   })

@@ -73,6 +73,25 @@ describe('createPrefixMatcher', () => {
     expectPrefix('/{+path}', { '/': true, '//': true, '/a': true, '/a/b%2F': true })
   })
 
+  it('compares each segment of a long prefix', () => {
+    expectPrefix('/{org}/a/b/{id}/c/d', {
+      '/o/a/b/1/c/d/e': true,
+      '//a/b/1/c/d': false,
+      '/o/ax/b/1/c/d': false,
+      '/o/a/bx/1/c/d': false,
+      '/o/a/b//c/d': false,
+      '/o/a/b/1/cx/d': false,
+      '/o/a/b/1/c/dx': false,
+    })
+    expectPrefix('/a/b/c/d', {
+      '/%61/b/c/d/e': true,
+      '/a/b/c/%64/e': true,
+      '/%61/bx/c/d': false,
+      '/%61/b/cx/d': false,
+      '/%61/b/c/dx': false,
+    })
+  })
+
   it('compares decoded text, keeping malformed escapes as written', () => {
     expectPrefix('/a%25b', {
       '/a%25b': true,
