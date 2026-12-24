@@ -118,12 +118,12 @@ const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}[^/{]*(?:\/|$))|\{\+[^]*\{\+/
  * `decodeURIComponent` decodes without throwing. A throw costs microseconds,
  * so a request path with thousands of malformed segments would take
  * milliseconds. Each lead byte is followed by the `%80` to `%BF` it needs, and
- * the lookaheads rule out overlong forms, surrogates, and code points past
+ * the lookahead rules out overlong forms, surrogates, and code points past
  * U+10FFFF. The lead bytes share their tails, which makes it shorter and
  * cheaper to compile.
  */
 const ENCODED =
-  /^[^%]*(?:%(?:[0-7][\da-f]|(?:(?!c[01])[cd][\da-f]|(?:(?!e0%[89]|ed%[ab])e[\da-f]|(?!f0%8|f4%[9ab])f[0-4]%[89ab][\da-f])%[89ab][\da-f])%[89ab][\da-f])[^%]*)*$/i
+  /^[^%]*(?:%(?!c[01]|e0%[89]|ed%[ab]|f0%8|f4%[9ab])(?:[0-7][\da-f]|(?:[cd][\da-f]|(?:e[\da-f]|f[0-4]%[89ab][\da-f])%[89ab][\da-f])%[89ab][\da-f])[^%]*)*$/i
 
 /**
  * The param in a segment, once `rejectParams` has ruled out unsupported names,
