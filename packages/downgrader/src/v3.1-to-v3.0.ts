@@ -1096,12 +1096,11 @@ function repeatsType(schema: Record<string, unknown>, ctx: Context): boolean {
 // 3.0 takes one type, which `SCHEMA_FIELDS` keeps, and marks null with
 // `nullable` instead.
 function convertType(out: Record<string, unknown>, type: unknown): void {
-  if (type === undefined || (typeof type === 'string' && type !== 'null')) {
+  if (type !== 'null' && !Array.isArray(type)) {
     return
   }
-  const types = (Array.isArray(type) ? type : [type]).filter((item) => typeof item === 'string')
   const nullable = hasType(type, 'null')
-  const rest = types.filter((item) => item !== 'null')
+  const rest = [type].flat().filter((item) => typeof item === 'string' && item !== 'null')
   if (rest.length === 1) {
     if (nullable) {
       out.nullable = true
@@ -1681,7 +1680,6 @@ function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void 
     if (
       !isRecord(branch) ||
       !Array.isArray(branch.enum) ||
-      branch.nullable === true ||
       !(out.type === undefined || out.type === branch.type) ||
       !Object.keys(branch).every(
         (name) => name === 'type' || name === 'enum' || repeats(out, branch, name),

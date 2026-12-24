@@ -551,6 +551,7 @@ describe('downgradeSpecV31ToV30', () => {
       text: { contentType: 'text/plain' },
       number: { contentType: 'text/plain' },
       missing: { contentType: '*/*' },
+      plain: { headers: {} },
     }
     const converted = {
       ...properties,
@@ -567,11 +568,14 @@ describe('downgradeSpecV31ToV30', () => {
         .components?.schemas?.Form
     const files = { type: 'object', properties: converted }
     expect(formSchema(form)).toStrictEqual(files)
-    // Forms of other components change nothing.
+    // Forms of other components, and cycles of objects, change nothing.
     const other = { schema: { $ref: '#/components/schemas/Other' } }
     expect(
       formSchema({ 'multipart/form-data': { ...other, encoding: { a: { contentType: '*/*' } } } }),
     ).toStrictEqual(files)
+    const cyclic: OpenAPIV3_1.SchemaObject = {}
+    cyclic.items = cyclic
+    expect(formSchema({ 'application/json': { schema: cyclic } })).toStrictEqual(files)
 
     // Another use of the component can hold any value.
     for (const content of [
@@ -4319,7 +4323,7 @@ describe('downgradeSchemaV31ToV30', () => {
       convertAll({
         Ref: { ...user, type: 'null', description: 'd' },
         All: { type: 'null', allOf: [user] },
-        Union: { type: 'null', oneOf: [user, id] },
+        Union: { type: 'null', oneOf: [user, id], description: 'd' },
         Any: { type: 'null', anyOf: [user, id] },
         // What does not match null may not be negated, as it matches more now.
         Not: { not: { ...user, type: 'null' } },
@@ -4331,7 +4335,7 @@ describe('downgradeSchemaV31ToV30', () => {
       Id: { type: 'string' },
       Ref: { oneOf: [user, none], description: 'd' },
       All: { oneOf: [user, none] },
-      Union: { oneOf: [{ oneOf: [user, id] }, none] },
+      Union: { oneOf: [{ oneOf: [user, id] }, none], description: 'd' },
       Any: { oneOf: [{ anyOf: [user, id] }, none] },
       Not: {},
       Null: {
@@ -4604,6 +4608,7 @@ describe('downgradeSchemaV31ToV30', () => {
     for (const patternProperties of [
       { '^.+$': { type: 'string' } },
       { '^a.*$': { type: 'string' } },
+      { '^.*_id$': { type: 'string' } },
       { '^.*$': { type: 'string' }, '^a': { minLength: 1 } },
     ] as const) {
       expect(downgradeSchemaV31ToV30({ patternProperties })).toEqual({ additionalProperties: true })
@@ -5703,15 +5708,18 @@ describe('unusual input', () => {
     expect(Object.getPrototypeOf(out.example)).toBe(Object.prototype)
   })
 
-  it('merges a cyclic tuple item schema with itself', () => {
-    const item: Record<string, any> = { type: 'object', description: 'node', properties: {} }
-    item.properties.self = item
-    const out = downgradeSchemaV31ToV30({
-      type: 'array',
-      prefixItems: [item, item],
-      items: false,
-    }) as Record<string, any>
-    expect(out.items.properties.self).toBe(out.items)
+  it('merges a cyclic tuple item schema only with itself', () => {
+    const cyclic = (): Record<string, any> => {
+      const item: Record<string, any> = { type: 'object', description: 'node', properties: {} }
+      item.properties.self = item
+      return item
+    }
+    const tuple = (...prefixItems: Record<string, any>[]): Record<string, any> =>
+      downgradeSchemaV31ToV30({ type: 'array', prefixItems, items: false }) as Record<string, any>
+    const item = cyclic()
+    const { items } = tuple(item, item)
+    expect(items.properties.self).toBe(items)
+    expect(tuple(item, cyclic()).items.anyOf).toHaveLength(2)
   })
 
   it('resolves only local JSON Pointers, leaving other $refs as written', () => {
