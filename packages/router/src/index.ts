@@ -616,12 +616,7 @@ function split(path: string, encoded: boolean): string[] {
 }
 
 function decode(text: string): string {
-  // `ENCODED` can still throw, for text of millions of escapes.
-  try {
-    return text.includes('%') && ENCODED.test(text) ? decodeURIComponent(text) : text
-  } catch {
-    return text
-  }
+  return text.includes('%') && ENCODED.test(text) ? decodeURIComponent(text) : text
 }
 
 function find<T>(node: Node<T>, segments: readonly string[], index: number): Route<T> | undefined {
