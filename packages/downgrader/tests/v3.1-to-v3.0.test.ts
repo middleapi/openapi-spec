@@ -1539,6 +1539,10 @@ describe('downgradeSchemaV31ToV30', () => {
             ],
           },
         ],
+        [
+          { allOf: [b], anyOf: [{ allOf: [a, b] }, { type: 'null' }] },
+          { ...b, oneOf: [{ ...a, allOf: [b] }, onlyNull] },
+        ],
         // Every value but null.
         [
           { not: { oneOf: [{ allOf: [{}, {}] }, { type: 'null' }] } },

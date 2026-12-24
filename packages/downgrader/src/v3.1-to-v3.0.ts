@@ -1672,12 +1672,12 @@ function mergeNullable(
           other.allOf.every((member) => isCheck(member, other.type) && !hasEnum(member))
         ),
     ) &&
-    // A `type` beside the pair rejects the null that this one admits.
+    // A `type` or `allOf` beside the pair rejects the null that this one admits.
     Object.keys(other).every(
       (name) =>
         !Object.hasOwn(out, name) ||
         isAnnotation(name) ||
-        (name !== 'type' && repeats(out, other, name)),
+        (name !== 'type' && name !== 'allOf' && repeats(out, other, name)),
     ) &&
     // `additionalProperties` reads the `properties` beside it.
     !(Object.hasOwn(other, 'additionalProperties') && Object.hasOwn(out, 'properties')) &&
