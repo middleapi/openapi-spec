@@ -2150,16 +2150,18 @@ function scalarOneOf(out: Record<string, unknown>): void {
   }
   // Such a `oneOf` as a branch, as a nullable union of them or an Effect
   // number in a union becomes, joins this one. Zod writes the description of
-  // a described union in that branch, which then moves here. One with null
-  // twice rejects null, so it stays.
+  // a described union in that branch, which then moves here, or gives way to
+  // one beside a pair with null. One with null twice rejects null, so it stays.
   const members: unknown[] = []
   const notes: Record<string, unknown> = {}
+  const isPair = branches.length === 2 && isNullBranch(branches[1], out)
   for (const branch of branches) {
     if (
       isRecord(branch) &&
       Array.isArray(branch.oneOf) &&
-      canJoin(branch, out, 'oneOf') &&
-      canJoin(branch, notes, 'oneOf') &&
+      (isPair
+        ? hasOnly(branch, (name) => name === 'oneOf' || isAnnotation(name))
+        : canJoin(branch, out, 'oneOf') && canJoin(branch, notes, 'oneOf')) &&
       branch.oneOf.filter((member) => isNullBranch(member, out)).length <= 1
     ) {
       members.push(...branch.oneOf)
@@ -2193,7 +2195,7 @@ function scalarOneOf(out: Record<string, unknown>): void {
   }
   if (!(types.has('integer') && types.has('number'))) {
     delete out.anyOf
-    Object.assign(out, notes, { oneOf })
+    Object.assign(out, { ...notes, ...out, oneOf })
     scalarUnions.add(out)
   }
 }
