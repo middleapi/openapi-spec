@@ -1455,7 +1455,7 @@ function dropBranches(
       group.push(isNull ? { ...branch } : branch)
     }
   }
-  const matching = [...others, ...nulls]
+  const matching = [...(others.length > 1 ? others.map(bareRef) : others), ...nulls]
   const kept = matching.length === 0 ? branches.slice(0, 1) : matching
   if (takesAnyValue(kept, out, isSelf)) {
     delete out[key]
@@ -1476,6 +1476,14 @@ function dropBranches(
     joinChecks(out)
   }
   return false
+}
+
+// Kiota and ogen read no type from an `allOf` in a union, as utoipa's described
+// variants become, so such a branch is the bare `$ref`.
+function bareRef(branch: unknown): unknown {
+  return isRecord(branch) && Array.isArray(branch.allOf) && getRef(branch.allOf[0]) !== undefined
+    ? unwrapAllOf(branch, {})
+    : branch
 }
 
 // A union or an `allOf` of one schema gives way to it when only annotations sit
