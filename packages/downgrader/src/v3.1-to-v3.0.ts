@@ -1528,15 +1528,20 @@ function isCheck(member: unknown): member is Record<string, unknown> {
 // Zod writes a string with several patterns, and Effect the checks after a
 // description, as members of an `allOf` that have no `type`, which code
 // generators read as a value of any type. Each joins the schema when none of
-// its keywords is taken there, and gets the schema's `type` when one is.
+// its keywords is taken there, and gets the schema's `type` when one is. Empty
+// members go, whatever the `type`.
 function joinChecks(schema: Record<string, unknown>): void {
   const { type, nullable, allOf } = schema
-  if (!Array.isArray(allOf) || (type !== 'string' && type !== 'integer' && type !== 'number')) {
+  if (!Array.isArray(allOf)) {
     return
   }
+  const isScalar = type === 'string' || type === 'integer' || type === 'number'
   const members: unknown[] = []
   for (const member of allOf) {
-    if (!isCheck(member)) {
+    if (isEmptyRecord(member)) {
+      continue
+    }
+    if (!isScalar || !isCheck(member)) {
       members.push(member)
     } else if (
       Object.keys(member).every(
@@ -2614,17 +2619,8 @@ function convertOnce(root: unknown, convert: Convert): unknown {
       }
     }
     for (const { schema, input } of allOfSchemas) {
-      if (branchTargets.has(input)) {
-        continue
-      }
-      joinChecks(schema)
-      if (Array.isArray(schema.allOf) && schema.allOf.some(isEmptyRecord)) {
-        const members = schema.allOf.filter((member) => !isEmptyRecord(member))
-        if (members.length === 0) {
-          delete schema.allOf
-        } else {
-          schema.allOf = members
-        }
+      if (!branchTargets.has(input)) {
+        joinChecks(schema)
       }
     }
     // OpenAPI Generator writes an enum of only null as code that does not compile

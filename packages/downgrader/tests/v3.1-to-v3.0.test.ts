@@ -1434,6 +1434,9 @@ describe('downgradeSchemaV31ToV30', () => {
         description: 'a',
         allOf: [{ type: 'integer', multipleOf: 2, description: 'b' }],
       })
+      expect(
+        downgradeSchemaV31ToV30({ type: 'string', allOf: [{ minLength: 1, format: 'email' }] }),
+      ).toStrictEqual({ type: 'string', minLength: 1, format: 'email' })
       // Others stay, as does every member when a `$ref` points to one.
       const kept: OpenAPIV3_1.SchemaObject[] = [
         { type: 'string', allOf: [{ not: { pattern: 'a' } }] },
@@ -5968,6 +5971,7 @@ describe('unusual input', () => {
           S: { properties: 'none', allOf: {}, example: { a: 1, b: undefined } },
           R: { $ref: 1 },
           U: { anyOf: [1, 2] },
+          N: { anyOf: [1, { type: 'null' }] },
           N: { anyOf: [null, { const: 'a' }, { const: 'b' }] },
         },
       },
@@ -5983,6 +5987,7 @@ describe('unusual input', () => {
       S: { properties: 'none', allOf: {}, example: { a: 1 } },
       R: {},
       U: { anyOf: [1, 2] },
+      N: { anyOf: [1, onlyNull] },
       N: { anyOf: [null, { type: 'string', enum: ['a', 'b'] }] },
     })
   })
