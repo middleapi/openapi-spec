@@ -2917,8 +2917,7 @@ describe('downgradeSchemaV31ToV30', () => {
                 described: { description: 'a', anyOf: [{ description: 'b', ...stop }, none] },
               },
             },
-            // A `$ref` points to these, so they take an `anyOf`, where no value
-            // matches two branches.
+            // A `$ref` points to these, so only a union of simple types becomes a `oneOf`.
             MaybePet: { anyOf: [{ oneOf: [pet, none] }, none] },
             Counts: { anyOf: [{ oneOf: [{ type: 'integer' }, texts, none] }, none] },
             Size: { anyOf: [{ oneOf: [{ type: 'integer' }, { type: 'number' }, none] }, none] },
@@ -2948,8 +2947,8 @@ describe('downgradeSchemaV31ToV30', () => {
       } as any).components?.schemas,
     ).toStrictEqual({
       Pet: { type: 'object' },
-      Id: { anyOf: [text, { type: 'integer' }] },
-      Stop: { default: null, anyOf: [text, texts, onlyNull] },
+      Id: { oneOf: [text, { type: 'integer' }] },
+      Stop: { default: null, oneOf: [text, texts, onlyNull] },
       Request: {
         type: 'object',
         properties: {
@@ -2967,7 +2966,7 @@ describe('downgradeSchemaV31ToV30', () => {
         },
       },
       MaybePet: { anyOf: [pet, onlyNull] },
-      Counts: { anyOf: [{ type: 'integer' }, texts, onlyNull] },
+      Counts: { oneOf: [{ type: 'integer' }, texts, onlyNull] },
       Size: { anyOf: [{ oneOf: [{ type: 'integer' }, { type: 'number' }, onlyNull] }, onlyNull] },
       Name: { anyOf: [{ oneOf: [texts, { ...texts, minItems: 1 }, onlyNull] }, onlyNull] },
       Either: { anyOf: [pet, text, onlyNull] },
@@ -4909,8 +4908,52 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(() => JSON.stringify(out)).not.toThrow()
     })
 
+    it('makes a union that a $ref points to a oneOf where every client then compiles', () => {
+      const text: OpenAPIV3_1.SchemaObject = { type: 'string' }
+      const texts: OpenAPIV3_1.SchemaObject = { type: 'array', items: text }
+      const key = (union: OpenAPIV3_1.SchemaObject, use?: OpenAPIV3_1.SchemaObject): string => {
+        const { Union } = convert({
+          components: {
+            schemas: {
+              Union: union,
+              Use: use ?? { items: { $ref: '#/components/schemas/Union' } },
+            },
+          },
+        }).components!.schemas!
+        return Object.keys(Union!).join()
+      }
+      const ref = { $ref: '#/components/schemas/Union' }
+      const union: OpenAPIV3_1.SchemaObject = { anyOf: [text, { type: 'number' }] }
+      expect(key(union)).toBe('oneOf')
+      expect(key({ type: ['string', 'number', 'null'] })).toBe('oneOf')
+      expect(key({ anyOf: [text, texts] })).toBe('oneOf')
+      expect(key({ anyOf: [{ type: 'number' }, { type: 'string', enum: ['a'] }] })).toBe('oneOf')
+      expect(key(union, { anyOf: [ref, { type: 'null' }] })).toBe('oneOf')
+      // NSwag gives such a `$ref` a type it never defines.
+      expect(key(union, { items: { ...ref, description: 'd' } })).toBe('anyOf')
+      expect(key(union, { description: 'd', anyOf: [ref, { not: {} }] })).toBe('anyOf')
+      expect(key({ ...union, nullable: true } as any, { ...ref, description: 'd' })).toBe('anyOf')
+      const chain = { $defs: { Alias: ref }, $ref: '#/components/schemas/Use/$defs/Alias' }
+      expect(key(union, { ...chain, description: 'd' })).toBe('anyOf')
+      expect(key({ anyOf: [texts, text] })).toBe('anyOf')
+      expect(key({ anyOf: [{ type: 'string', enum: ['a'] }, { type: 'number' }] })).toBe('anyOf')
+      const patterns = [
+        { type: 'string', pattern: 'a' },
+        { type: 'string', pattern: 'b' },
+      ] as const
+      expect(key({ anyOf: [{ allOf: [...patterns] }, { type: 'number' }] })).toBe('anyOf')
+      // `typescript-fetch` writes code that does not compile for these.
+      for (const items of [ref, {}, union]) {
+        expect(key({ anyOf: [text, { type: 'array', items }] })).toBe('anyOf')
+      }
+      expect(key({ anyOf: [{ type: 'number' }, { type: 'string', format: 'date-time' }] })).toBe(
+        'anyOf',
+      )
+      expect(key({ anyOf: [text, { type: 'object' }] })).toBe('anyOf')
+    })
+
     it('keeps an anyOf for the $refs of its own conversion only', () => {
-      const union: OpenAPIV3_1.SchemaObject = { type: ['string', 'number'] }
+      const union: OpenAPIV3_1.SchemaObject = { type: ['array', 'number'], items: {} }
       const pair: OpenAPIV3_1.SchemaObject = { anyOf: [{ type: 'string' }, { type: 'null' }] }
       const schemas = convert({
         components: {
@@ -4925,7 +4968,7 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(schemas?.union).toHaveProperty('anyOf')
       expect(schemas?.pair).toHaveProperty('anyOf')
       expect(downgradeSchemaV31ToV30(union)).toEqual({
-        oneOf: [{ type: 'string' }, { type: 'number' }],
+        oneOf: [{ type: 'array', items: {} }, { type: 'number' }],
       })
       expect(downgradeSchemaV31ToV30(pair)).toEqual({ type: 'string', nullable: true })
     })
