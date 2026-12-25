@@ -1988,7 +1988,8 @@ function nullableObjects(schema: Record<string, unknown>, ctx: Context): void {
     Array.isArray(anyOf) &&
     anyOf.length > 2 &&
     schema.type === undefined &&
-    anyOf.slice(0, -1).every((branch) => isObject(branch, ctx))
+    // `dropOuterNull` leaves no null branch where another one takes null.
+    anyOf.every((branch) => isNullBranch(branch, schema) || isObject(branch, ctx))
   ) {
     Object.assign(schema, { type: 'object', nullable: true })
   }

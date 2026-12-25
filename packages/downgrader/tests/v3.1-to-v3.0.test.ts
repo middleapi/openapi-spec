@@ -1409,6 +1409,20 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
+    it('types a nullable union as object only when each branch is one', () => {
+      const object = { type: 'object' } as const
+      const nullable = { allOf: [{ type: ['object', 'null'] }], description: 'd' }
+      const union = (...others: OpenAPIV3_1.SchemaObject[]) =>
+        downgradeSchemaV31ToV30({
+          anyOf: [{ anyOf: [nullable, object, ...others] }, { type: 'null' }],
+        } as OpenAPIV3_1.SchemaObject)
+      const anyOf = [{ description: 'd', type: 'object', nullable: true }, object]
+      const other = { type: 'object', minProperties: 1 } as const
+      expect(union(other)).toEqual({ type: 'object', nullable: true, anyOf: [...anyOf, other] })
+      // The first branch takes the null, so the union does not end in one.
+      expect(union({ type: 'string' })).toEqual({ anyOf: [...anyOf, { type: 'string' }] })
+    })
+
     it('merges a nullable branch beside null, as Zod writes a nullable nullish value', () => {
       const nullable: OpenAPIV3_1.SchemaObject = {
         anyOf: [{ type: 'string', maxLength: 5 }, { type: 'null' }],
