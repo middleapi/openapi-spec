@@ -106,7 +106,7 @@ describe('Router', () => {
 
   describe('trailing and empty segments', () => {
     it('ignores one trailing slash in routes and requests', () => {
-      expectMatches(routerOf('/', '/ping', '/echo/', '/a/{x}', '/b/{x}/'), {
+      expectMatches(routerOf('/', '/ping', '/echo/', '/a/{x}', '/b/{x}/', '/c/{+x}/'), {
         '/': ['/'],
         '/ping/': ['/ping'],
         '/p%69ng/': ['/ping'],
@@ -115,6 +115,7 @@ describe('Router', () => {
         '/a/1/': ['/a/{x}', { x: '1' }],
         '/b/1': ['/b/{x}/', { x: '1' }],
         '/b/1/': ['/b/{x}/', { x: '1' }],
+        '/c/1/2': ['/c/{+x}/', { x: '1/2' }],
         // a second slash is an empty segment
         '/ping//': undefined,
         '//': undefined,
@@ -193,7 +194,7 @@ describe('Router', () => {
     it('matches a route that starts like the one added before it', () => {
       const router = routerOf(
         '/{p}/b',
-        '/{p}/c',
+        '/{page}/c',
         '/a/{x}/{y}/b',
         '/a/{x}/{y}/c',
         '/a/b/c',
@@ -204,7 +205,7 @@ describe('Router', () => {
       )
 
       expectMatches(router, {
-        '/z/c': ['/{p}/c', { p: 'z' }],
+        '/z/c': ['/{page}/c', { page: 'z' }],
         '/a/1/2/c': ['/a/{x}/{y}/c', { x: '1', y: '2' }],
         '/a/b/1': ['/a/b/{y}', { y: '1' }],
         '/a/1/d': ['/a/{x}/d', { x: '1' }],
