@@ -247,7 +247,6 @@ export class Router<T> {
       }
     }
 
-    // A method with only static routes has no tree to look in.
     if (root === undefined) {
       return undefined
     }
@@ -335,21 +334,30 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
     }
   }
 
-  // oRPC tests each pending lazy router's prefix on every request, so a path
-  // shorter than the literal start is ruled out first, as decoding makes none
-  // longer, then that start is compared as text. The char that must follow it is
-  // checked before it, as it rules out most paths more cheaply. `lastIndexOf` from
-  // 0 beats `startsWith`, as in `matchesParam`, but not for text as short as
-  // `/users`. A path is read segment by segment only past the text, or if it has
-  // a `%` where the text would be, which could decode to it.
-  return (pathname) =>
-    pathname.length >= text.length &&
-    ((pathname[text.length] ?? '/') === '/' &&
-    (text.length < 10 ? pathname.startsWith(text) : pathname.lastIndexOf(text, 0) === 0)
-      ? rest.length === 0 || matchesHead(rest, pathname, text.length + 1)
-      : pathname.includes('%') &&
-        pathname.indexOf('%') < text.length &&
-        matchesHead(head, pathname, 1))
+  // oRPC tests each pending lazy router's prefix on every request, so the cheap
+  // checks come first.
+  return (pathname) => {
+    // Decoding makes no path longer.
+    if (pathname.length < text.length) {
+      return false
+    }
+
+    // The char after the text rules out most paths. `lastIndexOf` from 0 beats
+    // `startsWith`, as in `matchesParam`, but not for text as short as `/users`.
+    if (
+      (pathname[text.length] ?? '/') === '/' &&
+      (text.length < 10 ? pathname.startsWith(text) : pathname.lastIndexOf(text, 0) === 0)
+    ) {
+      return rest.length === 0 || matchesHead(rest, pathname, text.length + 1)
+    }
+
+    // Else only a path with a `%` where the text would be can decode to it.
+    return (
+      pathname.includes('%') &&
+      pathname.indexOf('%') < text.length &&
+      matchesHead(head, pathname, 1)
+    )
+  }
 }
 
 /**
@@ -378,11 +386,11 @@ function matchesHead(head: readonly Pattern[], pathname: string, start: number):
       end = pathname.length
     }
 
-    // A param without text around it takes any part that is not empty, so only
-    // the others slice and decode it.
+    // A param without text around it takes any segment that is not empty, so
+    // only the others slice and decode it.
     if (
       typeof expected === 'string' || expected.key
-        ? !matchesPart(expected, decode(pathname.slice(start, end)))
+        ? !matchesPattern(expected, decode(pathname.slice(start, end)))
         : end === start
     ) {
       return false
@@ -472,13 +480,13 @@ function addCatchAll<T>(
   const tail: Pattern[] = []
   let key = (param.after ? ':' : 'b') + param.key
   for (let i = 1; i < texts.length; i++) {
-    const after = toSegment(texts[i]!, i - texts.length)
-    tail.push(after)
-    if (typeof after === 'string') {
-      key = JSON.stringify(after) + key
+    const segment = toSegment(texts[i]!, i - texts.length)
+    tail.push(segment)
+    if (typeof segment === 'string') {
+      key = JSON.stringify(segment) + key
     } else {
-      params.push(after)
-      key = (after.key || 'a') + key
+      params.push(segment)
+      key = (segment.key || 'a') + key
     }
   }
 
@@ -542,7 +550,7 @@ function matchesParam({ before, after }: RouteParam, segment: string): boolean {
 }
 
 /** Whether a decoded segment matches `expected`. */
-function matchesPart(expected: Pattern, segment: string): boolean {
+function matchesPattern(expected: Pattern, segment: string): boolean {
   return typeof expected === 'string' ? segment === expected : matchesParam(expected, segment)
 }
 
@@ -653,7 +661,7 @@ function matchesCatchAll<T>(
     return false
   }
   for (let i = tail.length - 1; i >= 0; i--) {
-    if (!matchesPart(tail[i]!, segments[end + i]!)) {
+    if (!matchesPattern(tail[i]!, segments[end + i]!)) {
       return false
     }
   }

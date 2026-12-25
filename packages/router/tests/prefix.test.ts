@@ -26,6 +26,7 @@ describe('createPrefixMatcher', () => {
       '/planets': false,
     })
     expectPrefix('/{org}/Repos', { '/o/Repos/1': true, '/o/repos/1': false })
+    expectPrefix('/{org}/{repo}', { '/o/r': true, '/o': false, '/o/': false })
   })
 
   it('matches a prefix of literal segments, ignoring its trailing slash', () => {
@@ -65,6 +66,7 @@ describe('createPrefixMatcher', () => {
       '/o/r': false,
       '/o/r/blobs/a': false,
     })
+    expectPrefix('/files/{+path}.gz', { '/files/a': true, '/%66iles/a': true, '/file/a': false })
     expectPrefix('/files/{+path}/x', {
       '/files': true,
       '/files/a/b/info': true,
