@@ -1397,6 +1397,16 @@ describe('downgradeSchemaV31ToV30', () => {
         description: 'B',
       })
       expect(downgradeSchemaV31ToV30({ not: { oneOf: [{}, { type: 'null' }] } })).toEqual({})
+      // A branch that turns out to be null alone stays apart. Else null would match
+      // both branches of the outer oneOf, which then rejects it.
+      const lateNull: OpenAPIV3_1.SchemaObject = { type: ['string', 'number', 'null'], const: null }
+      expect(
+        downgradeSchemaV31ToV30({
+          oneOf: [{ minLength: 1, oneOf: [{ title: 'T' }, lateNull] }, { type: 'null' }],
+        }),
+      ).toEqual({
+        oneOf: [{ minLength: 1, oneOf: [{ title: 'T' }, onlyNull] }, onlyNull],
+      })
     })
 
     it('merges a nullable branch beside null, as Zod writes a nullable nullish value', () => {
