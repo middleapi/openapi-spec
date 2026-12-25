@@ -60,9 +60,10 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   )
 }
 
-// Assigning `__proto__` would set the prototype instead of adding a key.
+// Assigning `__proto__` would set the prototype instead of adding a key, and
+// `constructor` would throw once an app froze `Object.prototype`.
 function setOwn(target: Record<string, unknown>, key: string, value: unknown): void {
-  if (key === '__proto__') {
+  if (key in target) {
     Object.defineProperty(target, key, {
       configurable: true,
       enumerable: true,
