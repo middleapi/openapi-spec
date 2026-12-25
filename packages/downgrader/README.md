@@ -53,7 +53,7 @@ downgradeSchemaV31ToV30({ type: ['string', 'null'] })
 | `downgradeSpecV31ToV30`   | 3.1 `OpenAPIObject` | 3.0 `OpenAPIObject`                     |
 | `downgradeSchemaV31ToV30` | 3.1 `SchemaObject`  | 3.0 `SchemaObject` or `ReferenceObject` |
 
-Each step can also be imported on its own from `@openapi-spec/downgrader/v3.2-to-v3.1` or `@openapi-spec/downgrader/v3.1-to-v3.0`. All types come from [`@openapi-spec/types`](https://github.com/middleapi/openapi-spec/blob/main/packages/types/README.md). What another library types needs a cast, such as `document as OpenAPIObject` or `z.toJSONSchema(user) as SchemaObject`, and so does the output where such a library takes it. If TypeScript refuses the cast, as for the `OpenAPIV3.Document` of `openapi-types`, go through `unknown`: `v30 as unknown as OpenAPIV3.Document`.
+Each step can also be imported on its own from `@openapi-spec/downgrader/v3.2-to-v3.1` or `@openapi-spec/downgrader/v3.1-to-v3.0`. All types come from [`@openapi-spec/types`](https://github.com/middleapi/openapi-spec/blob/main/packages/types/README.md). A document or schema typed by another library needs a cast, such as `document as OpenAPIObject` or `z.toJSONSchema(user) as SchemaObject`, and so does the output where such a library takes it. If TypeScript refuses the cast, as for the `OpenAPIV3.Document` of `openapi-types`, go through `unknown`: `v30 as unknown as OpenAPIV3.Document`.
 
 The output `openapi` is the latest patch release, `3.1.2` from `downgradeSpecV32ToV31` and `3.0.4` from `downgradeSpecV31ToV30`. Set it afterwards for another patch release, as oRPC does.
 
