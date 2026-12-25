@@ -7191,6 +7191,20 @@ describe('unusual input', () => {
     expect(Object.getPrototypeOf(out.example)).toBe(Object.prototype)
   })
 
+  it('takes a key that a frozen Object.prototype has', () => {
+    const proto: any = Object.prototype
+    Object.defineProperty(proto, 'frozen', { value: 1, configurable: true })
+    try {
+      const properties = Object.fromEntries([['frozen', { type: 'string' as const }]])
+      const example = Object.fromEntries([['frozen', 1]])
+      const out = downgradeSchemaV31ToV30({ type: 'object', properties, example }) as any
+      expect(Object.entries(out.properties)).toEqual([['frozen', { type: 'string' }]])
+      expect(Object.entries(out.example)).toEqual([['frozen', 1]])
+    } finally {
+      delete proto.frozen
+    }
+  })
+
   it('merges a cyclic tuple item schema only with itself', () => {
     const cyclic = (): Record<string, any> => {
       const item: Record<string, any> = { type: 'object', description: 'node', properties: {} }
