@@ -118,11 +118,11 @@ const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}[^/{]*(?:\/|$))|\{\+[^]*\{\+/
  * so a request path with thousands of malformed segments would take
  * milliseconds. Each lead byte is followed by the `%80` to `%BF` it needs, and
  * the lookahead rules out overlong forms, surrogates, and code points past
- * U+10FFFF. The lead bytes share their tails, which makes it shorter and
- * cheaper to compile.
+ * U+10FFFF. The lead bytes share their tails and their last digit, which makes
+ * it shorter and cheaper to compile.
  */
 const ENCODED =
-  /^[^%]*(?:%(?!c[01]|e0%[89]|ed%[ab]|f0%8|f4%[9ab])(?:[0-7][\da-f]|(?:[cd][\da-f]|(?:e[\da-f]|f[0-4]%[89ab][\da-f])%[89ab][\da-f])%[89ab][\da-f])[^%]*)*$/i
+  /^[^%]*(?:%(?!c[01]|e0%[89]|ed%[ab]|f0%8|f4%[9ab])(?:[0-7]|(?:[cd]|(?:e|f[0-4]%[89ab])[\da-f]%[89ab])[\da-f]%[89ab])[\da-f][^%]*)*$/i
 
 /**
  * The param in a segment, once `rejectParams` has ruled out unsupported names,
@@ -287,12 +287,12 @@ function rejectParams(path: string): void {
     throw new TypeError(
       `OpenAPI path "${path}" has an unsupported param name. Use ASCII letters, digits, "_", and "-".`,
     )
-  } else if (/\{\+?[\w-]+\}[^/]*\{\+?[\w-]+\}/.test(path)) {
+  } else if (/(\{\+?[\w-]+\}[^/]*){2}/.test(path)) {
     // Two `{name}` or `{+name}` params with no `/` between them.
     throw new TypeError(
       `OpenAPI path "${path}" has more than one param in a segment. Use one per segment.`,
     )
-  } else if (/\{\+[\w-]+\}[^]*\{\+[\w-]+\}/.test(path)) {
+  } else if (/(\{\+[\w-]+\}[^]*){2}/.test(path)) {
     // Two `{+name}` catch-all params.
     throw new TypeError(
       `OpenAPI path "${path}" has more than one catch-all param ({+name}). Use one per path.`,
@@ -535,7 +535,7 @@ function toSegment(text: string, index: number): Pattern {
 /**
  * Whether a decoded segment matches a param, with a non-empty value
  * between its texts. It slices nothing, as most segments it checks fail. The
- * last char of `before` rules out most params fast, as Microsoft Graph's 113 at
+ * last char of `before` rules out most params fast, as Microsoft Graph's dozens at
  * `/reports` share a long start. `lastIndexOf` from 0 beats V8's `startsWith`,
  * which compares a char at a time.
  */
