@@ -1111,9 +1111,10 @@ function loosen(
   }
   return (
     loose ||
-    holdsLoose(out) ||
-    (Array.isArray(out.allOf) && out.allOf.some(isLoose)) ||
-    (Array.isArray(out.anyOf) && out.anyOf.some(isLoose))
+    (LOOSE.size > 0 &&
+      (holdsLoose(out) ||
+        (Array.isArray(out.allOf) && out.allOf.some(isLoose)) ||
+        (Array.isArray(out.anyOf) && out.anyOf.some(isLoose))))
   )
 }
 
@@ -2233,12 +2234,11 @@ function scalarOneOf(out: Record<string, unknown>): void {
   // one beside a pair with null. One with null twice rejects null, so it stays.
   const members: unknown[] = []
   const notes: Record<string, unknown> = {}
-  const isPair = isNullBranch(branches[1], out)
   for (const branch of branches) {
     if (
       isRecord(branch) &&
       Array.isArray(branch.oneOf) &&
-      (isPair
+      (isNullBranch(branches[1], out)
         ? hasOnly(branch, (name) => name === 'oneOf' || isAnnotation(name))
         : canJoin(branch, out, 'oneOf') && canJoin(branch, notes, 'oneOf')) &&
       branch.oneOf.filter((member) => isNullBranch(member, out)).length <= 1
@@ -3159,6 +3159,30 @@ function holdsKnownLoose(root: unknown): boolean {
   return false
 }
 
+// Zod gives `z.literal(1)` and a numeric TypeScript enum the `type` `"number"`.
+// OpenAPI Generator's C# client does not compile such an enum, and NSwag reads
+// any number. Both read one of integers, if 32 bits hold them. 3.0 also requires
+// a `default` to match the `type` beside it. ogen stops at any other, and OpenAPI
+// Generator at some, such as the `"Files"` Elysia writes for an array of files.
+function settle(schema: Record<string, unknown>): void {
+  if (
+    schema.type === 'number' &&
+    schema.format === undefined &&
+    Array.isArray(schema.enum) &&
+    schema.enum.every((value) => value === null || (value | 0) === value)
+  ) {
+    schema.type = 'integer'
+  }
+  if (
+    schema.default !== undefined &&
+    typeof schema.type === 'string' &&
+    !isOfType(schema.default, schema.type) &&
+    !(schema.default === null && schema.nullable === true)
+  ) {
+    delete schema.default
+  }
+}
+
 function convertOnce(root: unknown, convert: Convert): unknown {
   hasOneWay = false
   try {
@@ -3189,7 +3213,8 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         const enums = (schema[key] as unknown[]).filter(hasEnum)
         if (
           schema.enum === undefined &&
-          enums.length > (isNullBranch(enums.at(-1), schema) ? 2 : 1)
+          enums.length > 1 &&
+          (enums.length > 2 || !isNullBranch(enums[1], schema))
         ) {
           mergeEnums(schema, key)
         }
@@ -3247,42 +3272,19 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         schema.example ??= null
       }
     }
-    // 3.0 requires a `default` to match the `type` beside it. ogen stops at any
-    // other, and OpenAPI Generator at some, such as the `"Files"` Elysia writes
-    // for an array of files.
     for (const { schema } of composed) {
       // A `default` may have moved here from a branch, and a branch may be a copy.
-      unsettled.push(schema)
+      settle(schema)
       const members = schema.oneOf ?? schema.anyOf ?? schema.allOf
       if (Array.isArray(members)) {
         for (const member of members) {
           if (isRecord(member)) {
-            unsettled.push(member)
+            settle(member)
           }
         }
       }
     }
-    for (const schema of unsettled) {
-      // Zod gives `z.literal(1)` and a numeric TypeScript enum the `type`
-      // `"number"`. OpenAPI Generator's C# client does not compile such an enum,
-      // and NSwag reads any number. Both read one of integers, if 32 bits hold them.
-      if (
-        schema.type === 'number' &&
-        schema.format === undefined &&
-        Array.isArray(schema.enum) &&
-        schema.enum.every((value) => value === null || (value | 0) === value)
-      ) {
-        schema.type = 'integer'
-      }
-      if (
-        schema.default !== undefined &&
-        typeof schema.type === 'string' &&
-        !isOfType(schema.default, schema.type) &&
-        !(schema.default === null && schema.nullable === true)
-      ) {
-        delete schema.default
-      }
-    }
+    unsettled.forEach(settle)
     // A loop of such `$ref`s, which in 3.1 admits only null, would match
     // nothing, so each keeps its pair.
     const outCtx = createContext(out)
