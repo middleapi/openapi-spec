@@ -216,7 +216,7 @@ We tried 7.29.
 ### progenitor 0.17 (3.0 only)
 
 - Stops at most unions with two branches that take the same type, such as `z.url().or(z.literal(""))`, unless they take objects. It reads the others, such as one with a date, as a struct, which takes only objects.
-- Reads a nullable `$ref` as an enum of the type and null, not as an `Option`, and names it after the property. For a property `profile` of `User` and a component `UserProfile`, it stops or leaves out null.
+- Reads a nullable `$ref` as an enum of the type and null, not as an `Option`, and names it after the property. For a property `profile` of `User` and a component `UserProfile`, it stops, or leaves out null if `UserProfile` comes first.
 
 ### `@sap-cloud-sdk/openapi-generator` 4.10
 
