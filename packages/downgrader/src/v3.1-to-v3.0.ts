@@ -2221,9 +2221,7 @@ const ONE_OF_TYPES = new Set(['array', 'boolean', 'integer', 'number', 'string']
 // types, which only a null branch lets null match, means the same. NSwag reads
 // it as the first branch and the OpenAPI Generator TypeScript client as a
 // union, but the `anyOf` as an empty class. NSwag reads an `enum` beside the
-// `anyOf` only, and gives a property a type it never defines when an `allOf`
-// holds a `$ref` to the `oneOf`, as a `$ref` with siblings becomes, so a schema
-// a `$ref` points to keeps it.
+// `anyOf` only.
 function scalarOneOf(out: Record<string, unknown>): void {
   const branches = out.anyOf
   if (!Array.isArray(branches) || out.oneOf !== undefined || out.enum !== undefined) {
@@ -2279,6 +2277,47 @@ function scalarOneOf(out: Record<string, unknown>): void {
     Object.assign(out, { ...notes, ...out, oneOf })
     scalarUnions.add(out)
   }
+}
+
+// The same for a union that a `$ref` points to, as Zod writes a named one, which
+// OpenAPI Generator writes as an empty class in TypeScript, Rust and Swift. It
+// stays where the `oneOf` makes a client that does not compile: in NSwag when an
+// `allOf` holds a `$ref` to it, as a `$ref` with siblings becomes, or when its
+// first branch is an array or has an `enum` or `allOf`, and in `typescript-fetch`
+// when it has a date, or an array of anything but one type, such as of itself.
+function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context): void {
+  for (const [input, { anyOf }] of schemas) {
+    if (
+      !Array.isArray(anyOf) ||
+      !anyOf.every(isNamedBranch) ||
+      anyOf[0].type === 'array' ||
+      anyOf[0].enum !== undefined ||
+      anyOf[0].allOf !== undefined
+    ) {
+      schemas.delete(input)
+    }
+  }
+  if (schemas.size === 0) {
+    return
+  }
+  for (const { schema } of composed) {
+    for (const member of Array.isArray(schema.allOf) ? schema.allOf : []) {
+      const ref = isRecord(member) ? getRef(member) : undefined
+      if (ref !== undefined) {
+        schemas.delete(resolvePointer(ref, ctx) as object)
+      }
+    }
+  }
+  schemas.forEach(scalarOneOf)
+}
+
+function isNamedBranch(branch: unknown): boolean {
+  return (
+    isRecord(branch) &&
+    ONE_OF_TYPES.has(branch.type as string) &&
+    !String(branch.format).startsWith('date') &&
+    (branch.type !== 'array' || (isRecord(branch.items) && branch.items.type !== undefined))
+  )
 }
 
 // The types of the values in a list. An integer beside other numbers is a `number`.
@@ -3128,6 +3167,8 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         refTargets.add(pair)
       }
     }
+    // Unions that a `$ref` points to.
+    const named = new Map<object, Record<string, unknown>>()
     for (const { schema, input, key } of composed) {
       if (key === 'allOf') {
         continue
@@ -3159,6 +3200,8 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         }
         if (!isTarget) {
           scalarOneOf(schema)
+        } else {
+          named.set(input, schema)
         }
       }
     }
@@ -3188,6 +3231,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         joinChecks(schema)
       }
     }
+    namedOneOf(named, ctx)
     // OpenAPI Generator writes an enum of only null as code that does not compile
     // in Java, C#, and Rust, and its TypeScript client stops at one, so a property
     // or component that only null matches rules out both booleans instead. Its
