@@ -592,6 +592,8 @@ function decode(text: string): string {
   return text.includes('%') && ENCODED.test(text) ? decodeURIComponent(text) : text
 }
 
+// Compares with `undefined`, as V8 takes up to 10% longer for a path with params
+// when it has to tell whether each node and route is truthy.
 function find<T>(node: Node<T>, segments: readonly string[], index: number): Route<T> | undefined {
   if (index === segments.length) {
     return node.route
