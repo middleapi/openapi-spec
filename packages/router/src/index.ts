@@ -545,10 +545,14 @@ function matchesParam({ before, after }: RouteParam, segment: string): boolean {
 
 /**
  * `text.startsWith(start)`, faster for a long `start`: V8 compares it a char at
- * a time, where `lastIndexOf` from 0 compares many at once.
+ * a time, where `lastIndexOf` from 0 compares many at once. That is slow to find
+ * no match in a long `text`, so the last char of `start` rules out most first.
  */
 function startsWith(text: string, start: string): boolean {
-  return start.length < 10 ? text.startsWith(start) : text.lastIndexOf(start, 0) === 0
+  const last = start.length - 1
+  return last < 9
+    ? text.startsWith(start)
+    : text.charCodeAt(last) === start.charCodeAt(last) && text.lastIndexOf(start, 0) === 0
 }
 
 /** Whether a decoded segment matches `expected`. */
