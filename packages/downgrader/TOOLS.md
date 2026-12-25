@@ -160,7 +160,7 @@ We tried 7.29.
 - `python`, and `java` with `native`, throw on every typed oRPC error, as they find both branches to match: only the value of `defined` tells them apart. The oRPC option `errorResponseBodySchema: (errors, status, defaultSchema) => ({ anyOf: defaultSchema().oneOf })` helps in `python`.
 - `java` with `native` or `jersey3` coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`.
 - `java` and `go` do not compile a `default` beside a union, such as `z.union([z.string(), z.number()]).default("a")` or `z.url().or(z.literal("")).default("")`.
-- `go` does not compile a `default` on a nullable enum, such as `z.enum(["a"]).nullable().default("a")`.
+- `go` does not compile a `default` on a nullable enum, such as `z.enum(["a"]).nullable().default("a")`, or on an object with properties, which fails from 3.1 too. `z.record(z.enum(["a"]), z.string()).default({})` becomes such an object only in 3.0.
 - `csharp` does not compile a union with an `enum` in a branch.
 - `python-flask`, `python-aiohttp` and `scala-http4s` stop at a nullable string enum written inline, and `scala-http4s` also at a body or parameter that is only null.
 - `rust` does not compile a `oneOf` with an array whose `title` has a space.
@@ -183,6 +183,7 @@ We tried 7.29.
 - `php` throws on an array whose items are a `$ref` with siblings, and `rust-server` writes no code for one.
 - `csharp` breaks on a string `const` with a `format`, and `typescript-fetch` on one with `format: date`.
 - `typescript-fetch` does not compile an array item or map value that is a nullable discriminated union or a described `$ref` to an array. It reads one in a property.
+- `typescript-fetch` does not compile a union with a list of a named `oneOf`, such as `z.union([z.string(), z.array(Part)])`, where `Part` is a named `z.discriminatedUnion()`. From 3.1 it compiles, but the union is an empty class. Nor does it compile a nullable union as the `.catchall()` of an object with properties.
 
 ### openapi-codegen (TypeScript)
 
