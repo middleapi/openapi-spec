@@ -2303,7 +2303,8 @@ function holdsOnly(value: unknown, name: string): boolean {
 // with a `contentSchema` holds structured text, not bytes, and so do one with
 // listed values, as TypeSpec writes the last event of a stream, and one of JSON
 // or of a text type, such as ArkType's `string.json`. Smithy names the encoding
-// `byte`, the 3.0 word for base64.
+// `byte`, the 3.0 word for base64. `base64url` gets no `format`: Kiota reads
+// one of that name as bytes, and its C# client throws on a value without padding.
 function binaryFormat(schema: Record<string, unknown>): string | undefined {
   if (schema.contentEncoding === 'base64' || schema.contentEncoding === 'byte') {
     return 'byte'
