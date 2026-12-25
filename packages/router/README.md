@@ -112,7 +112,7 @@ A route with the same method and segments as an earlier one, even with other par
 
 ## Performance
 
-A route without params is a map lookup, of the decoded path if it has `%`. Other paths are split into segments once and walk a tree, so the work grows with the number of segments, not routes. Params with text around them at one segment, as in `{name}.json` and `{name}.xml`, are tried one at a time, and so are catch-all params that start at the same segment. Like any router that backtracks, it can fall back many times when many segments in a row have both a literal and a param a request could take.
+A route without params is a map lookup, of the decoded path if it has `%`. Other paths are split into segments once and walk a tree, so the work grows with the number of segments, not routes. Params with text around them at one segment, as in `{name}.json` and `{name}.xml`, are tried one at a time, and so are catch-all params that start at the same segment. Falling back never visits a node of the tree twice, so even a path made to cause it costs no more than trying each route once.
 
 `add` keeps routes with params as written; the tree is built as requests reach it, one segment at a time, so a cold start pays only for the methods and paths its requests use.
 
