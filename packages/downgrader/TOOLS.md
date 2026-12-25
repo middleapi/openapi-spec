@@ -162,6 +162,7 @@ We tried 7.29.
 - `java` and `go` do not compile a `default` beside a union, such as `z.union([z.string(), z.number()]).default("a")` or `z.url().or(z.literal("")).default("")`.
 - `go` does not compile a `default` on a nullable enum, such as `z.enum(["a"]).nullable().default("a")`, or on an object with properties, which fails from 3.1 too. `z.record(z.enum(["a"]), z.string()).default({})` becomes such an object only in 3.0.
 - `go` does not compile a nullable file, such as `z.file().nullable()`. `z.file().optional()` compiles.
+- `go` does not compile two named enums that share a value, from 3.1 too. Pass `enumClassPrefix=true`.
 - `csharp` does not compile a union with an `enum` in a branch.
 - `python-flask`, `python-aiohttp` and `scala-http4s` stop at a nullable string enum written inline, and `scala-http4s` also at a body or parameter that is only null.
 - `rust` does not compile a `oneOf` with an array whose `title` has a space.
@@ -180,7 +181,7 @@ We tried 7.29.
 - `ruby` rejects a whole number in a union with a number, such as `1` for `z.union([z.string(), z.number()])`.
 - `ruby` reads an object with a property that the schema does not name as null, where the schema is a nullable `$ref` in an array or a map. From 3.1 it leaves out only that property, but rejects `z.literal(true)`, which it reads from 3.0.
 - `rust` and `go` do not compile an array item or map value that is a described `$ref` to an array or map, such as `z.array(Tags.describe("a"))`, where `Tags` is a named array. `kotlin` does not compile the map value. In 3.1, only the map value fails.
-- `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response.
+- `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response, nor an array or map of it.
 - `php` throws on an array whose items are a `$ref` with siblings, and `rust-server` writes no code for one.
 - `csharp` breaks on a string `const` with a `format`, and `typescript-fetch` on one with `format: date`.
 - `typescript-fetch` does not compile an array item or map value that is a nullable discriminated union or a described `$ref` to an array. It reads one in a property.
