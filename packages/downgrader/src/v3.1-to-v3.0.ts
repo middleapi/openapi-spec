@@ -967,9 +967,7 @@ function requiresOneWay(schema: Record<string, unknown>, ctx: Context): boolean 
     return false
   }
   const parts = partsOf(schema, ctx)
-  const names = new Set(
-    parts.flatMap(({ required }) => (Array.isArray(required) ? (required as unknown[]) : [])),
-  )
+  const names = new Set(parts.flatMap(({ required }) => (required ?? []) as unknown[]))
   return (
     names.size > 0 &&
     parts.some(({ properties, additionalProperties }) =>
@@ -2011,7 +2009,7 @@ function nullableObjects(schema: Record<string, unknown>, ctx: Context): void {
 function joinNullable(schema: Record<string, unknown>, ctx: Context, isTarget: boolean): void {
   const key = Array.isArray(schema.anyOf) ? 'anyOf' : 'oneOf'
   const [inner, nullBranch, ...rest] = schema[key] as unknown[]
-  if (!isRecord(inner) || rest.length > 0 || schema.type !== undefined) {
+  if (!isRecord(inner) || rest.length > 0) {
     return
   }
   const { anyOf, oneOf, ...notes } = inner
@@ -2116,10 +2114,7 @@ function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void 
       !(out.type === undefined || out.type === branch.type) ||
       !Object.keys(branch).every(
         (name) =>
-          name === 'type' ||
-          name === 'enum' ||
-          (notes !== undefined && (name === 'title' || name === 'description')) ||
-          repeats(out, branch, name),
+          name === 'type' || name === 'enum' || notes !== undefined || repeats(out, branch, name),
       )
     ) {
       result.push(branch)
@@ -2233,7 +2228,7 @@ function scalarOneOf(out: Record<string, unknown>): void {
   // one beside a pair with null. One with null twice rejects null, so it stays.
   const members: unknown[] = []
   const notes: Record<string, unknown> = {}
-  const isPair = branches.length === 2 && isNullBranch(branches[1], out)
+  const isPair = isNullBranch(branches[1], out)
   for (const branch of branches) {
     if (
       isRecord(branch) &&
