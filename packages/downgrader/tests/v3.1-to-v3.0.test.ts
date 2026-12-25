@@ -7192,16 +7192,16 @@ describe('unusual input', () => {
   })
 
   it('takes a key that a frozen Object.prototype has', () => {
-    const frozen = { value: 1, configurable: true }
-    Object.defineProperty(Object.prototype, 'frozen', frozen)
+    const proto: any = Object.prototype
+    Object.defineProperty(proto, 'frozen', { value: 1, configurable: true })
     try {
-      const properties = Object.fromEntries([['frozen', { type: 'string' }]])
+      const properties = Object.fromEntries([['frozen', { type: 'string' as const }]])
       const example = Object.fromEntries([['frozen', 1]])
       const out = downgradeSchemaV31ToV30({ type: 'object', properties, example }) as any
       expect(Object.entries(out.properties)).toEqual([['frozen', { type: 'string' }]])
       expect(Object.entries(out.example)).toEqual([['frozen', 1]])
     } finally {
-      delete (Object.prototype as any).frozen
+      delete proto.frozen
     }
   })
 
