@@ -356,11 +356,11 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 ## Documentation pages
 
-### Swagger UI 5, Redoc 3, Scalar 1, RapiDoc 15, Stoplight Elements 9, OpenAPI Explorer 2, VitePress OpenAPI 0.2, and Mintlify
+### Swagger UI 5, Redoc 3, Scalar 1, RapiDoc 16, Stoplight Elements 9, OpenAPI Explorer 2, VitePress OpenAPI 0.2, and Mintlify
 
 - Show the null branch as a boolean that can be null, beside the other choices.
 - All but Scalar leave out the titles and descriptions of documented enum values. OpenAPI 3.0 has no place for them, and these pages don't read the `x-enum-varnames` and `x-enum-descriptions` that they move to.
-- OpenAPI Explorer ignores a boolean `exclusiveMinimum`, so `z.number().positive()` shows a range and a sample with 0.
+- RapiDoc and OpenAPI Explorer ignore a boolean `exclusiveMinimum`, so `z.number().positive()` shows a range and a sample with 0.
 
 ## Test generators and fuzzers
 
