@@ -4920,12 +4920,17 @@ describe('downgradeSchemaV31ToV30', () => {
     it('makes a union that a $ref points to a oneOf where every client then compiles', () => {
       const text: OpenAPIV3_1.SchemaObject = { type: 'string' }
       const texts: OpenAPIV3_1.SchemaObject = { type: 'array', items: text }
-      const key = (union: OpenAPIV3_1.SchemaObject, use?: OpenAPIV3_1.SchemaObject): string => {
+      const key = (
+        union: OpenAPIV3_1.SchemaObject,
+        use?: OpenAPIV3_1.SchemaObject,
+        others?: Record<string, OpenAPIV3_1.SchemaObject>,
+      ): string => {
         const { Union } = convert({
           components: {
             schemas: {
               Union: union,
               Use: use ?? { items: { $ref: '#/components/schemas/Union' } },
+              ...others,
             },
           },
         }).components!.schemas!
@@ -4942,8 +4947,8 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(key(union, { items: { ...ref, description: 'd' } })).toBe('anyOf')
       expect(key(union, { description: 'd', anyOf: [ref, { not: {} }] })).toBe('anyOf')
       expect(key({ ...union, nullable: true } as any, { ...ref, description: 'd' })).toBe('anyOf')
-      const chain = { $defs: { Alias: ref }, $ref: '#/components/schemas/Use/$defs/Alias' }
-      expect(key(union, { ...chain, description: 'd' })).toBe('anyOf')
+      const alias = { $ref: '#/components/schemas/Alias', description: 'd' }
+      expect(key(union, alias, { Alias: ref })).toBe('anyOf')
       expect(key({ anyOf: [texts, text] })).toBe('anyOf')
       expect(key({ anyOf: [{ type: 'string', enum: ['a'] }, { type: 'number' }] })).toBe('anyOf')
       const patterns = [
