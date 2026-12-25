@@ -3238,13 +3238,11 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     }
     // A loop of such `$ref`s, which in 3.1 admits only null, would match
     // nothing, so each keeps its pair.
-    if (collapsedPairs.length > 0) {
-      const outCtx = createContext(out)
-      for (const [schema, anyOf] of collapsedPairs.filter(([item]) => leadsBack(item, outCtx))) {
-        delete schema.$ref
-        delete schema.allOf
-        schema.anyOf = anyOf
-      }
+    const outCtx = createContext(out)
+    for (const [schema, anyOf] of collapsedPairs.filter(([item]) => leadsBack(item, outCtx))) {
+      delete schema.$ref
+      delete schema.allOf
+      schema.anyOf = anyOf
     }
     return out
   } finally {
