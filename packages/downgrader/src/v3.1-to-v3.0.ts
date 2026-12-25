@@ -2101,7 +2101,7 @@ function hasEnum(schema: unknown): boolean {
 function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void {
   const branches = out[key] as unknown[]
   const hasNotes = branches.some(
-    (branch) => isRecord(branch) && (branch.title ?? branch.description) !== undefined,
+    (branch) => isRecord(branch) && Object.keys(branch).some(isAnnotation),
   )
   const notes = hasNotes ? enumNotes(out, branches) : undefined
   const merged = new Map<unknown, { enum: unknown[]; seen: Set<unknown> }>()
@@ -2148,12 +2148,13 @@ function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void 
   }
 }
 
-const NOTED_KEYWORDS = new Set(['type', 'enum', 'title', 'description'])
-
 // Discord and schemars write an enum with documented values as a union of
 // `const`s that each have a `title` or a `description`. When every branch is
-// one, or null, those move to the extensions that code generators read, with
-// one item per value. OpenAPI Generator writes the names as they are, so a
+// one, or an enum, or null, those move to the extensions that code generators
+// read, with one item per value. Other annotations go, such as the `default` of
+// each `const` in OpenAI's document, since beside the union openapi-typescript
+// and Orval read only its `type`, and OpenAPI Generator's Java client does not
+// compile. OpenAPI Generator writes the names as they are, so a
 // `title` such as `Very low`, `class`, Python's `None`, or Rust's `Self`
 // describes its value instead.
 function enumNotes(
@@ -2171,23 +2172,29 @@ function enumNotes(
       !Array.isArray(branch.enum) ||
       branch.enum.includes(null) ||
       branch.type !== (first as Record<string, unknown>).type ||
-      !Object.keys(branch).every((name) => NOTED_KEYWORDS.has(name) || repeats(out, branch, name))
+      !Object.keys(branch).every(
+        (name) =>
+          name === 'type' ||
+          name === 'enum' ||
+          (isAnnotation(name) && !name.startsWith('x-enum')) ||
+          repeats(out, branch, name),
+      )
     ) {
       return undefined
     }
     const title = repeats(out, branch, 'title') ? undefined : branch.title
     const description = repeats(out, branch, 'description') ? undefined : branch.description
-    if (branch.enum.length > 1 && (title ?? description) !== undefined) {
-      return undefined
-    }
     for (const value of branch.enum) {
-      values.add(jsonKey(value))
-      titles.push(title)
-      descriptions.push(description)
+      const key = jsonKey(value)
+      if (!values.has(key)) {
+        values.add(key)
+        titles.push(title)
+        descriptions.push(description)
+      }
     }
   }
   // One value beside null keeps its annotations, which the pair merges.
-  if (literals.length < 2 || values.size < titles.length) {
+  if (literals.length < 2) {
     return undefined
   }
   const areNames =
