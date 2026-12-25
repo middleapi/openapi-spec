@@ -291,6 +291,8 @@ describe('a catch-all param with text around it', () => {
       '/f/xa/b.json/v1/raw': ['/f/x{+path}.json/{version}/raw', { path: 'a/b', version: 'v1' }],
       '/f/xa.json/v1/raw': ['/f/x{+path}.json/{version}/raw', { path: 'a', version: 'v1' }],
       '/f/xa/b/v1/raw': undefined,
+      '/f/xa.json/v1/log': undefined,
+      '/f/xa.json/raw': undefined,
       '/g/a/b.tar/c.gz': ['/g/{+p}.tar/{name}.gz', { p: 'a/b', name: 'c' }],
     })
   })
