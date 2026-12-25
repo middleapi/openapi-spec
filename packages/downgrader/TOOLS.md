@@ -170,6 +170,7 @@ We tried 7.29.
 - `java` with `native` or `jersey3` rejects null in a tuple with a nullable member.
 - `java` does not compile a parameter that is a `$ref` to a string with two patterns, such as a named `z.string().regex(/a/).regex(/b/)`, and `go` and `rust` no `$ref` to one at all. Written inline it compiles.
 - `rust`, `swift6`, `kotlin` and the TypeScript clients write an `anyOf` of objects, such as `z.union([Cat, Dog])`, as one class with the fields of every branch, so `rust` rejects every value. So they do from 3.1. `z.discriminatedUnion()` writes a `oneOf`, which all but `kotlin` read as `Cat | Dog`.
+- `rust`, `swift6`, `kotlin` and the TypeScript clients write a union of only strings or only numbers, such as `z.url().or(z.literal(""))` or `z.union([z.ipv4(), z.ipv6()])`, as an empty class, so `swift6` loses the value, and `rust` and `kotlin` reject it. So they do from 3.1. `z.url().or(z.literal("")).meta({ type: "string", anyOf: undefined })` helps, but leaves only `type: "string"`.
 - `php` reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one.
 - `php` reads a value of any other union, such as `z.union([z.string(), z.number()])`, as an empty object, and `dart` does not compile a union without an object.
 - `csharp` does not compile a `date` or `date-time` with a `pattern`, as Zod writes `z.iso.date()` and `z.iso.datetime()`, and `php` rejects every value of one.
