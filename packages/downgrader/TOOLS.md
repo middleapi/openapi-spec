@@ -326,7 +326,7 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 ### `oas-validator` 5.0 and `openapi-enforcer` 1.23 (3.0 only)
 
 - `oas-validator` rejects a `default` without a `type` beside it, such as one of a union or a `$ref`.
-- `openapi-enforcer` rejects a `default: null` there, and `readOnly` or `writeOnly` on array items and map values.
+- `openapi-enforcer` rejects a `default: null` there, and `readOnly` or `writeOnly` anywhere but on a property, such as on array items or a component.
 
 ### openapi-spec-validator, which openapi-core runs
 
