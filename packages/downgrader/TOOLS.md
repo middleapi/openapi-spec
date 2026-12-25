@@ -284,7 +284,8 @@ We tried 7.29.
 
 ### `@apidevtools/swagger-parser` before 10.1.1
 
-- Rejects `openapi: 3.0.4`, so set `3.0.3`. `@apidevtools/swagger-cli` and msw-auto-mock 0.32 may still run it.
+- Rejects `openapi: 3.0.4`, so set `3.0.3`. Of 3.1, 10.1.0 takes only `3.1.0`, and older versions nothing.
+- msw-auto-mock 0.32 runs 10.1.0.
 
 ### Ajv with its default draft 7 rules, and others that read exclusive bounds as numbers
 
