@@ -1154,10 +1154,7 @@ function repeatsType(schema: Record<string, unknown>, ctx: Context): boolean {
 
 // 3.0 takes one type, which `SCHEMA_FIELDS` keeps, and marks null with
 // `nullable` instead.
-function convertType(out: Record<string, unknown>, type: unknown): void {
-  if (type !== 'null' && !Array.isArray(type)) {
-    return
-  }
+function convertType(out: Record<string, unknown>, type: 'null' | string[]): void {
   const nullable = hasType(type, 'null')
   const rest = [type].flat().filter((item) => typeof item === 'string' && item !== 'null')
   if (rest.length === 1) {
@@ -1757,13 +1754,8 @@ function mergeNullable(
   key: 'anyOf' | 'oneOf',
   isTarget: boolean,
 ): void {
-  // Null comes last. Effect writes it twice for a nullish value, once for `undefined`.
   const branches = out[key] as unknown[]
-  const others = branches.filter((branch) => !isNullBranch(branch, out))
-  if (others.length !== 1) {
-    return
-  }
-  const other = unwrapAllOf(others[0], out)
+  const other = unwrapAllOf(branches[0], out)
   if (!isRecord(other)) {
     return
   }
@@ -2567,7 +2559,7 @@ function finishSchema(
     repeatsType(schema, ctx)
   ) {
     delete out.type
-  } else {
+  } else if (type === 'null' || Array.isArray(type)) {
     convertType(out, type)
   }
   // Only null matches it. `enum` is set again to follow `type` and `nullable`.
@@ -3222,12 +3214,19 @@ function convertOnce(root: unknown, convert: Convert): unknown {
           typeChecks(schema, key)
         }
         const branches = schema[key]
-        // A `oneOf` with null twice rejects null, so only a pair can merge.
-        if (Array.isArray(branches) && (key === 'anyOf' || branches.length === 2)) {
+        // Null comes last, so it is second in a pair. Effect writes it twice for a
+        // nullish value, once for `undefined`, but a `oneOf` then rejects null.
+        if (
+          Array.isArray(branches) &&
+          isNullBranch(branches[1], schema) &&
+          (key === 'anyOf' || branches.length === 2)
+        ) {
           mergeNullable(schema, ctx, key, isTarget)
         }
         if (!isTarget) {
-          scalarOneOf(schema)
+          if (schema.anyOf !== undefined) {
+            scalarOneOf(schema)
+          }
         } else {
           named.set(input, schema)
         }
@@ -3259,7 +3258,9 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         joinChecks(schema)
       }
     }
-    namedOneOf(named, ctx)
+    if (named.size > 0) {
+      namedOneOf(named, ctx)
+    }
     // OpenAPI Generator writes an enum of only null as code that does not compile
     // in Java, C#, and Rust, and its TypeScript client stops at one, so a property
     // or component that only null matches rules out both booleans instead. Its

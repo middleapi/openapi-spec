@@ -1239,6 +1239,15 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(property({ anyOf: [{ type: 'null' }, { not: {} }] })).toEqual({
         properties: { a: onlyNullProperty },
       })
+      // Two that are documented differently.
+      expect(
+        property({
+          anyOf: [
+            { type: 'null', description: 'd' },
+            { type: 'null', title: 't' },
+          ],
+        }),
+      ).toEqual({ properties: { a: { ...onlyNullProperty, description: 'd' } } })
       expect(property({ type: 'null', not: { minimum: 1 } })).toEqual({
         properties: {
           a: {
