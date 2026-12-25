@@ -1763,7 +1763,8 @@ function mergeNullable(
   // Pydantic for `Optional[Any]`, makes the `anyOf` accept every value too.
   // Code generators read the pair as a union with a string, or as a type they
   // never define. Zod writes the description of such a value in the branch.
-  if (hasOnly(other, isAnnotation)) {
+  // A `oneOf` of the two rejects null.
+  if (key === 'anyOf' && hasOnly(other, isAnnotation)) {
     delete out[key]
     Object.assign(out, { ...other, ...out })
     return
