@@ -21,6 +21,8 @@ interface RouteParam {
   /** Its index in the split path, or a negative one from the end after the catch-all. */
   readonly index: number
   readonly catchAll: boolean
+  /** Whether plain objects inherit a property with its name, as `constructor`. */
+  readonly inherited: boolean
   /** The decoded literal text before it. */
   readonly before: string
   /** The decoded literal text after it. */
@@ -529,7 +531,8 @@ function toSegment(text: string, index: number): Pattern {
     before || after || catchAll
       ? 9e9 - before.length - after.length + JSON.stringify([before, after])
       : ''
-  return { name: parts[2]!, index, catchAll, before, after, key }
+  const name = parts[2]!
+  return { name, index, catchAll, inherited: name in {}, before, after, key }
 }
 
 /**
@@ -678,7 +681,7 @@ function matchesCatchAll<T>(
 function toParams<T>(route: Route<T>, segments: readonly string[]): Record<string, string> {
   let params: Record<string, string> = {}
 
-  for (const { name, index, catchAll, before, after } of route.params!) {
+  for (const { name, index, catchAll, inherited, before, after } of route.params!) {
     let value = segments.at(index)!
 
     // Faster than `segments.slice(index, end).join('/')`. A template literal
@@ -692,9 +695,10 @@ function toParams<T>(route: Route<T>, segments: readonly string[]): Record<strin
 
     value = value.slice(before.length, value.length - after.length)
 
-    // Assigning `__proto__` would set the prototype, where a computed key in
-    // an object literal adds it.
-    if (name === '__proto__') {
+    // Assigning `__proto__` would set the prototype, and assigning any other
+    // inherited name throws once an app has frozen `Object.prototype`, where a
+    // computed key in an object literal adds it.
+    if (inherited) {
       params = { ...params, [name]: value }
     } else {
       params[name] = value
