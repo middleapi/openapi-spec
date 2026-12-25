@@ -4,12 +4,14 @@ import { expectMatches, routerOf } from './helpers'
 
 describe('percent-encoding', () => {
   it('decodes each escape once, in param values and literal text', () => {
-    const router = routerOf('/v/{value}', '/c%2525')
+    const router = routerOf('/v/{value}', '/c%2525', '/2f')
 
     expectMatches(router, {
       '/c%2525': ['/c%2525'],
       '/c%25': undefined,
+      '/%32f': ['/2f'],
       '/v/%2525': ['/v/{value}', { value: '%25' }],
+      '/v/%2F%2525': ['/v/{value}', { value: '/%25' }],
       '/v/%25': ['/v/{value}', { value: '%' }],
       '/v/%C3%A9t%C3%A9': ['/v/{value}', { value: 'été' }],
       '/v/a%20b': ['/v/{value}', { value: 'a b' }],
