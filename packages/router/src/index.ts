@@ -247,7 +247,6 @@ export class Router<T> {
       }
     }
 
-    // A method with only static routes has no tree to look in.
     if (root === undefined) {
       return undefined
     }
@@ -472,13 +471,13 @@ function addCatchAll<T>(
   const tail: Pattern[] = []
   let key = (param.after ? ':' : 'b') + param.key
   for (let i = 1; i < texts.length; i++) {
-    const after = toSegment(texts[i]!, i - texts.length)
-    tail.push(after)
-    if (typeof after === 'string') {
-      key = JSON.stringify(after) + key
+    const segment = toSegment(texts[i]!, i - texts.length)
+    tail.push(segment)
+    if (typeof segment === 'string') {
+      key = JSON.stringify(segment) + key
     } else {
-      params.push(after)
-      key = (after.key || 'a') + key
+      params.push(segment)
+      key = (segment.key || 'a') + key
     }
   }
 
