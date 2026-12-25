@@ -1111,10 +1111,9 @@ function loosen(
   }
   return (
     loose ||
-    (LOOSE.size > 0 &&
-      (holdsLoose(out) ||
-        (Array.isArray(out.allOf) && out.allOf.some(isLoose)) ||
-        (Array.isArray(out.anyOf) && out.anyOf.some(isLoose))))
+    holdsLoose(out) ||
+    (Array.isArray(out.allOf) && out.allOf.some(isLoose)) ||
+    (Array.isArray(out.anyOf) && out.anyOf.some(isLoose))
   )
 }
 
@@ -2531,8 +2530,10 @@ function finishSchema(
     Array.isArray(schema.enum) &&
     !includesJson(schema.enum, schema.const)
   const lost = isRare && finishRare(out, schema, ctx)
+  // Most schemas have no `oneOf` or `not`, in a document where nothing is loose.
   let loose =
-    loosen(out, schema, ctx) ||
+    ((LOOSE.size > 0 || out.oneOf !== undefined || out.not !== undefined) &&
+      loosen(out, schema, ctx)) ||
     lost ||
     constOutsideEnum ||
     (hasOneWay && requiresOneWay(schema, ctx))
