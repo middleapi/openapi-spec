@@ -2989,7 +2989,7 @@ const WHOLE_SCHEMA = /^#\/components\/schemas\/[^/]+$|\/schema$/
 function pointInnerRefs(
   node: Record<string, unknown>,
   pointer: string,
-  outer: ReadonlyMap<unknown, string>,
+  outer: (id: unknown) => string | undefined,
   seen: Set<unknown>,
 ): boolean {
   seen.add(node)
@@ -2997,18 +2997,23 @@ function pointInnerRefs(
   if (typeof node.$id === 'string') {
     inner.push([node.$id, pointer])
   }
-  if (!outer.has('#') && WHOLE_SCHEMA.test(pointer)) {
+  if (outer('#') === undefined && WHOLE_SCHEMA.test(pointer)) {
     inner.push(['#', pointer])
   }
   if (node.$recursiveAnchor === true && WHOLE_SCHEMA.test(pointer)) {
     inner.push([RECURSIVE, pointer])
   }
-  const pointers = inner.length === 0 ? outer : new Map([...outer, ...inner])
+  let pointerOf = outer
+  // Copying `outer` for each component would cost the square of their number.
+  if (inner.length > 0) {
+    const own = new Map(inner)
+    pointerOf = (id) => own.get(id) ?? outer(id)
+  }
   const { $ref } = node
   const target =
-    typeof $ref === 'string' && DEFS_REF.test($ref) && pointers.has('#')
-      ? `${pointers.get('#')}${$ref.slice(1)}`
-      : pointers.get(node.$recursiveRef === '#' ? RECURSIVE : $ref)
+    typeof $ref === 'string' && DEFS_REF.test($ref) && pointerOf('#') !== undefined
+      ? `${pointerOf('#')}${$ref.slice(1)}`
+      : pointerOf(node.$recursiveRef === '#' ? RECURSIVE : $ref)
   if (target !== undefined) {
     node.$ref = target
     delete node.$recursiveRef
@@ -3018,7 +3023,7 @@ function pointInnerRefs(
     const item = node[key]
     if ((isRecord(item) || Array.isArray(item)) && !seen.has(item)) {
       changed =
-        pointInnerRefs(item as typeof node, pointTo(pointer, key), pointers, seen) || changed
+        pointInnerRefs(item as typeof node, pointTo(pointer, key), pointerOf, seen) || changed
     }
   }
   return changed
@@ -3059,7 +3064,7 @@ function pointRefs(): void {
   if (schemaRoot !== undefined || (root.$defs ?? root.definitions)) {
     ids.set('#', '#')
   }
-  if (pointInnerRefs(root, '#', ids, new Set())) {
+  if (pointInnerRefs(root, '#', (id) => ids.get(id), new Set())) {
     throw new PointedCopy(root)
   }
 }
