@@ -115,6 +115,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 
 ### oapi-codegen 2.9
 
+- Reads a number with no `format`, such as `z.number()`, as `float32`, so `1.23456789` becomes `1.2345679`. So it does from 3.1. `z.number().meta({ format: "double" })` keeps it whole.
 - Rejects a string `const` with a `format`, as ArkType writes for `string.uuid`.
 - Names a Go type for each inline string enum and `const`, such as `DomainKind` for `Domain`'s `kind`, or `H41` for the second branch of `H4`. It fails when another schema has that name.
 - Stops on the null branch beside a `discriminator` with a `mapping`, as typia writes a nullable tagged union.
@@ -123,6 +124,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 
 ### oapi-codegen-dd 3.77
 
+- Reads a number as `float32`, as oapi-codegen does.
 - Reads null as `0` or `false` in a required nullable number, integer or boolean.
 - Types a nullable `$ref` as a union wrapper, which panics when it writes null.
 
@@ -161,6 +163,7 @@ We tried 7.29.
 - `python-flask`, `python-aiohttp` and `scala-http4s` stop at a nullable string enum written inline, and `scala-http4s` also at a body or parameter that is only null.
 - `rust` does not compile a `oneOf` with an array whose `title` has a space.
 - `kotlin`, `go`, and up to 7.28 `java` read an integer with no `format`, such as `z.int()`, as 32-bit, and so does Kiota. `go` then does not compile one in a parameter, as its limits need 64 bits. `z.int().meta({ format: "int64" })` helps, but Hey API's Zod schemas read that as a `bigint`.
+- `go`, `go-server`, `go-gin-server` and `go-echo-server` read a number with no `format`, such as `z.number()`, as `float32`, which keeps about seven digits. So they do from 3.1. `z.number().meta({ format: "double" })` helps.
 - `java` does not compile an `anyOf` with a map in a branch, such as `extra` in the 400 response of a Litestar API.
 - `java` with `native` or `jersey3` rejects null in a tuple with a nullable member.
 - `java` does not compile a parameter that is a `$ref` to a string with two patterns, such as a named `z.string().regex(/a/).regex(/b/)`, and `go` and `rust` no `$ref` to one at all. Written inline it compiles.
