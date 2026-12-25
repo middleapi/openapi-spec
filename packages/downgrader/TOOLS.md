@@ -217,6 +217,7 @@ We tried 7.29.
 ### Orval 8.55
 
 - Its Zod client calls `.nullable().regex()` for a nullable string with two patterns, such as `z.string().regex(/a/).regex(/b/).nullable()`, so the file it writes throws on import.
+- Does not compile a record of literals of two types, such as `z.record(z.string(), z.literal(["a", 1]))`.
 
 ### progenitor 0.17 (3.0 only)
 
@@ -255,6 +256,7 @@ We tried 7.29.
 
 - Types `format: byte`, such as `z.base64()`, as a `Blob`.
 - Leaves null out of a nullable record anywhere but in a property, out of the values or items of a record or an array, and out of a component that is a nullable enum.
+- Does not compile a named boolean literal, such as `z.literal(true)` with an id. Pass `--generate-union-enums`.
 
 ### `@tim-smart/openapi-gen` 1.0
 
