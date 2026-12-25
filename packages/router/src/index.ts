@@ -234,8 +234,12 @@ export class Router<T> {
     const decoded = encoded ? decodePath(path) : path
 
     // Most paths for routes with params have a length and last char that no
-    // static path has.
-    if (shapes[decoded.length]! & (1 << (decoded.charCodeAt(decoded.length - 1) % 42))) {
+    // static path has. V8 is slow to read past the end of an array, so a path
+    // longer than every static one skips that.
+    if (
+      decoded.length < shapes.length &&
+      shapes[decoded.length]! & (1 << (decoded.charCodeAt(decoded.length - 1) % 42))
+    ) {
       const data = statics.get(decoded)
       // A route's data can be `undefined` too.
       if (data !== undefined || statics.has(decoded)) {
