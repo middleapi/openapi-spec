@@ -213,9 +213,10 @@ We tried 7.29.
 
 - Its Zod client calls `.nullable().regex()` for a nullable string with two patterns, such as `z.string().regex(/a/).regex(/b/).nullable()`, so the file it writes throws on import.
 
-### progenitor (3.0 only)
+### progenitor 0.17 (3.0 only)
 
-- Reads an `anyOf` with two branches that take strings as a struct, which takes only objects.
+- Stops at most unions with two branches that take the same type, such as `z.url().or(z.literal(""))`, unless they take objects. It reads the others, such as one with a date, as a struct, which takes only objects.
+- Reads a nullable `$ref` as an enum of the type and null, not as an `Option`, and names it after the property. For a property `profile` of `User` and a component `UserProfile`, it stops or leaves out null.
 
 ### `@sap-cloud-sdk/openapi-generator` 4.10
 
