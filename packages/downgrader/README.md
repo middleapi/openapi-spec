@@ -121,10 +121,11 @@ Schema Objects inside the document convert as in [Schema](#schema-downgradeschem
 
 #### Limitations
 
-- Other `$ref`s into a removed part, such as a schema `$ref` into `components.mediaTypes`, or into an `itemSchema` that moves into `schema.items`, and Links or discriminator `mapping` values that point at a removed operation, are left as written and dangle. A `$ref` by index to a parameter that comes after a removed `querystring` parameter in its list, such as `#/paths/~1a/get/parameters/1/schema`, resolves to the next parameter, or dangles when none follows.
-- A `content` `$ref` that does not resolve, such as an external one or one through `$self`, becomes `{}`, which takes any payload.
-- A security requirement that names a scheme in another document loses it, so 3.1 tools can read the operation as needing no credentials for it.
-- `$self`-relative references pass through unchanged.
+- **`$ref`s that dangle:** one into a removed part, such as a schema `$ref` into `components.mediaTypes`, or into an `itemSchema` that moves into `schema.items`. Links and discriminator `mapping` values that point at a removed operation do too.
+- **`$ref`s by index:** one to a parameter after a removed `querystring` parameter, such as `#/paths/~1a/get/parameters/1/schema`, resolves to the next parameter, or dangles when there is none.
+- **`content` `$ref`s that do not resolve**, such as an external one or one through `$self`, become `{}`, which takes any payload.
+- **Security schemes in another document** are removed from security requirements, so 3.1 tools can read the operation as needing no credentials for them.
+- **`$self`-relative references** pass through unchanged.
 
 ### Schema (`downgradeSchemaV32ToV31`)
 
@@ -176,12 +177,12 @@ Schema Objects inside the document convert as in [Schema](#schema-downgradeschem
 
 #### Limitations
 
-- A target replacing several `$ref`s stands in at each of them as the same object, so a Path Item referenced twice repeats its `operationId`s, and a YAML dump writes an alias. Where a target refers back to one it is being copied into, that inner reference becomes `{}`, or is removed where `{}` is not a valid value.
-- Links and discriminator `mapping` values that point into a removed part, and Links that name a webhook operation by `operationId`, are left as written.
-- Other Encoding Objects pass through. An empty schema for a `multipart` part is a file in 3.1, also with no Encoding Object, but libraries write a part of any value the same way, so it stays empty. Name the `contentType` of a file in `encoding` to have it become a [binary string](#schema-downgradeschemav31tov30).
-- A requirement that uses only mutual TLS becomes `{}`, so 3.0 tools read its operation as needing no security, and a requirement that pairs it with another scheme asks for that scheme alone.
-- A `requestBody` on `GET`, `HEAD`, or `DELETE` stays, although 3.0 tells tools to ignore it there, where 3.1 only advises against one. NSwag, Hey API, OpenAPI Generator, oapi-codegen, and ogen still read it.
-- A 3.1 document that already uses 3.2 fields, as FastAPI writes `itemSchema` for streaming responses, keeps them as written, and the schemas inside them are not converted. Run `downgradeSpecV32ToV31` on it first.
+- **Repeated targets:** a target that replaces several `$ref`s is the same object at each of them, so a Path Item referenced twice repeats its `operationId`s, and a YAML dump writes an alias. Where a target refers back to itself, that inner reference becomes `{}`, or is removed where `{}` is not valid.
+- **Left as written:** Links and discriminator `mapping` values that point into a removed part, and Links that name a webhook operation by `operationId`.
+- **Files in a form:** an empty schema for a `multipart` part is a file in 3.1, but libraries write a part of any value the same way, so it stays empty. Name the `contentType` of the file in `encoding` to have it become a [binary string](#schema-downgradeschemav31tov30).
+- **Mutual TLS:** a requirement that uses only mutual TLS becomes `{}`, so 3.0 tools read its operation as needing no security. One that pairs it with another scheme asks for that scheme alone.
+- **`requestBody` on `GET`, `HEAD`, or `DELETE`** stays, although 3.0 tells tools to ignore it there. NSwag, Hey API, OpenAPI Generator, oapi-codegen, and ogen still read it.
+- **3.2 fields in a 3.1 document**, such as the `itemSchema` that FastAPI writes for streaming responses, stay as written, with their schemas unconverted. Run `downgradeSpecV32ToV31` on it first.
 
 ### Schema (`downgradeSchemaV31ToV30`)
 
@@ -261,7 +262,7 @@ Code generators read a small union better than a large one, and a `oneOf` better
 Unions that become another schema:
 
 - Literals of one type become one `enum`, as for `z.union([z.literal("a"), z.literal("b")])`. Beside other branches, there is one `enum` per type.
-- So do literals that each have a `title` or a `description`, as Discord documents an enum, but not beside other branches. The descriptions move to `x-enum-descriptions`, and the titles to `x-enum-varnames`. Titles that cannot name a value in code, such as `Very low`, stand in for missing descriptions.
+- So do literals of one type that each have a `title` or a `description`, as Discord documents an enum, but not beside other branches. The descriptions move to `x-enum-descriptions`, and the titles to `x-enum-varnames`. Titles that cannot name a value in code, such as `Very low`, stand in for missing descriptions.
 - A union of one branch, or an `allOf` of one schema, gives way to that schema when only annotations, a `format` that it lacks, or keywords that it repeats sit beside it. An annotation beside it wins. A `$ref` stays in an `allOf`.
 - A union that accepts any value is removed: one of all six types with nothing else in them, or with the union itself in its arrays and objects, as for `z.json()`, and one with a branch that held only `contentMediaType`, or whose branches all hold only `format`, as Zod 3 writes an IP address.
 
@@ -339,17 +340,23 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
 
 #### Limitations
 
-- `pattern` is kept as written, although 3.0 reads it in the ECMA-262 5.1 dialect, which has no Unicode mode and reads by UTF-16 code unit. So a pattern such as `\p{L}` is invalid there, and one such as `^.{1,64}$` counts an emoji as two characters, so it can reject values 3.1 accepts.
-- Other `$ref`s that need an `$id`, and ones to an `$anchor`, are left as written and dangle. Any other `$ref` that starts with `#` is read as a JSON Pointer from the document root, and one into `$defs` is recognized by its `/$defs/` segment. One that percent-encodes a character, such as `#/%24defs/Pet`, is replaced by its target wherever it points.
-- An `anyOf` or `oneOf` of `{ type: "null" }` and a branch that a `$ref` points into stays as written, so the `$ref` still resolves, and code generators read it as a union.
-- `$ref`s into a `oneOf` that becomes `anyOf`, into a schema that is read as a [null](#null) pair, into a `not` removed over a schema that lost a restriction, into an `anyOf` removed because its branches hold only `contentMediaType` or `format`, into a copy removed beside a `$ref`, or into the `items` or `properties` of a schema whose `type` list names more than one type besides `"null"`, which move into the branches of the `anyOf` or `oneOf` that takes the place of the list, are left as written and dangle. A `$ref` into the `allOf` of a schema that also holds a `$ref` resolves one member off, since that `$ref` becomes the first member of the `allOf`.
-- Recursion through `$defs` is cut to `{}` after one level. Where several `$ref`s enter the same cycle, the first copy made is reused, so a later one can be cut sooner. Such a cut `$ref` tells no `oneOf` branch apart, and counts as taking null, wherever its copy is reused.
-- Each `$ref` into `$defs` or an extension repeats its target once serialized, so definitions that reference each other in many layers make a large document, or one too large to serialize: SchemaStore's Kestra flow schema, 4 MB as compact JSON, would serialize to about 84 TB. In a document, move such definitions to `components/schemas`, where `$ref`s stay as written.
-- Older drafts are not supported, except for `definitions`, which is read as `$defs`, array-form `items` with `additionalItems`, which is read as a tuple, and `$recursiveRef` in a component, as said above. Other keywords that only draft-07 or 2019-09 define, such as `dependencies`, become extensions unconverted, so `$ref`s into them dangle, except right under a component schema or a converted schema's root. Convert such schemas to 2020-12 first.
-- `patternProperties: { "^.*$": … }`, as TypeBox writes a record, becomes `additionalProperties`, although `.` matches no line break, so a property whose name holds one must now match the value schema too.
-- A record keyed by an enum repeats its value schema for each name once serialized, so a large enum, or such records nested in each other, make a large document: three levels of 20 names repeat the innermost schema 8,000 times. Register the value schema, as with Zod's `.meta({ id })`, so each name repeats only a `$ref`.
-- An untyped schema that gains a `format` from `contentEncoding` or `contentMediaType` gains no `type`, so it keeps taking every value, but 3.0 tools find files only by `type: "string"` with `format: "binary"`. Write `type: "string"` beside those keywords to have them read a file. A whole request or response body that only names its media type, as TypeSpec writes a file, does gain it. So does an empty schema in a `multipart` form whose `encoding` names a `contentType` other than JSON. Such a form then holds the schema itself instead of a `$ref`, as another use of the component can take any value.
-- Some tools misread parts of valid 3.0, such as the `"null"` branch of a nullable `$ref`. [How tools read the 3.0 output](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/TOOLS.md) lists them, with workarounds. If your tool reads 3.1, give it the 3.1 document instead.
+- **`pattern`** is kept as written, although 3.0 reads it in the ECMA-262 5.1 dialect, which has no Unicode mode. So `\p{L}` is invalid there, and `^.{1,64}$` counts an emoji as two characters, so it can reject values 3.1 accepts.
+- **`$ref`s by `$id` or `$anchor`** other than those [above](#references) are left as written and dangle. Any other `$ref` that starts with `#` is read as a JSON Pointer from the document root, and one into `$defs` is recognized by its `/$defs/` segment. One that percent-encodes a character, such as `#/%24defs/Pet`, is replaced by its target.
+- **`$ref`s into a schema that changes shape** are left as written and can dangle. That is one into:
+  - a `oneOf` that becomes an `anyOf`, or an `anyOf` removed because its branches hold only `contentMediaType` or `format`
+  - a schema with `type: "null"` or `nullable: true` beside an `allOf`, a union, or a `$ref`, which is read as an `anyOf` with [null](#null)
+  - a `not` removed over a schema that lost a restriction
+  - a copy removed beside a `$ref`
+  - the `properties` of a schema whose `type` list names several types besides `"null"`, which move into a branch
+- **`$ref`s into an `anyOf` or `oneOf` with null** still resolve, since such a union stays as written, so code generators read it as a union.
+- **`$ref`s into an `allOf`** beside a `$ref` resolve one member off, since that `$ref` becomes the first member.
+- **Recursion through `$defs`** is cut to `{}` after one level. Where several `$ref`s enter the same cycle, the first copy is reused, so a later one can be cut sooner. Such a cut `$ref` tells no `oneOf` branch apart, and counts as taking null.
+- **Large `$defs`:** each `$ref` into `$defs` or an extension repeats its target once serialized, so definitions that reference each other in many layers can become too large to serialize. SchemaStore's Kestra flow schema, 4 MB, would become about 84 TB. In a document, move such definitions to `components/schemas`, where `$ref`s stay as written.
+- **Large enum records:** a record keyed by an enum repeats its value schema for each name, so three levels of 20 names repeat the innermost schema 8,000 times. Register the value schema, as with Zod's `.meta({ id })`, so each name repeats only a `$ref`.
+- **Older drafts** are not supported, except for `definitions`, read as `$defs`, array-form `items` with `additionalItems`, read as a tuple, and `$recursiveRef` in a component. Other keywords that only draft-07 or 2019-09 define, such as `dependencies`, become extensions unconverted, so `$ref`s into them dangle, except right under a component schema or a converted schema's root. Convert such schemas to 2020-12 first.
+- **TypeBox records:** `patternProperties: { "^.*$": … }` becomes `additionalProperties`, although `.` matches no line break, so a property whose name holds one must now match the value schema too.
+- **Files with no `type`:** an untyped schema that gains a `format` from `contentEncoding` or `contentMediaType` gains no `type`, so it keeps taking every value, but 3.0 tools find files only by `type: "string"` with `format: "binary"`. Write `type: "string"` beside those keywords. It is added only to a whole request or response body that just names its media type, and to an empty schema in a `multipart` form whose `encoding` names a `contentType` other than JSON. Such a form then holds the schema itself instead of a `$ref`, as another use of the component can take any value.
+- **Tools that misread valid 3.0**, such as the `"null"` branch of a nullable `$ref`: [How tools read the 3.0 output](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/TOOLS.md) lists them, with workarounds. If your tool reads 3.1, give it the 3.1 document instead.
 
 ## Performance
 
