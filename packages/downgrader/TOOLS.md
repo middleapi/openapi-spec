@@ -80,6 +80,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 ### Kiota
 
 - Reads the null branch as a boolean, so array items that are a nullable `$ref` come out as booleans.
+- Reads a nullable `$ref` to a string, number or boolean as an empty class, so it drops the value. So it does from 3.1. It reads the type if the component itself allows null, as the `$ref` then stands alone.
 - Skips a branch that is an `allOf` with a `$ref`, or another union. So a nullable tagged union of objects, as Zod and Pydantic write one, comes out as an enum with only null. The C# client throws on any other value there. From 3.1 it reads such a union as `UntypedNode`.
 - Reads a property that several objects of a union share, such as a tag, with one of their enums, so it drops the tag of a value from the others. Python, C#, Java and TypeScript do this for an `anyOf`, TypeScript also for a `oneOf`, and Python for a `oneOf` inside another union.
 - Reads an array of a union of scalars, such as FastAPI's `loc`, as an array of the first type by name, so it throws on the others. From 3.1 it reads the first branch's type instead.
