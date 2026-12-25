@@ -212,6 +212,18 @@ describe('names that objects inherit', () => {
     ])
   })
 
+  it('gives params with these names when `Object.prototype` is frozen', () => {
+    // One read-only property, as the test runner needs the rest.
+    Reflect.defineProperty(Object.prototype, 'constructor', { writable: false })
+    onTestFinished(() => {
+      Reflect.defineProperty(Object.prototype, 'constructor', { writable: true })
+    })
+
+    expectMatches(routerOf('/{season}/{constructor}'), {
+      '/2026/mclaren': ['/{season}/{constructor}', { season: '2026', constructor: 'mclaren' }],
+    })
+  })
+
   it('keeps routes apart for methods with these names', () => {
     const router = new Router<string>()
     for (const name of NAMES) {
