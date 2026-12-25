@@ -344,12 +344,8 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
       return false
     }
 
-    // The char after the text rules out most paths. `lastIndexOf` from 0 beats
-    // `startsWith`, as in `matchesParam`, but not for text as short as `/users`.
-    if (
-      (pathname[text.length] ?? '/') === '/' &&
-      (text.length < 10 ? pathname.startsWith(text) : pathname.lastIndexOf(text, 0) === 0)
-    ) {
+    // The char after the text rules out most paths.
+    if ((pathname[text.length] ?? '/') === '/' && startsWith(pathname, text)) {
       return rest.length === 0 || matchesHead(rest, pathname, text.length + 1)
     }
 
@@ -537,19 +533,22 @@ function toSegment(text: string, index: number): Pattern {
 
 /**
  * Whether a decoded segment matches a param, with a non-empty value
- * between its texts. It slices nothing, as most segments it checks fail. The
- * last char of `before` rules out most params fast, as Microsoft Graph's dozens at
- * `/reports` share a long start. `lastIndexOf` from 0 beats V8's `startsWith`,
- * which compares a char at a time.
+ * between its texts. It slices nothing, as most segments it checks fail.
  */
 function matchesParam({ before, after }: RouteParam, segment: string): boolean {
   return (
     segment.length - after.length > before.length &&
-    (before === '' ||
-      (segment[before.length - 1] === before[before.length - 1] &&
-        segment.lastIndexOf(before, 0) === 0)) &&
+    startsWith(segment, before) &&
     segment.endsWith(after)
   )
+}
+
+/**
+ * `text.startsWith(start)`, faster for a long `start`: V8 compares it a char at
+ * a time, where `lastIndexOf` from 0 compares many at once.
+ */
+function startsWith(text: string, start: string): boolean {
+  return start.length < 10 ? text.startsWith(start) : text.lastIndexOf(start, 0) === 0
 }
 
 /** Whether a decoded segment matches `expected`. */
