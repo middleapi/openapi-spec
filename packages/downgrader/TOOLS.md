@@ -134,7 +134,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Reads the null branch as a boolean, so it fails on a nullable union with another boolean. `ignore_not_implemented` skips the operation instead.
 - Reads `format: byte`, such as `z.base64()`, as bytes. It writes an unset optional one as null, and fails on a union with one.
 - Fails on a `$ref` with a sibling `default` or validation keyword to a schema with a `multipleOf`.
-- Fails on `default: null` for a nullable object, such as `z.record(z.string(), z.string()).nullable().default(null)`. From 3.1 it reads one. `ignore_not_implemented` keeps the type and skips only the default.
+- Fails on `default: null` for a nullable object, such as `z.record(z.string(), z.string()).nullable().default(null)`, or a nullable `$ref`, as Pydantic writes `Optional[User] = None`. From 3.1 it reads one. `ignore_not_implemented` keeps the type and skips only the default.
 - In 3.1, it fails on a `type` list with two types besides `"null"`.
 - Fails on a typed oRPC error, whose two branches differ only in the value of `defined`.
 
