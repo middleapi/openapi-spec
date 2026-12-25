@@ -143,9 +143,9 @@ const scalarUnions = new Set<unknown>()
 // What `nullPair` made of each schema, so one met again converts once.
 const nullPairs = new Map<object, Record<string, unknown>>()
 
-// Converted schemas with an `anyOf`, `oneOf` or `allOf`, for `mergeEnums`,
-// `mergeNullable` and `joinChecks`. They run once the whole input is converted,
-// since a cycle can meet a branch before its conversion is done.
+// Converted schemas with an `anyOf`, `oneOf` or `allOf`, which `convertOnce`
+// simplifies once the whole input is converted, since a cycle can meet a branch
+// before its conversion is done.
 const composed: {
   readonly schema: Record<string, unknown>
   readonly input: object
@@ -156,7 +156,8 @@ const composed: {
 // points into. They keep every branch, so the `$ref` still resolves to the same one.
 const branchTargets = new Set<unknown>()
 
-// Input schemas a `$ref` kept as written points to, for `scalarOneOf`.
+// Input schemas a `$ref` kept as written points to. Code generators name these, and
+// NSwag and OpenAPI Generator read some named unions differently from inline ones.
 const refTargets = new Set<unknown>()
 
 // Schemas whose `$ref` a copy cut to `{}` at recursion. The copy is reused
