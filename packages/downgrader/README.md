@@ -185,6 +185,18 @@ Schema Objects inside the document convert as in [Schema](#schema-downgradeschem
 
 ### Schema (`downgradeSchemaV31ToV30`)
 
+What common Zod schemas become:
+
+| Zod                                         | 3.0                                                                                                       |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `z.string().nullable()`                     | `{ type: "string", nullable: true }`                                                                      |
+| `z.enum(["a", "b"]).nullable()`             | `{ type: "string", nullable: true, enum: ["a", "b", null] }`                                              |
+| `User.nullable()`, where `User` has an `id` | `{ oneOf: [{ $ref }, { type: "boolean", nullable: true, enum: [null] }] }`                                |
+| `User.describe("The owner")`                | `{ description: "The owner", allOf: [{ $ref }] }`                                                         |
+| `z.union([z.string(), z.number()])`         | `{ oneOf: [{ type: "string" }, { type: "number" }] }`                                                     |
+| `z.number().positive()`                     | `{ type: "number", minimum: 0, exclusiveMinimum: true }`                                                  |
+| `z.tuple([z.string(), z.number()])`         | `{ type: "array", minItems: 2, maxItems: 2, items: { oneOf: [{ type: "string" }, { type: "number" }] } }` |
+
 Accepts the default OAS dialect, which adds `discriminator`, `xml`, `externalDocs`, and `example` to JSON Schema 2020-12. Every schema is read as 2020-12, whatever `$schema` or `jsonSchemaDialect` names.
 
 | 3.1                                                                                                            | In 3.0                                                                                                                                                                             |
@@ -219,7 +231,7 @@ These keywords are removed: [`$schema`][js-schema], [`$vocabulary`][js-vocabular
 
 #### Null
 
-3.0 has no `"null"` type, and allows `nullable` only beside a single `type`. So null alone, as `type: "null"` or `const: null`, becomes `{ type: "boolean", nullable: true, enum: [null] }`. A property, component, array item, or map value that is only null has `not: { enum: [true, false] }` in place of the `enum`, which matches the same, since OpenAPI Generator cannot write such an enum. It gains `example: null` when it has no example, since mock servers would answer with `true`. In a union, a `$ref` to such a component, such as drf-spectacular's `NullEnum`, becomes null itself, so code generators see that the union is nullable.
+3.0 has no `"null"` type, and allows `nullable` only beside a single `type`. So null alone, as `type: "null"` or `const: null`, becomes `{ type: "boolean", nullable: true, enum: [null] }`. A property, component, array item, or map value that is only null has `not: { enum: [true, false] }` in place of the `enum`, which matches the same, and gains `example: null` when it has no example. In a union, a `$ref` to such a component becomes null itself.
 
 An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as most libraries write a nullable value, depends on that branch:
 
@@ -230,50 +242,56 @@ An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as
 | A `$ref` to a schema that already admits null                      | The `$ref`, or an `allOf` of it beside annotations.                          |
 | Anything else, such as a `$ref`, an `allOf` of objects, or a union | Both branches stay, as a `oneOf` when the other one is known to reject null. |
 
-- A nullable `type` that only repeats those of the pair beside it, as SmallRye writes, is removed.
 - Both branches also stay when the schema around the pair has a `type` or an `enum` that the other branch has too, or another keyword with a different value. An annotation there, such as a `description`, replaces the branch's own.
-- `type: "null"` beside a `$ref`, an `allOf`, or a union, as swagger-core and Swashbuckle write a nullable one, matches at most null. A 3.0-style `nullable: true` there, as tsoa and OpenAI write it, means nothing. Both are read as such a pair.
-- A description beside the `$ref` of a pair, as Zod and utoipa write one, moves around the pair, where code generators read it.
-- An `allOf` of a `$ref` and then `{ type: ["object", "null"] }`, as Hono's Zod OpenAPI writes a nullable reference, rejects null, as the `$ref` does. It is read as such a pair too. With more keywords beside the `type`, as for `User.extend({ ... }).nullable()`, the `allOf` stays, and its `type` and `nullable` are repeated beside it, where code generators read them.
-- A nullable `enum` without null, such as `{ type: ["string", "null"], enum: ["a"] }`, rejects null. It gains the null that its `type` names.
-- A `oneOf` of null and a schema that admits null rejects null, as both match it. drf-spectacular writes a nullable JSON field so, and ASP.NET a `JsonNode?`. It is read as an `anyOf`.
-- A null branch may carry a `title`, `description`, `example`, or extensions. They describe only null, so they are dropped when the branches merge.
 - An `anyOf` does not become a `oneOf` where [NSwag](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/TOOLS.md#nswag) would write a type it never defines: over a `$ref` to a `oneOf` of objects, and in a schema that a `$ref` points to.
+- A description beside the `$ref` of a pair moves around the pair. A `title`, `description`, `example`, or extension of the null branch is dropped when the branches merge.
+- A nullable `type` that only repeats those of the pair beside it is removed.
+
+Some libraries mean to allow null but write a schema that rejects it. These are read as meant:
+
+- `type: "null"` or `nullable: true` beside a `$ref`, an `allOf`, or a union, as Swashbuckle, tsoa, and OpenAI write a nullable one.
+- An `allOf` of a `$ref` and then `{ type: ["object", "null"] }`, as Hono's Zod OpenAPI writes a nullable reference. With more keywords beside the `type`, as for `User.extend({ ... }).nullable()`, the `allOf` stays, and its `type` and `nullable` are repeated beside it.
+- A nullable `enum` without null, such as `{ type: ["string", "null"], enum: ["a"] }`. It gains the null that its `type` names.
+- A `oneOf` of null and a schema that admits null, as ASP.NET writes a `JsonNode?`. Both match null, so it becomes an `anyOf`.
 
 #### Unions
 
-Code generators read a small union better than a large one, and a `oneOf` better than an `anyOf`, so a union is simplified where it keeps accepting the same values:
+Code generators read a small union better than a large one, and a `oneOf` better than an `anyOf`. So a union is simplified where it keeps accepting the same values. The comments in the [source](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/src/v3.1-to-v3.0.ts) say which generator needs what.
+
+Unions that become another schema:
 
 - Literals of one type become one `enum`, as for `z.union([z.literal("a"), z.literal("b")])`. Beside other branches, there is one `enum` per type.
-- Literals of one type that each have a `title` or a `description`, as Discord documents an enum, become one `enum` too. The descriptions move to `x-enum-descriptions`, and the titles to `x-enum-varnames`, which code generators read. Titles that cannot name a value in code, such as `Very low`, stand in for missing descriptions. Beside other branches, such a literal stays a branch.
-- An `anyOf` whose branches each have their own scalar or `"array"` `type` becomes a `oneOf`, since no value matches two of them. `"integer"` beside `"number"` with other keywords keeps the `anyOf`, and so does a schema that a `$ref` points to. A union nested in one of its branches joins it.
-- A branch that matches nothing, such as the `{ not: {} }` that oRPC 1.x and Zod write for `undefined`, is dropped, unless no other is left.
-- A union of only strings, only numbers, or only booleans, as for `z.email().or(z.literal(""))`, gets that `type`, and `nullable: true` when null is in it too, on one of its branches as well. Without the `type`, NSwag reads an empty class. One with a file has none, since Orval would then drop the file.
-- A nullable `anyOf` of only objects, as Pydantic writes `Cat | Dog | None`, gets `type: "object"` and `nullable: true`. Without them, NSwag leaves null out.
-- A union in another with only null, as Zod writes `z.union([Cat, Dog]).nullable()`, becomes one with it, where each branch has its own `type`, or where it is an `anyOf` of only objects or one that a `$ref` points to. Kiota skips a union inside another and then reads only null.
-- A union that takes null already, in another with only null, as OpenAI writes `stop`, takes the place of both. ogen otherwise stops, and Kiota reads only null.
-- Branches that hold only `pattern`, `format`, or bounds beside a scalar `type`, as in `{ type: "string", oneOf: [{ format: "ipv4" }, { format: "ipv6" }] }`, get that `type`. Without one, Hey API reads any value, and OpenAPI Generator writes a type it never defines.
-- Neighboring branches of an `anyOf` that become equal are kept once. A plain `"integer"` beside a plain `"number"`, as Pydantic writes `int | float`, goes too, since every integer is a number.
+- So do literals that each have a `title` or a `description`, as Discord documents an enum, but not beside other branches. The descriptions move to `x-enum-descriptions`, and the titles to `x-enum-varnames`. Titles that cannot name a value in code, such as `Very low`, stand in for missing descriptions.
+- A union of one branch, or an `allOf` of one schema, gives way to that schema when only annotations, a `format` that it lacks, or keywords that it repeats sit beside it. An annotation beside it wins. A `$ref` stays in an `allOf`.
+- A union that accepts any value is removed: one of all six types with nothing else in them, or with the union itself in its arrays and objects, as for `z.json()`, and one with a branch that held only `contentMediaType`, or whose branches all hold only `format`, as Zod 3 writes an IP address.
+
+Its branches:
+
+- One that matches nothing, such as the `{ not: {} }` that Zod writes for `undefined`, is dropped, unless no other is left.
+- Neighbors in an `anyOf` that become equal are kept once. A plain `"integer"` beside a plain `"number"` goes too, since every integer is a number.
 - An `anyOf` or a `type` list that is a branch of an `anyOf`, as for `a.or(b).or(c)`, gives way to its own branches, unless it adds other keywords.
-- Null goes last. Before the other branches, as utoipa writes it, Prism answers with null, Redoc shows an empty example, and Hey API's Zod schemas skip the real type.
-- A nullable branch of an `anyOf`, as for `a.nullable().or(b)`, gives its null a branch of its own, as code generators ignore `nullable` there.
-- A union of one branch, or an `allOf` of one schema, as written or left over, gives way to that schema when only annotations, a `format` that it lacks, or keywords that it repeats sit beside it. An annotation beside it wins. A `$ref` stays in an `allOf`. Otherwise NSwag and oapi-codegen write a class around the schema, and Kiota gives several such schemas one class.
-- A branch that matches every value because it held only `contentMediaType` removes the `anyOf`, and so do branches that all hold only `format`, as Zod 3 writes an IP address.
-- A `type` list or a union of all six types with nothing else in them, as Payload writes a JSON field and Connect a `google.protobuf.Value`, is removed, since it accepts any value. So is one whose arrays and objects hold the union itself, as for `z.json()`, which OpenAPI Generator writes as an empty type in TypeScript and Rust.
-- The branches of a `type` list take the keywords that belong to their type, such as `items` for `"array"` and `pattern` for `"string"`. Zod generators and datamodel-code-generator drop or misread them beside the union. `format` stays beside it, and one such as `int64` is also written in the number branch, since clients in Java, Go, and C# read an integer without one as 32-bit.
-- Item schemas of a tuple that differ only in annotations, as those of a described `[price, quantity]` pair, become one schema without them.
+- A nullable one in an `anyOf`, as for `a.nullable().or(b)`, gives its null a branch of its own. Null goes last, since some tools take the first branch as the example or the type.
+- Those of a `type` list take the keywords that belong to their type, such as `items` for `"array"` and `pattern` for `"string"`. `format` stays beside them, and one such as `int64` is also written in the number branch.
+- Those that hold only `pattern`, `format`, or bounds beside a scalar `type`, as in `{ type: "string", oneOf: [{ format: "ipv4" }, { format: "ipv6" }] }`, get that `type`.
+- Item schemas of a tuple that differ only in annotations become one schema without them.
+
+The union as a whole:
+
+- An `anyOf` whose branches each have their own scalar or `"array"` `type` becomes a `oneOf`, since no value matches two of them. `"integer"` beside `"number"` with other keywords keeps the `anyOf`, and so does a schema that a `$ref` points to. A union nested in one of its branches joins it.
+- One of only strings, only numbers, or only booleans gets that `type`, and with null in it also `nullable: true`, on one of its branches as well. One with a file does not.
+- A nullable `anyOf` of only objects, as Pydantic writes `Cat | Dog | None`, gets `type: "object"` and `nullable: true`.
+- A union in another with only null, as Zod writes `z.union([Cat, Dog]).nullable()`, becomes one with it, where each branch has its own `type`, or where it is an `anyOf` of only objects or one that a `$ref` points to. If it takes null already, it takes the place of both.
 
 A `oneOf` with a branch that became looser turns into an `anyOf`, since a value could now match two branches. The `oneOf` stays when the branches have different types, or when each is an object that requires a property with its own `const` or `enum` values, as in a tagged union.
 
 #### References
 
-- A `$ref` with only annotations beside it, such as `description`, `default`, or `readOnly`, loses them and stays bare when it is one of several branches of a union, or points to a schema with a `discriminator`. Kiota and ogen read no type from an `allOf` in a union, 3.0 maps a discriminator only to bare `$ref`s, and reads an `allOf` around a schema with one as one more of its variants.
-- A property, array item, map value, or body that is a `$ref` to a component that is only a nullable `$ref`, as Zod names one in a recursive schema, becomes that nullable `$ref`. The component stays. Code generators otherwise write a type such as `Schema0` for it, which NSwag never defines.
-- A member of an `allOf` with only annotations or limits, as in `allOf: [{ $ref }, { maxLength: 9 }]`, moves them beside the `allOf`, unless one is there already. Code generators otherwise read it as one more type, such as `Slug & unknown`, and NSwag's C# client does not compile.
-- A described `$ref` in an `allOf`, as utoipa writes a flattened field, becomes bare, and its description moves beside the `allOf`, unless one is there already. Otherwise Kiota loses the name of the schema.
-- Keywords beside a `$ref` that only repeat its target are removed when nothing but annotations is left, such as the `type` that Better Auth writes, or the whole copy that Zod writes for a schema with an `id` described twice. Code generators otherwise miss the shared type.
-- A `discriminator` is removed when its union's `$ref`s are replaced, such as ones into `$defs`, or a branch is not a bare `$ref`, since it picks only among named components. oapi-codegen stops at one with an inline branch. A schema with its own `properties` keeps it for the schemas that extend it. It is also removed beside a `$ref` or a `type` list with no union, where it does nothing.
-- A `discriminator` without a `mapping` gets one when each branch is a `$ref` to a component that holds the tag to string values of its own, as OpenAI writes its unions. Without it, a tag names its schema, so openapi-typescript and Hey API's Zod schemas expect that name, and OpenAPI Generator writes an empty TypeScript union. Where none can be written, as when two branches share a tag, the `discriminator` is removed, unless its tags name their schemas.
+- A `$ref` with only annotations beside it, such as `description`, `default`, or `readOnly`, loses them and stays bare when it is one of several branches of a union, or points to a schema with a `discriminator`, since 3.0 maps a discriminator only to bare `$ref`s.
+- A property, array item, map value, or body that is a `$ref` to a component that is only a nullable `$ref`, as Zod names one in a recursive schema, becomes that nullable `$ref`. The component stays.
+- Annotations and limits in an `allOf`, as in `allOf: [{ $ref }, { maxLength: 9 }]`, move beside it, unless one is there already. So does the description of a `$ref` in it.
+- Keywords beside a `$ref` that only repeat its target are removed when nothing but annotations is left, such as the whole copy that Zod writes for a schema with an `id` described twice.
+- A `discriminator` is removed when its union's `$ref`s are replaced, such as ones into `$defs`, or a branch is not a bare `$ref`, since it picks only among named components. A schema with its own `properties` keeps it for the schemas that extend it. It is also removed beside a `$ref` or a `type` list with no union, where it does nothing.
+- A `discriminator` without a `mapping` gets one when each branch is a `$ref` to a component that holds the tag to string values of its own, since a tag otherwise names its schema. Where none can be written, as when two branches share a tag, the `discriminator` is removed, unless its tags name their schemas.
 - A `$ref` into `items`, `additionalProperties`, a keyword 3.0 removes, such as `prefixItems` or `if`, or an extension right under a component schema is replaced by its converted target, since the conversion can move or remove what it points at.
 - A `$ref` to the `$id` of a schema around it, of one in the `$defs` around it, or of a component, as TypeBox writes a recursive schema, becomes a JSON Pointer to that schema.
 - In a document, `$ref: "#"`, and a `$ref` such as `#/$defs/Pet` that finds nothing there, is read from the component or `schema` around it, as when the output of `z.toJSONSchema` or Pydantic is put into a document as it is.
