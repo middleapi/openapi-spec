@@ -42,6 +42,7 @@ describe('percent-encoding', () => {
     expectMatches(router, {
       '/v/%': ['/v/{value}', { value: '%' }],
       '/v/%ZZ': ['/v/{value}', { value: '%ZZ' }],
+      '/v/%4G': ['/v/{value}', { value: '%4G' }],
       '/v/a%20%ZZ': ['/v/{value}', { value: 'a%20%ZZ' }],
       // not UTF-8
       '/v/caf%E9': ['/v/{value}', { value: 'caf%E9' }],
