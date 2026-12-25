@@ -2612,20 +2612,45 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(
       downgradeSchemaV31ToV30(malformed as unknown as OpenAPIV3_1.SchemaObject),
     ).not.toHaveProperty('x-enum-varnames')
-    // A value twice would shift the descriptions.
+    // An enum of several values documents each of them, and the first of two
+    // equal values counts.
     expect(
       downgradeSchemaV31ToV30({
-        anyOf: [{ const: 'a', description: 'A' }, { const: 'a' }, { const: 'b' }],
+        anyOf: [
+          { type: 'string', enum: ['a', 'b'], description: 'AB' },
+          { type: 'string', enum: ['b', 'c'], title: 'BC' },
+        ],
       }),
-    ).toHaveProperty('anyOf')
-    // So would a value that stays in a branch of its own.
-    for (const other of [{ const: 'b', default: 'b' }, { const: 1 }]) {
-      expect(
-        Object.values(
-          downgradeSchemaV31ToV30({ anyOf: [{ const: 'a', description: 'A' }, other] }),
-        )[0],
-      ).toContainEqual({ type: 'string', enum: ['a'], description: 'A' })
-    }
+    ).toStrictEqual({
+      'type': 'string',
+      'enum': ['a', 'b', 'c'],
+      'x-enum-descriptions': ['AB', 'AB', 'BC'],
+    })
+    // A `oneOf` rejects the value that both hold.
+    expect(
+      downgradeSchemaV31ToV30({
+        oneOf: [{ const: 'a', description: 'A' }, { const: 'a' }, { const: 'b' }],
+      }),
+    ).toHaveProperty('oneOf')
+    // OpenAI writes a `default` in each.
+    expect(
+      downgradeSchemaV31ToV30({
+        anyOf: [
+          { 'const': 'a', 'default': 'a', 'x-stainless-const': true },
+          { const: 'b', deprecated: true },
+          { type: 'null' },
+        ],
+      }),
+    ).toStrictEqual({ type: 'string', enum: ['a', 'b', null], nullable: true })
+    // A value that stays in a branch of its own would shift the descriptions.
+    expect(
+      downgradeSchemaV31ToV30({ anyOf: [{ const: 'a', description: 'A' }, { const: 1 }] }),
+    ).toEqual({
+      oneOf: [
+        { type: 'string', enum: ['a'], description: 'A' },
+        { type: 'integer', enum: [1] },
+      ],
+    })
     const anyOf: OpenAPIV3_1.SchemaObject[] = [
       { type: 'string', enum: ['a'], description: 'A' },
       { type: 'string', enum: ['b'] },
@@ -2681,20 +2706,6 @@ describe('downgradeSchemaV31ToV30', () => {
         anyOf: [{ type: 'string', anyOf: [{ minLength: 1 }, { pattern: 'a' }] }, { const: 'c' }],
       }),
     ).toHaveProperty('type', 'string')
-    expect(
-      downgradeSchemaV31ToV30({
-        oneOf: [
-          { type: 'integer', enum: [1, 2], description: 'A' },
-          { type: 'integer', const: 3 },
-        ],
-      }),
-    ).toEqual({
-      oneOf: [
-        { type: 'integer', enum: [1, 2], description: 'A' },
-        { type: 'integer', enum: [3] },
-      ],
-      type: 'integer',
-    })
     expect(
       downgradeSchemaV31ToV30({
         anyOf: [{ const: 'a' }, { type: ['string', 'null'], enum: ['b', null] }],
@@ -2795,12 +2806,12 @@ describe('downgradeSchemaV31ToV30', () => {
     // An enum with another keyword, or with no `type`, stays.
     expect(
       downgradeSchemaV31ToV30({
-        anyOf: [{ const: 'a' }, { const: 'b', default: 'b' }, { const: 'c' }, { type: 'null' }],
+        anyOf: [{ const: 'a' }, { const: 'b', minLength: 1 }, { const: 'c' }, { type: 'null' }],
       }),
     ).toEqual({
       anyOf: [
         { type: 'string', enum: ['a', 'c'] },
-        { default: 'b', type: 'string', enum: ['b'] },
+        { minLength: 1, type: 'string', enum: ['b'] },
         onlyNull,
       ],
       type: 'string',
