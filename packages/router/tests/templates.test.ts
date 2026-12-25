@@ -71,12 +71,11 @@ describe('params with text around them in a segment', () => {
       '/r/{name}-{+rest}',
       '/r/{+a}{b}',
     ] as const) {
-      expect(() => router.add('GET', path, path)).toThrowError(
-        new TypeError(
-          `OpenAPI path "${path}" has more than one param in a segment. Use one per segment.`,
-        ),
+      const error = new TypeError(
+        `OpenAPI path "${path}" has more than one param in a segment. Use one per segment.`,
       )
-      expect(() => createPrefixMatcher(path)).toThrowError(TypeError)
+      expect(() => router.add('GET', path, path)).toThrowError(error)
+      expect(() => createPrefixMatcher(path)).toThrowError(error)
     }
     expect(router.match('GET', '/q/a.b')).toBeUndefined()
     expect(router.match('GET', '/a/xy')).toBeUndefined()
@@ -147,9 +146,12 @@ describe('params with text around them in a segment', () => {
       '/{x}.json',
       '/{x}.yaml',
       '/ab{x}',
+      '/{x}ab',
       '/a{x}b',
       '/a%2F{x}b',
       '/a{x}%2Fb',
+      '/a,b{x}c',
+      '/a{x}b,c',
       // both would read `["a","b",""]` if quotes in them were not escaped
       '/a","b{x}',
       '/a{x}b","',
@@ -159,9 +161,12 @@ describe('params with text around them in a segment', () => {
       '/1.json': ['/{x}.json', { x: '1' }],
       '/1.yaml': ['/{x}.yaml', { x: '1' }],
       '/ab1': ['/ab{x}', { x: '1' }],
+      '/1ab': ['/{x}ab', { x: '1' }],
       '/a1b': ['/a{x}b', { x: '1' }],
       '/a%2F1b': ['/a%2F{x}b', { x: '1' }],
       '/a1%2Fb': ['/a{x}%2Fb', { x: '1' }],
+      '/a,b1c': ['/a,b{x}c', { x: '1' }],
+      '/a1b,c': ['/a{x}b,c', { x: '1' }],
       '/a","b1': ['/a","b{x}', { x: '1' }],
       '/a1b","': ['/a{x}b","', { x: '1' }],
     })

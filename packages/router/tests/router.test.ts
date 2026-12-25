@@ -139,7 +139,7 @@ describe('Router', () => {
     })
 
     it('matches empty segments before, between, and after params', () => {
-      expectMatches(routerOf('/a//{x}', '/{a}//{b}', '/c/{x}//'), {
+      expectMatches(routerOf('/a//{x}', '/{a}//{b}', '/c/{x}//', '/d/{+x}//b'), {
         '/a//1': ['/a//{x}', { x: '1' }],
         '/a/1': undefined,
         '/a///1': undefined,
@@ -149,6 +149,8 @@ describe('Router', () => {
         '/c/1//': ['/c/{x}//', { x: '1' }],
         '/c/1///': undefined,
         '/c/1/': undefined,
+        '/d/1/2//b': ['/d/{+x}//b', { x: '1/2' }],
+        '/d/1/2/b': undefined,
       })
     })
   })
@@ -287,13 +289,12 @@ describe('Router', () => {
     it('throws for more than one catch-all param, adding nothing', () => {
       const router = new Router<string>()
 
-      expect(() => router.add('GET', '/{+a}/x/{+b}', 'invalid')).toThrowError(
-        new TypeError(
-          'OpenAPI path "/{+a}/x/{+b}" has more than one catch-all param ({+name}). Use one per path.',
-        ),
+      const error = new TypeError(
+        'OpenAPI path "/{+a}/x/{+b}" has more than one catch-all param ({+name}). Use one per path.',
       )
+      expect(() => router.add('GET', '/{+a}/x/{+b}', 'invalid')).toThrowError(error)
       expect(router.match('GET', '/a/x/b')).toBeUndefined()
-      expect(() => createPrefixMatcher('/{+a}/x/{+b}')).toThrowError(TypeError)
+      expect(() => createPrefixMatcher('/{+a}/x/{+b}')).toThrowError(error)
 
       for (const path of [
         '/{+a-b}/x{+c-d}',
@@ -321,12 +322,11 @@ describe('Router', () => {
         '/{$x}',
         '/{é}',
       ] as const) {
-        expect(() => router.add('GET', path, path)).toThrowError(
-          new TypeError(
-            `OpenAPI path "${path}" has an unsupported param name. Use ASCII letters, digits, "_", and "-".`,
-          ),
+        const error = new TypeError(
+          `OpenAPI path "${path}" has an unsupported param name. Use ASCII letters, digits, "_", and "-".`,
         )
-        expect(() => createPrefixMatcher(path)).toThrowError(TypeError)
+        expect(() => router.add('GET', path, path)).toThrowError(error)
+        expect(() => createPrefixMatcher(path)).toThrowError(error)
       }
       expect(router.match('GET', '/a.b')).toBeUndefined()
       expect(router.match('GET', '/%7Ba.b%7D')).toBeUndefined()
