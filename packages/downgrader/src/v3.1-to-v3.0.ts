@@ -665,7 +665,8 @@ function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
     }
     const target = resolvePointer(ref, ctx)
     if (
-      !ref.startsWith('#') ||
+      // One into another file, such as `a.yaml#/b`, names no `$id`.
+      (!ref.startsWith('#') && !ref.includes('#/')) ||
       (ref === '#' && schemaRoot === undefined) ||
       (target === undefined && DEFS_REF.test(ref))
     ) {
