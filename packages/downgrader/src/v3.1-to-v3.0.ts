@@ -967,14 +967,16 @@ function requiresOneWay(schema: Record<string, unknown>, ctx: Context): boolean 
     return false
   }
   const parts = partsOf(schema, ctx)
-  return parts.some(
-    ({ required }) =>
-      Array.isArray(required) &&
-      required.some((name) =>
-        parts.some(({ properties, additionalProperties }) =>
-          isOneWay(isRecord(properties) ? properties[name] : additionalProperties, ctx),
-        ),
-      ),
+  const names = new Set(
+    parts.flatMap(({ required }) => (Array.isArray(required) ? (required as unknown[]) : [])),
+  )
+  return (
+    names.size > 0 &&
+    parts.some(({ properties, additionalProperties }) =>
+      isRecord(properties)
+        ? Object.keys(properties).some((name) => names.has(name) && isOneWay(properties[name], ctx))
+        : isOneWay(additionalProperties, ctx),
+    )
   )
 }
 
