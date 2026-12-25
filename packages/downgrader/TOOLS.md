@@ -352,7 +352,7 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 ### MockServer 9.4
 
-- Rejects null for every nullable schema, also in 3.1. In 3.0, a property that is the null branch alone, such as `z.null()`, rejects every value. Still give it 3.0: from 3.1, a union or an empty schema takes only objects.
+- Rejects null for every nullable schema, also in 3.1. In 3.0, a property that is the null branch alone, such as `z.null()`, rejects every value, where 3.1 takes any. Otherwise 3.0 is better: from 3.1, a union or an empty schema takes only objects.
 
 ## Documentation pages
 
