@@ -4980,6 +4980,18 @@ describe('downgradeSchemaV31ToV30', () => {
       ).toEqual({ properties: { list: { ...list, items: { $ref: '#' } }, schema: tree('#') } })
     })
 
+    it.each(['$defs', 'definitions'])('reads #/%s/… as those of the component around it', (key) => {
+      const schemas = {
+        User: {
+          properties: { name: { $ref: `#/${key}/Name` } },
+          [key]: { Name: { type: 'string' } },
+        },
+      }
+      expect(convert({ components: { schemas } }).components?.schemas).toEqual({
+        User: { properties: { name: { type: 'string' } } },
+      })
+    })
+
     it('points a $ref to the $id of a component at that component', () => {
       const document = (schemas: Record<string, OpenAPIV3_1.SchemaObject>) =>
         downgradeSpecV31ToV30({
