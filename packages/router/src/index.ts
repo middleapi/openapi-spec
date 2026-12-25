@@ -674,7 +674,7 @@ function matchesCatchAll<T>(
   // leaves a non-empty value between them unless it takes just one.
   return end === index + 1
     ? matchesParam(param, segments[index]!)
-    : segments[end - 1]!.endsWith(param.after) && segments[index]!.startsWith(param.before)
+    : segments[end - 1]!.endsWith(param.after) && startsWith(segments[index]!, param.before)
 }
 
 function toParams<T>(route: Route<T>, segments: readonly string[]): Record<string, string> {
