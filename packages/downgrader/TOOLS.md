@@ -63,6 +63,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Drops a bare `{ type: "object" }` branch from an `anyOf` in a schema that holds a `readOnly` or `writeOnly` property.
 - Its Zod and Valibot plugins require a discriminator's tag even when it has a `default`.
 - Types each event of a `text/event-stream` as the array of events that a 3.2 `itemSchema` becomes.
+- Does not compile an array in a query with `style: deepObject`, as oRPC writes each one, from 3.1 too.
 
 ### `@hey-api/openapi-python` 0.0.24
 
@@ -135,6 +136,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Reads `format: byte`, such as `z.base64()`, as bytes. It writes an unset optional one as null, and fails on a union with one.
 - Fails on a `$ref` with a sibling `default` or validation keyword to a schema with a `multipleOf`.
 - Fails on `default: null` for a nullable object, such as `z.record(z.string(), z.string()).nullable().default(null)`, or a nullable `$ref`, as Pydantic writes `Optional[User] = None`. From 3.1 it reads one. `ignore_not_implemented` keeps the type and skips only the default.
+- Fails on an `anyOf` with two branches of the same type, such as `z.union([Cat, Dog])` or `z.url().or(z.literal(""))`, from 3.1 too. It reads the `oneOf` of a `z.discriminatedUnion()`.
 - In 3.1, it fails on a `type` list with two types besides `"null"`.
 - Fails on a typed oRPC error, whose two branches differ only in the value of `defined`.
 
