@@ -16,7 +16,7 @@ Four shapes come up often:
 In these, a nullable `$ref` or union also takes any boolean:
 
 - `@alova/wormhole` 1.5, `@nahkies/openapi-code-generator` 0.27, `@nestia/migrate` 14, and CreateAPI 0.2 (3.0 only).
-- `@alt-stack/zod-openapi`, clientele, feTS, `@himenon/openapi-typescript-code-generator`, and openapi-typescript-codegen, which have more notes below.
+- `@alt-stack/zod-openapi`, clientele, feTS, GraphQL Mesh, `@himenon/openapi-typescript-code-generator`, openapi-typescript-codegen, and `tfplugingen-openapi`, which have more notes below.
 
 ### aiopenapi3
 
@@ -47,6 +47,10 @@ In these, a nullable `$ref` or union also takes any boolean:
 ### feTS 0.8
 
 - Its client reads a nullable enum as any string. In 3.1, it types a `const`, a `type` list and a tuple as `unknown`.
+
+### GraphQL Mesh (`@omnigraph/openapi` 0.113)
+
+- Types a required property that is a nullable `$ref` or union as never null, so a query for it fails when it is null.
 
 ### guardrail 1.0.0-M1
 
@@ -241,6 +245,10 @@ We tried 7.29.
 ### `@tim-smart/openapi-gen` 1.0
 
 - Reads `nullable: true` only on a property or a parameter, so any other nullable schema leaves out null.
+
+### `tfplugingen-openapi` 0.3 (Terraform)
+
+- Leaves out an attribute that is a nullable `$ref`, unless it refers to a string.
 
 ### tonik 0.11
 
