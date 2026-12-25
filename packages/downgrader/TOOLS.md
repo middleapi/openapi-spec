@@ -350,9 +350,9 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 - Reads every `allOf` as an object, and a described `$ref` becomes one. So a described `$ref` to a number or an array mocks `{}`, and one to a string with an example an object of the example's characters.
 
-### MockServer 9.2
+### MockServer 9.4
 
-- Rejects null for every nullable schema, also in 3.1, except that 3.1 lets a nullable `$ref` or union take it. In 3.0, a property that is the null branch alone, such as `z.null()`, rejects every value.
+- Rejects null for every nullable schema, also in 3.1. In 3.0, a property that is the null branch alone, such as `z.null()`, rejects every value. Still give it 3.0: from 3.1, a union or an empty schema takes only objects.
 
 ## Documentation pages
 
