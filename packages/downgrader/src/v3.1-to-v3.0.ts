@@ -2300,12 +2300,15 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
   if (schemas.size === 0) {
     return
   }
-  for (const { schema } of composed) {
-    for (const member of Array.isArray(schema.allOf) ? schema.allOf : []) {
-      const ref = isRecord(member) ? getRef(member) : undefined
-      if (ref !== undefined) {
-        schemas.delete(resolvePointer(ref, ctx) as object)
-      }
+  // The members of each `allOf`, and what their `$ref`s lead to, which joins the
+  // set while it is read.
+  const members = new Set(composed.flatMap(({ schema }) => schema.allOf))
+  for (const member of members) {
+    const ref = isRecord(member) ? getRef(member) : undefined
+    if (ref !== undefined) {
+      const target = resolvePointer(ref, ctx) as object
+      members.add(target)
+      schemas.delete(nullPairs.get(target) ?? target)
     }
   }
   schemas.forEach(scalarOneOf)

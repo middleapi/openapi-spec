@@ -4932,6 +4932,9 @@ describe('downgradeSchemaV31ToV30', () => {
       // NSwag gives such a `$ref` a type it never defines.
       expect(key(union, { items: { ...ref, description: 'd' } })).toBe('anyOf')
       expect(key(union, { description: 'd', anyOf: [ref, { not: {} }] })).toBe('anyOf')
+      expect(key({ ...union, nullable: true } as any, { ...ref, description: 'd' })).toBe('anyOf')
+      const chain = { $defs: { Alias: ref }, $ref: '#/components/schemas/Use/$defs/Alias' }
+      expect(key(union, { ...chain, description: 'd' })).toBe('anyOf')
       expect(key({ anyOf: [texts, text] })).toBe('anyOf')
       expect(key({ anyOf: [{ type: 'string', enum: ['a'] }, { type: 'number' }] })).toBe('anyOf')
       const patterns = [

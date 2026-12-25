@@ -278,7 +278,7 @@ Its branches:
 
 The union as a whole:
 
-- An `anyOf` whose branches each have their own scalar or `"array"` `type` becomes a `oneOf`, since no value matches two of them. `"integer"` beside `"number"` with other keywords keeps the `anyOf`, and so does a schema that a `$ref` points to. A union nested in one of its branches joins it.
+- An `anyOf` whose branches each have their own scalar or `"array"` `type` becomes a `oneOf`, since no value matches two of them. `"integer"` beside `"number"` with other keywords keeps the `anyOf`, and so does a schema that a `$ref` points to where [NSwag](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/TOOLS.md#nswag) or `typescript-fetch` would write code that does not compile. A union nested in one of its branches joins it.
 - One of only strings, only numbers, or only booleans gets that `type`, and with null in it also `nullable: true`, on one of its branches as well. One with a file does not.
 - A nullable `anyOf` of only objects, as Pydantic writes `Cat | Dog | None`, gets `type: "object"` and `nullable: true`.
 - A union in another with only null, as Zod writes `z.union([Cat, Dog]).nullable()`, becomes one with it, where each branch has its own `type`, or where it is an `anyOf` of only objects or one that a `$ref` points to. If it takes null already, it takes the place of both.
