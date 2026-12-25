@@ -322,6 +322,13 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 - Rejects null for every nullable schema, also in 3.1, except that 3.1 lets a nullable `$ref` or union take it. In 3.0, a property that is the null branch alone, such as `z.null()`, rejects every value.
 
+## Documentation pages
+
+### Swagger UI 5, Redoc 3, Scalar 1, RapiDoc 15, and Stoplight Elements 9
+
+- Show the null branch as a boolean that can be null, beside the other choices.
+- All but Scalar leave out the titles and descriptions of documented enum values. OpenAPI 3.0 has no place for them, and these pages don't read the `x-enum-varnames` and `x-enum-descriptions` that they move to.
+
 ## Test generators and fuzzers
 
 ### CATS 15.3
