@@ -620,13 +620,14 @@ describe('downgradeSpecV31ToV30', () => {
               'application/octet-stream': { schema: {}, example: 'e' },
               'application/pdf': { schema: { description: 'd' } },
               'application/gzip': {},
+              'application/zip': {},
               'application/x-tar': {},
               'application/vnd.ms-excel': {},
               'video/*': { schema: true },
               // Not files, or described already.
               'application/json': png,
               'text/plain': {},
-              'application/zip': { schema: { type: 'object' } },
+              'application/msword': { schema: { type: 'object' } },
               'audio/mpeg': { schema: { $ref: '#/components/schemas/Any' } },
             },
           },
@@ -642,12 +643,13 @@ describe('downgradeSpecV31ToV30', () => {
         'application/octet-stream': { schema: file, example: 'e' },
         'application/pdf': { schema: { ...file, description: 'd' } },
         'application/gzip': { schema: file },
+        'application/zip': { schema: file },
         'application/x-tar': { schema: file },
         'application/vnd.ms-excel': { schema: file },
         'video/*': { schema: file },
         'application/json': {},
         'text/plain': {},
-        'application/zip': { schema: { type: 'object' } },
+        'application/msword': { schema: { type: 'object' } },
         'audio/mpeg': { schema: { $ref: '#/components/schemas/Any' } },
       },
     })
@@ -820,6 +822,32 @@ describe('downgradeSchemaV31ToV30', () => {
           { type: 'string', maxLength: 3 },
           onlyNull,
         ],
+      })
+    })
+
+    it('moves each keyword of a list of types into the branch of its type', () => {
+      const array = { items: { type: 'string' }, minItems: 1, maxItems: 2, uniqueItems: true }
+      const number = { maximum: 9, multipleOf: 2 }
+      const string = { minLength: 1, maxLength: 2, pattern: 'a' }
+      expect(
+        downgradeSchemaV31ToV30({
+          type: ['array', 'number', 'string', 'boolean'],
+          ...array,
+          ...number,
+          exclusiveMinimum: 1,
+          ...string,
+        } as never),
+      ).toEqual({
+        oneOf: [
+          { type: 'array', ...array },
+          { type: 'number', ...number, minimum: 1, exclusiveMinimum: true },
+          { type: 'string', ...string },
+          { type: 'boolean' },
+        ],
+      })
+      expect(downgradeSchemaV31ToV30({ type: ['integer', 'string'], format: 'int64' })).toEqual({
+        format: 'int64',
+        oneOf: [{ type: 'integer', format: 'int64' }, { type: 'string' }],
       })
     })
 
@@ -1367,6 +1395,17 @@ describe('downgradeSchemaV31ToV30', () => {
           nullable: true,
         })
       }
+    })
+
+    it('describes a nullable union of referenced schemas once, as Flussonic writes one', () => {
+      const [a, b] = [{ $ref: '#/components/schemas/A' }, { $ref: '#/components/schemas/B' }]
+      expect(
+        downgradeSchemaV31ToV30({
+          description: 'd',
+          nullable: true,
+          anyOf: [{ allOf: [a] }, { allOf: [b] }],
+        }),
+      ).toEqual({ description: 'd', anyOf: [{ anyOf: [a, b] }, onlyNull] })
     })
 
     it('merges a pair whose branches repeat the description beside it, as ArkType writes a described nullable value', () => {
@@ -2587,6 +2626,12 @@ describe('downgradeSchemaV31ToV30', () => {
         )[0],
       ).toContainEqual({ type: 'string', enum: ['a'], description: 'A' })
     }
+    const anyOf: OpenAPIV3_1.SchemaObject[] = [
+      { type: 'string', enum: ['a'], description: 'A' },
+      { type: 'string', enum: ['b'] },
+      { type: 'number' },
+    ]
+    expect(downgradeSchemaV31ToV30({ anyOf })).toEqual({ anyOf })
   })
 
   it('keeps a nullable union of consts that leaves out null from adding it to the union around it', () => {
@@ -5000,10 +5045,13 @@ describe('downgradeSchemaV31ToV30', () => {
           components: { schemas },
         }).components?.schemas
       expect(
-        document({ Tree: tree('T0'), Forest: { type: 'array', items: { $ref: 'T0' } } }),
+        document({
+          Tree: tree('T0'),
+          Forest: { 'type': 'array', 'items': { $ref: 'T0' }, 'x-a': null },
+        }),
       ).toEqual({
         Tree: v30Tree('#/components/schemas/Tree'),
-        Forest: { type: 'array', items: { $ref: '#/components/schemas/Tree' } },
+        Forest: { 'type': 'array', 'items': { $ref: '#/components/schemas/Tree' }, 'x-a': null },
       })
     })
 
