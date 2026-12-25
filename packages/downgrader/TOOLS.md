@@ -162,11 +162,12 @@ We tried 7.29.
 - `csharp` does not compile a union with an `enum` in a branch.
 - `python-flask`, `python-aiohttp` and `scala-http4s` stop at a nullable string enum written inline, and `scala-http4s` also at a body or parameter that is only null.
 - `rust` does not compile a `oneOf` with an array whose `title` has a space.
-- `kotlin`, `go`, and up to 7.28 `java` read an integer with no `format`, such as `z.int()`, as 32-bit, and so does Kiota. `go` then does not compile one in a parameter, as its limits need 64 bits. `z.int().meta({ format: "int64" })` helps, but Hey API's Zod schemas read that as a `bigint`.
+- `kotlin`, `go`, `rust`, and up to 7.28 `java` read an integer with no `format`, such as `z.int()`, as 32-bit, and so does Kiota. `go` then does not compile one in a parameter, as its limits need 64 bits. `z.int().meta({ format: "int64" })` helps, but Hey API's Zod schemas read that as a `bigint`.
 - `go`, `go-server`, `go-gin-server` and `go-echo-server` read a number with no `format`, such as `z.number()`, as `float32`, which keeps about seven digits. So they do from 3.1. `z.number().meta({ format: "double" })` helps.
 - `java` does not compile an `anyOf` with a map in a branch, such as `extra` in the 400 response of a Litestar API.
 - `java` with `native` or `jersey3` rejects null in a tuple with a nullable member.
 - `java` does not compile a parameter that is a `$ref` to a string with two patterns, such as a named `z.string().regex(/a/).regex(/b/)`, and `go` and `rust` no `$ref` to one at all. Written inline it compiles.
+- `rust`, `swift6`, `kotlin` and the TypeScript clients write an `anyOf` of objects, such as `z.union([Cat, Dog])`, as one class with the fields of every branch, so `rust` rejects every value. So they do from 3.1. `z.discriminatedUnion()` writes a `oneOf`, which all but `kotlin` read as `Cat | Dog`.
 - `php` reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one.
 - `php` reads a value of any other union, such as `z.union([z.string(), z.number()])`, as an empty object, and `dart` does not compile a union without an object.
 - `csharp` does not compile a `date` or `date-time` with a `pattern`, as Zod writes `z.iso.date()` and `z.iso.datetime()`, and `php` rejects every value of one.
