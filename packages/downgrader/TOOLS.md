@@ -282,6 +282,10 @@ We tried 7.29.
 
 ## Validators and gateways
 
+### `@apidevtools/swagger-parser` before 10.1.1
+
+- Rejects `openapi: 3.0.4`, so set `3.0.3`. `@apidevtools/swagger-cli` and msw-auto-mock 0.32 may still run it.
+
 ### Ajv with its default draft 7 rules, and others that read exclusive bounds as numbers
 
 They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
@@ -293,6 +297,7 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 - FastMCP before 4.2 copies the `true` into its tools' schemas, which MCP clients reject. In 3.1, it fails on a boolean schema, such as a tuple's `items: false`.
 - Speakeasy's `openapi spec validate` 1.26 reports it as an error.
 - openapi-ts-json-schema 3.0 copies the `true` into its JSON Schemas, which Ajv rejects.
+- `@mswjs/source` 0.5 reads `true` as 1. So its mock for `z.number().lt(10)` is always 0, and one with a lower bound too throws.
 
 ### Validators that coerce
 
