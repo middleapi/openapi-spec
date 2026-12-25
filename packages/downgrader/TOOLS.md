@@ -134,6 +134,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Reads the null branch as a boolean, so it fails on a nullable union with another boolean. `ignore_not_implemented` skips the operation instead.
 - Reads `format: byte`, such as `z.base64()`, as bytes. It writes an unset optional one as null, and fails on a union with one.
 - Fails on a `$ref` with a sibling `default` or validation keyword to a schema with a `multipleOf`.
+- Fails on `default: null` for a nullable object, such as `z.record(z.string(), z.string()).nullable().default(null)`. From 3.1 it reads one. `ignore_not_implemented` keeps the type and skips only the default.
 - In 3.1, it fails on a `type` list with two types besides `"null"`.
 - Fails on a typed oRPC error, whose two branches differ only in the value of `defined`.
 
@@ -193,7 +194,7 @@ We tried 7.29.
 ### openapi-python-client 0.30
 
 - Drops a model or an operation that holds a `default` other than null beside a `$ref`, such as `.default()` on a schema with an id.
-- Drops a model with a nullable boolean literal, such as `z.literal(true).nullable()`, and writes three equal classes for any other nullable enum.
+- Drops a model with a nullable boolean literal, such as `z.literal(true).nullable()`, or a decimal one, such as `z.literal(2.5)`, and writes three equal classes for any other nullable enum.
 - Cannot parse a nullable extended reference, such as `User.extend({ ... }).nullable()` in Hono, that is a shared schema of its own. In a property it can.
 - Reads a boolean `const` as any boolean, so it can read a value of a union tagged with `true` and `false` as the wrong object.
 
