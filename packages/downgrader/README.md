@@ -344,7 +344,7 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
 - **`$ref`s by `$id` or `$anchor`** other than those [above](#references) are left as written and dangle. Any other `$ref` that starts with `#` is read as a JSON Pointer from the document root, and one into `$defs` is recognized by its `/$defs/` segment. One that percent-encodes a character, such as `#/%24defs/Pet`, is replaced by its target.
 - **`$ref`s into a schema that changes shape** are left as written and can dangle. That is one into:
   - a `oneOf` that becomes an `anyOf`, or an `anyOf` removed because its branches hold only `contentMediaType` or `format`
-  - a schema with `type: "null"` or `nullable: true` beside an `allOf`, a union, or a `$ref`, which is read as an `anyOf` with [null](#null)
+  - a schema that rejects null but is [read as meant](#null), as a union with null: `type: "null"` or `nullable: true` beside an `allOf`, a union, or a `$ref`, or an `allOf` of a `$ref` and `{ type: ["object", "null"] }`
   - a `not` removed over a schema that lost a restriction
   - a copy removed beside a `$ref`
   - the `properties` of a schema whose `type` list names several types besides `"null"`, which move into a branch
@@ -356,7 +356,7 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
 - **Older drafts** are not supported, except for `definitions`, read as `$defs`, array-form `items` with `additionalItems`, read as a tuple, and `$recursiveRef` in a component. Other keywords that only draft-07 or 2019-09 define, such as `dependencies`, become extensions unconverted, so `$ref`s into them dangle, except right under a component schema or a converted schema's root. Convert such schemas to 2020-12 first.
 - **TypeBox records:** `patternProperties: { "^.*$": … }` becomes `additionalProperties`, although `.` matches no line break, so a property whose name holds one must now match the value schema too.
 - **Files with no `type`:** an untyped schema that gains a `format` from `contentEncoding` or `contentMediaType` gains no `type`, so it keeps taking every value, but 3.0 tools find files only by `type: "string"` with `format: "binary"`. Write `type: "string"` beside those keywords. It is added only to a whole request or response body that just names its media type, and to an empty schema in a `multipart` form whose `encoding` names a `contentType` other than JSON. Such a form then holds the schema itself instead of a `$ref`, as another use of the component can take any value.
-- **Tools that misread valid 3.0**, such as the `"null"` branch of a nullable `$ref`: [How tools read the 3.0 output](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/TOOLS.md) lists them, with workarounds. If your tool reads 3.1, give it the 3.1 document instead.
+- **Parts of valid 3.0 that tools misread**, such as the null branch of a nullable `$ref`: [How tools read the 3.0 output](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/TOOLS.md) lists them, with workarounds. If your tool reads 3.1, give it the 3.1 document instead.
 
 ## Performance
 
