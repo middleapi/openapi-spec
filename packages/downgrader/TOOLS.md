@@ -186,6 +186,8 @@ We tried 7.29.
 - `csharp` breaks on a string `const` with a `format`, and `typescript-fetch` on one with `format: date`.
 - `typescript-fetch` does not compile an array item or map value that is a nullable discriminated union or a described `$ref` to an array. It reads one in a property.
 - `typescript-fetch` does not compile a union with a list of a named `oneOf`, such as `z.union([z.string(), z.array(Part)])`, where `Part` is a named `z.discriminatedUnion()`. From 3.1 it compiles, but the union is an empty class. Nor does it compile a nullable union as the `.catchall()` of an object with properties.
+- `typescript-fetch` does not compile an inline union of a date and another type, such as `z.union([z.iso.datetime(), z.number()])`. From 3.1 it compiles, but the union is an empty class.
+- `typescript-fetch` does not compile a query parameter that is an object with other keys, such as `z.looseObject({ a: z.string() })`, from 3.1 too.
 
 ### openapi-codegen (TypeScript)
 
