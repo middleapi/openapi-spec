@@ -288,6 +288,7 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 - Prism, express-openapi-validator and openapi-backend coerce parameters, and Fastify and Ruby's committee bodies too, to each branch's `type`. So `1` or `"1"` matches two branches of the `oneOf` that `string | number` becomes, and is rejected.
 - Fastify also wraps a value in an array, so `string | string[]` rejects a single value and an array of one. It coerces in place, so a number in Effect's `Schema.Number` arrives as a string, and 0 and 1 in a nullable `$ref` to a number as booleans. It rejects null and an empty string in a nullable `$ref` to a string.
+- openapi-backend coerces an empty parameter to null only in a union with a null branch. So a nullable string with a `minLength` or an `enum` rejects `?q=`, which 3.1 accepts.
 
 ### kin-openapi (`openapi3filter`)
 
