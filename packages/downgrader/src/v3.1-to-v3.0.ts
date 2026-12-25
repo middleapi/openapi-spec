@@ -3204,11 +3204,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         const isTarget = refTargets.has(input)
         // Only two enums can merge, which most unions lack. Null alone is none.
         const enums = (schema[key] as unknown[]).filter(hasEnum)
-        if (
-          schema.enum === undefined &&
-          enums.length > 1 &&
-          (enums.length > 2 || !isNullBranch(enums[1], schema))
-        ) {
+        if (schema.enum === undefined && enums.length > 1 && !isNullBranch(enums[1], schema)) {
           mergeEnums(schema, key)
         }
         if (schema.type !== undefined) {
