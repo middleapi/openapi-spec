@@ -1006,6 +1006,13 @@ describe('downgradeSchemaV31ToV30', () => {
     })
 
     it('turns a union of scalar types into oneOf, which NSwag reads as the first type', () => {
+      const inner: OpenAPIV3_1.SchemaObject = {
+        oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'null' }],
+      }
+      expect(downgradeSchemaV31ToV30({ anyOf: [inner, { type: 'boolean' }] })).toHaveProperty(
+        'oneOf.length',
+        4,
+      )
       const pattern = '^-?(?:0|[1-9]\\d*)$'
       // ASP.NET Core writes a number that may come as a string this way.
       expect(
@@ -1846,11 +1853,14 @@ describe('downgradeSchemaV31ToV30', () => {
     })
 
     it('keeps an anyOf with null whose other branch null would not pass, or shares a key', () => {
+      const checks = [{ pattern: 'a' }, { pattern: 'b' }]
       // Null matches only the null branch here, so it becomes a oneOf.
       const typed: OpenAPIV3_1.SchemaObject[] = [
         { type: 'object', allOf: [{ required: ['a'] }] },
         { type: 'integer', not: { const: 0 } },
         { type: 'string', oneOf: [{ minLength: 1 }, { maxLength: 0 }] },
+        { type: 'string', allOf: [...checks, { oneOf: [{ pattern: 'c' }, { pattern: 'd' }] }] },
+        { type: 'string', allOf: checks, not: { pattern: 'c' } },
       ]
       for (const branch of typed) {
         expect(downgradeSchemaV31ToV30({ anyOf: [branch, { type: 'null' }] })).toEqual({
@@ -3024,6 +3034,17 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({
       anyOf: [{ anyOf: [{ type: 'string' }, { type: 'array', items: {} }, onlyNull] }, onlyNull],
     })
+    // A union in the first branch does not take the place of the others.
+    const id = { title: 'Id', oneOf: [{ type: 'string' as const }, { type: 'integer' as const }] }
+    const named = convert({
+      components: {
+        schemas: {
+          A: { anyOf: [{ anyOf: [id, { type: 'object' }, { type: 'null' }] }, { type: 'null' }] },
+          B: { items: { $ref: '#/components/schemas/A' } },
+        },
+      },
+    })
+    expect(named.components!.schemas!.A).toEqual({ anyOf: [id, { type: 'object' }, onlyNull] })
     // Its `oneOf` rejects null, which only the outer branch takes.
     expect(
       downgradeSchemaV31ToV30({
@@ -4531,6 +4552,9 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgradeSchemaV31ToV30(pair)).toMatchObject({ description: 'Text' })
       const inline = [{ type: 'object' as const, description: 'Text' }, { $ref: image }]
       expect(downgradeSchemaV31ToV30({ oneOf: inline })).toEqual({ oneOf: inline })
+      const [object, other] = inline
+      const nested = [{ allOf: [{ type: 'object' as const }], description: 'Text' }, other!]
+      expect(downgradeSchemaV31ToV30({ oneOf: nested })).toEqual({ oneOf: [object, other] })
     })
 
     it('keeps the $ref to a nullable component that says more than a $ref', () => {
