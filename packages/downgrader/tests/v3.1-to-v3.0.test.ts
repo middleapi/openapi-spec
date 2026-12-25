@@ -5705,6 +5705,7 @@ describe('downgradeSchemaV31ToV30', () => {
             Union: { type: 'object', properties: { a: { anyOf: [text, count], nullable: true } } },
             // Null is there already.
             Pair: { anyOf: [user, { type: 'null' }], nullable: true },
+            BesidePair: { anyOf: [user, { type: 'null' }], minProperties: 1, nullable: true },
             // A `$ref` to one takes null too, so a `oneOf` with null would reject it.
             Owner: { anyOf: [{ $ref: '#/components/schemas/Wrapped' }, { type: 'null' }] },
             Inner: { allOf: [{ ...user, nullable: true }] },
@@ -5732,6 +5733,7 @@ describe('downgradeSchemaV31ToV30', () => {
       Beside: { oneOf: [{ allOf: [user], minProperties: 1 }, onlyNull] },
       Union: { type: 'object', properties: { a: { oneOf: [text, count, onlyNull] } } },
       Pair: { oneOf: [user, onlyNull] },
+      BesidePair: { oneOf: [user, onlyNull], minProperties: 1 },
       Owner: { anyOf: [{ $ref: '#/components/schemas/Wrapped' }, onlyNull] },
       Inner: { oneOf: [user, onlyNull] },
       InnerOwner: { anyOf: [{ $ref: '#/components/schemas/Inner' }, onlyNull] },
@@ -6967,6 +6969,20 @@ describe('downgradeSchemaV31ToV30', () => {
         Node: { type: 'object', properties: { a: { anyOf: [ref('Alias'), branch] } } },
         Exact: { type: 'object', properties: { a: { oneOf: [ref('Exact'), branch] } } },
       })
+      // The search for what `Node` holds passes a null.
+      const optional = { type: 'object', properties: { a: ref('Node') }, default: null }
+      expect(
+        convert({
+          components: {
+            schemas: {
+              Node: {
+                properties: { a: { oneOf: [optional, branch] } },
+                propertyNames: { pattern: '^a' },
+              },
+            },
+          },
+        } as never).components?.schemas?.Node,
+      ).toHaveProperty('properties.a.anyOf.length', 2)
       // The same around a cycle of objects.
       const node: Record<string, unknown> = { type: 'object', required: ['a'] }
       node.properties = {

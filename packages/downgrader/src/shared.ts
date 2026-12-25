@@ -86,10 +86,7 @@ export function defineFields(table: Readonly<Record<string, Field | typeof DROP>
  */
 export function clone(value: unknown): unknown {
   // Most values copied are strings, numbers and booleans.
-  if (typeof value !== 'object' || value === null) {
-    return value
-  }
-  return Array.isArray(value) || isRecord(value) ? copy(value, new Map()) : value
+  return typeof value === 'object' && value !== null ? copy(value, new Map()) : value
 }
 
 // The hot loops here read keys with `for...in` and items by index, as the
