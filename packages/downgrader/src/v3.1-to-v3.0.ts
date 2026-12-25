@@ -552,7 +552,7 @@ function isRemovedBesideRef(value: Record<string, unknown>, key: string, ctx: Co
 
 // Keywords that reject more without the others beside them, as
 // `additionalProperties` does without `properties`.
-const NEEDS_OTHERS = new Set(['additionalProperties', 'contains', 'items'])
+const NEEDS_OTHERS = new Set(['additionalProperties', 'items'])
 
 function repeatsTarget(value: Record<string, unknown>, key: string, ctx: Context): boolean {
   const target = resolvePointer(value.$ref as string, ctx)
@@ -1851,8 +1851,8 @@ function branchRejectsNull(branch: unknown, ctx: Context): boolean {
 // `stop`, gives way to the union. Kiota skips a union inside another, and ogen
 // stops at one.
 function dropOuterNull(schema: Record<string, unknown>, ctx: Context, isTarget: boolean): void {
-  const [inner, ...rest] = Array.isArray(schema.anyOf) ? (schema.anyOf as unknown[]) : []
-  if (!isRecord(inner) || rest.length > 1) {
+  const [inner] = Array.isArray(schema.anyOf) ? (schema.anyOf as unknown[]) : []
+  if (!isRecord(inner)) {
     return
   }
   const key = inner.anyOf === undefined ? 'oneOf' : 'anyOf'
