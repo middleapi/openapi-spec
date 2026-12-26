@@ -200,7 +200,7 @@ We tried 7.29.
 
 **`java`:**
 
-- With `native` or `jersey3`, coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`.
+- With `native` or `jersey3`, coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`. With `native`, a FastAPI validation error with an index in its `loc`, such as `["body", 0]`, thus throws. Writing that `oneOf` as an `anyOf`, as 3.1 has it, helps, but it reads the index as `"0"`.
 - Does not compile an `anyOf` with a map in a branch, such as `extra` in the 400 response of a Litestar API.
 - With `native` or `jersey3`, rejects null in a tuple with a nullable member.
 - With `native`, does not compile a named string or a record in a query with `style: deepObject`, as oRPC 1.x writes them, from 3.1 too.
