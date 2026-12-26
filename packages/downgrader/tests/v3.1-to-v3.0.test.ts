@@ -1456,6 +1456,12 @@ describe('downgradeSchemaV31ToV30', () => {
         ...strings,
         type: 'string',
       })
+      // One that holds a union keeps its description.
+      const described = { description: 'd', allOf: [{ type: 'string' as const, ...strings }] }
+      const object: OpenAPIV3_1.SchemaObject = { type: 'object' }
+      expect(downgradeSchemaV31ToV30({ anyOf: [described, object] })).toEqual({
+        anyOf: [{ description: 'd', type: 'string', ...strings }, object],
+      })
       // A union of one gives way to its branch before the union in that is done.
       const typed: OpenAPIV3_1.SchemaObject = { type: 'string', ...strings }
       expect(downgradeSchemaV31ToV30({ anyOf: [{ allOf: [{ minLength: 1 }, typed] }] })).toEqual({
@@ -5969,6 +5975,9 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(convertOne({ allOf: [{ type: 'object' }, { type: ['object', 'null'] }] })).toEqual({
       allOf: [{ type: 'object' }, { type: 'object', nullable: true }],
     })
+    expect(convertOne({ allOf: [user, user, { type: ['object', 'null'] }] })).toEqual({
+      allOf: [user, user, { type: 'object', nullable: true }],
+    })
     expect(convertOne({ allOf: [user, { type: 'object' }] })).toEqual({
       allOf: [user, { type: 'object' }],
     })
@@ -5993,8 +6002,9 @@ describe('downgradeSchemaV31ToV30', () => {
         ],
       }),
     ).toEqual({ type: 'string', maxLength: 9, nullable: true, title: 't' })
-    // Null elsewhere stays as it is.
+    // Null elsewhere stays as it is, and so does null alone.
     expect(convertOne({ allOf: [cat, { type: 'null' }, dog] })).toEqual({ allOf: [cat, none, dog] })
+    expect(convertOne({ allOf: [{ type: 'null' }] })).toEqual(none)
   })
 
   it('writes a $ref to a null-only component in a union as null, as drf-spectacular writes NullEnum', () => {
