@@ -196,7 +196,8 @@ We tried 7.29.
 
 - Does not compile a `default` on a nullable enum, such as `z.enum(["a"]).nullable().default("a")`, or on an object with properties, which fails from 3.1 too. `z.record(z.enum(["a"]), z.string()).default({})` becomes such an object only in 3.0.
 - Does not compile `default: null` on an inline union, such as `z.union([z.string(), z.int()]).nullable().default(null)` or Pydantic's `str | int | None = None`. From 3.1 it does.
-- Does not compile a nullable file, such as `z.file().nullable()`. `z.file().optional()` compiles.
+- Does not compile a nullable file or a union with a file, such as `z.file().nullable()` or `z.union([z.file(), z.url()])`. From 3.1 it does, but the file is a string. `z.file().optional()` compiles.
+- Does not compile a union with a list or map of nullable strings, such as `z.union([z.string(), z.array(z.string().nullable())])`, from 3.1 too.
 - Does not compile two named enums that share a value, from 3.1 too. Pass `enumClassPrefix=true`.
 
 **`java`:**
