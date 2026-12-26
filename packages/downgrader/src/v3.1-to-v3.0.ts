@@ -3217,10 +3217,19 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     }
     // Unions that a `$ref` points to.
     const named = new Map<object, Record<string, unknown>>()
+    // Each `allOf` that holds a union.
+    const late = new Set<unknown>()
     for (const { schema, input, key } of composed) {
       if (key === 'allOf') {
-        // Inner schemas come first, so a union reads the branch this becomes.
-        if (!branchTargets.has(input)) {
+        // Inner schemas come first, so a union reads the branch this becomes. One
+        // that holds a union waits for the `type` and the null of that.
+        if (
+          (schema.allOf as unknown[] | undefined)?.some(
+            (member) => isUnion(member) || late.has(member),
+          )
+        ) {
+          late.add(schema)
+        } else if (!branchTargets.has(input)) {
           joinChecks(schema)
         }
         continue
@@ -3261,8 +3270,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         }
       }
     }
-    // Unions get a `type` only here, after those around them took their branches,
-    // so an `allOf` without one is joined again.
+    // Unions are done only here, after those around them took their branches.
     for (const { schema, input, key } of composed) {
       if (key !== 'allOf') {
         const isBranchTarget = branchTargets.has(input)
@@ -3283,7 +3291,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
           }
           nullableObjects(schema, ctx)
         }
-      } else if (schema.type === undefined && !branchTargets.has(input)) {
+      } else if (late.has(schema) && !branchTargets.has(input)) {
         joinChecks(schema)
       }
     }

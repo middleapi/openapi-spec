@@ -1442,6 +1442,20 @@ describe('downgradeSchemaV31ToV30', () => {
       for (const [anyOf, output] of cases) {
         expect(downgradeSchemaV31ToV30({ anyOf })).toEqual(output)
       }
+      // The union of one joins the allOf before its own turn.
+      const one: OpenAPIV3_1.SchemaObject = { anyOf: [{ title: 'T' }], allOf: [{ type: 'string' }] }
+      expect(downgradeSchemaV31ToV30(one)).toEqual({ anyOf: [{ title: 'T' }], type: 'string' })
+      // An allOf that holds a union reads what that becomes in turn, at any depth.
+      const strings: OpenAPIV3_1.SchemaObject = {
+        anyOf: [
+          { type: 'string', minLength: 1 },
+          { type: 'string', maxLength: 9 },
+        ],
+      }
+      expect(downgradeSchemaV31ToV30({ allOf: [{ allOf: [strings] }] })).toEqual({
+        ...strings,
+        type: 'string',
+      })
     })
 
     it('merges a nullable branch beside null, as Zod writes a nullable nullish value', () => {
