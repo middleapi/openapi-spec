@@ -404,6 +404,10 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 - Fails with `RecursionError` on a described `$ref` to a recursive schema, also when 3.1 writes it as an `allOf`. Load the document with `Config(spec_validator_cls=None)`.
 
+### Spectator 3.0 (Laravel)
+
+- Rejects null for a nullable union of objects, such as `z.union([A, B]).nullable()`, because it adds null to the branches but not to the `type` beside them. From 3.1 it takes null, but throws on tuples.
+
 ### Amazon API Gateway REST APIs (3.0 only)
 
 - Do not support `nullable`, so request validation lets no null through, and rejects every request with a property that is the null branch alone.
@@ -462,6 +466,7 @@ These notes are from their documentation in December 2026. We have not run them.
 `google-adk` 2.17, Semantic Kernel (1.83 for .NET, 1.48 for Python), and `@ivotoby/openapi-mcp-server` 1.18 hand the 3.0 schemas on as JSON Schema, where `nullable` means nothing and exclusive bounds are numbers. The model then never sends null.
 
 - `google-adk` also reads the `true` of an exclusive bound as 1, so `z.number().positive()` asks for a number over 1. From 3.1 it reads both right, but gives Gemini no `const`, such as the tag of a `z.discriminatedUnion()`.
+- LangChain's `openapi_spec_to_openai_fn` for Python (`langchain-classic` 1.1) reads that `true` as 1 as well, and leaves `nullable` in the schemas. From 3.1 it stops at a `type` list with null.
 - Semantic Kernel needs 3.0. At a `type` list in 3.1, such as `z.string().nullable()`, the Python one stops, and the .NET one gives the model no type. The Python one also stops at a body that is only `multipart/form-data`, in both.
 
 ### Gemini API (`google-genai` 3.12)
