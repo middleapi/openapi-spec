@@ -314,6 +314,10 @@ We tried 7.29.
 
 - Types a nullable `$ref` as `dynamic`. In 3.1, it stops on a boolean schema, such as a tuple's `items: false`, and on a nullable array.
 
+### swagger_parser 2.5 (Dart)
+
+- Stops at every `not`, such as the one of a property that is only null (`z.null()`). It reads the null branch right.
+
 ### swagger_to_dart 6.0
 
 - Fails on the null branch, alone or beside an object, and types any other nullable `$ref` or union as `dynamic`.
@@ -436,6 +440,10 @@ These notes are from their documentation in December 2026. We have not run them.
 ### MockServer 9.4
 
 - Rejects null for every nullable schema, also in 3.1. In 3.0, a property that is the null branch alone, such as `z.null()`, rejects every value, where 3.1 takes any. Otherwise 3.0 is better: from 3.1, a union or an empty schema takes only objects.
+
+### WireMock.Net.OpenApiParser 2.38
+
+- Throws on an `example` of null, unless the `type` is a string. A property that is only null (`z.null()`) has one in 3.0.
 
 ## Documentation pages
 
