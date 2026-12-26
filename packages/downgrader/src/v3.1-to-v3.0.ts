@@ -3113,8 +3113,9 @@ function pointInnerRefs(
   seen.add(node)
   const inner = idPointers(node.$defs, `${pointer}/$defs`)
   if (typeof node.$id === 'string') {
-    inner.push([node.$id, pointer], ['#', pointer])
-  } else if (outer('#') === undefined && WHOLE_SCHEMA.test(pointer)) {
+    inner.push([node.$id, pointer])
+  }
+  if (outer('#') === undefined ? WHOLE_SCHEMA.test(pointer) : typeof node.$id === 'string') {
     inner.push(['#', pointer])
   }
   if (node.$recursiveAnchor === true && WHOLE_SCHEMA.test(pointer)) {

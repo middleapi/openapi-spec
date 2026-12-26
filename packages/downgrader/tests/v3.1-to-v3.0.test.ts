@@ -5359,8 +5359,11 @@ describe('downgradeSchemaV31ToV30', () => {
       const converted = (pointer: string) => ({
         properties: { other: other(`${pointer}/properties/other`, { type: 'integer' }) },
       })
-      expect(convert({ components: { schemas: { Pet } } } as never).components?.schemas).toEqual({
-        Pet: converted('#/components/schemas/Pet'),
+      // An example that is a schema stays as written.
+      const examples = { Schema: { value: structuredClone(Pet) } }
+      expect(convert({ components: { schemas: { Pet }, examples } } as never).components).toEqual({
+        schemas: { Pet: converted('#/components/schemas/Pet') },
+        examples,
       })
       expect(downgradeSchemaV31ToV30(Pet as never)).toEqual(converted('#'))
     })
