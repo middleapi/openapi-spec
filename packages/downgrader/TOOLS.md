@@ -15,7 +15,7 @@ Four shapes come up often:
 
 In these, a nullable `$ref` or union also takes any boolean:
 
-- `@alova/wormhole` 1.5, `@nahkies/openapi-code-generator` 0.27, `@nestia/migrate` 14, and CreateAPI 0.2 (3.0 only).
+- `@alova/wormhole` 1.5, `@nahkies/openapi-code-generator` 0.27, `@nestia/migrate` 14, Fern 5.258, and CreateAPI 0.2 (3.0 only).
 - `@alt-stack/zod-openapi`, clientele, feTS, GraphQL Mesh, `@himenon/openapi-typescript-code-generator`, openapi-typescript-codegen, and `tfplugingen-openapi`, which have more notes below.
 
 ### aiopenapi3
@@ -357,7 +357,7 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 - The whole document fails to load: exegesis, openapi-validator-middleware, oas3-chow-chow, koa-oas3, fastify-openapi-glue, express-openapi, jest-openapi, chai-openapi-response-validator, and vitest-openapi.
 - openapi-backend routes no operation, or throws in `strict` mode. With `quick`, only the operations that use such a schema throw.
-- Each operation that uses such a schema fails: Step CI, express-openapi-validate, openapi-data-validator, and light-4j's openapi-validator 2.4. Portman leaves out its schema check.
+- Each operation that uses such a schema fails: Step CI, Counterfact 4.2, express-openapi-validate, openapi-data-validator, and light-4j's openapi-validator 2.4. Portman leaves out its schema check.
 - JSON::Validator 5, in Mojolicious::Plugin::OpenAPI and OpenAPI::Client, reads `true` as 1, so `.positive()` rejects 1. It also rejects a document with a `multipleOf` of 1 or less.
 - FastMCP before 4.2 copies the `true` into its tools' schemas, which MCP clients reject. In 3.1, it fails on a boolean schema, such as a tuple's `items: false`.
 - Speakeasy's `openapi spec validate` 1.26 reports it as an error.
