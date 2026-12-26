@@ -7664,6 +7664,26 @@ describe('unusual input', () => {
         description: undefined,
       }),
     ).toEqual(expected)
+    expect(
+      convert({
+        components: {
+          schemas: {
+            Null: { type: 'null' },
+            Owner: {
+              anyOf: [
+                {
+                  allOf: [
+                    { $ref: '#/components/schemas/Null' },
+                    { type: ['null'], items: undefined },
+                  ],
+                },
+                { type: 'string' },
+              ],
+            },
+          },
+        },
+      }).components?.schemas?.Owner,
+    ).toEqual({ type: 'string', nullable: true })
   })
 
   it('treats keys holding undefined as missing beside a $ref and in its target', () => {

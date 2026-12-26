@@ -2717,7 +2717,7 @@ function nullableNotes(allOf: unknown): Record<string, unknown> | undefined {
   ) {
     return undefined
   }
-  const { type: _type, nullable: _nullable, ...notes } = member
+  const { type: _type, nullable: _nullable, ...notes } = withoutUndefined(member)
   return notes
 }
 
