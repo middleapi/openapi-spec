@@ -2227,8 +2227,10 @@ const ONE_OF_TYPES = new Set(['array', 'boolean', 'integer', 'number', 'string']
 // types, which only a null branch lets null match, means the same. NSwag reads
 // it as the first branch and the OpenAPI Generator TypeScript client as a
 // union, but the `anyOf` as an empty class. NSwag reads an `enum` beside the
-// `anyOf` only.
-function scalarOneOf(out: Record<string, unknown>): void {
+// `anyOf` only. One object among them, as in `string | Pet`, joins where that
+// compiles. OpenAPI Generator writes the `anyOf` as the object alone, so its
+// TypeScript, Rust and Swift clients lose or reject every other value.
+function scalarOneOf(out: Record<string, unknown>, ctx: Context): void {
   const branches = out.anyOf
   if (!Array.isArray(branches) || out.oneOf !== undefined || out.enum !== undefined) {
     return
@@ -2265,23 +2267,50 @@ function scalarOneOf(out: Record<string, unknown>): void {
         continue
       }
       nullable = true
-    } else if (
-      isRecord(member) &&
-      ONE_OF_TYPES.has(member.type as string) &&
-      !types.has(member.type) &&
-      member.nullable !== true
-    ) {
-      types.add(member.type)
     } else {
-      return
+      const type = exclusiveType(member, ctx)
+      if (type === undefined || types.has(type)) {
+        return
+      }
+      types.add(type)
     }
     oneOf.push(member)
   }
-  if (!(types.has('integer') && types.has('number'))) {
+  if (
+    !(types.has('integer') && types.has('number')) &&
+    !(types.has('object') && !members.every((member) => isSafeBranch(member, ctx)))
+  ) {
     delete out.anyOf
     Object.assign(out, { ...notes, ...out, oneOf })
     exclusiveUnions.add(out)
   }
+}
+
+// The type of every value that a branch takes, for an object also through a
+// `$ref`. An object that names no properties, such as `{ type: "object" }`, has
+// none, since OpenAPI Generator's Java client also reads a string as one, which
+// then matches two branches. Nor does one with a union in it, or a map of
+// anything but strings or any value, as `typescript-fetch` or the Java client
+// does not compile such a `oneOf`.
+function exclusiveType(branch: unknown, ctx: Context): unknown {
+  if (!isRecord(branch) || branch.nullable === true) {
+    return undefined
+  }
+  if (ONE_OF_TYPES.has(branch.type as string)) {
+    return branch.type
+  }
+  if (!isObject(branch, ctx) || !branchRejectsNull(branch, ctx)) {
+    return undefined
+  }
+  const target = throughRef(branch, ctx) as Record<string, unknown>
+  const { additionalProperties: other, allOf, properties } = target
+  return !isUnion(target) &&
+    (allOf !== undefined ||
+      (isRecord(properties) && !isEmptyRecord(properties)) ||
+      other === true ||
+      (isRecord(other) && (isEmptyRecord(other) || other.type === 'string')))
+    ? 'object'
+    : undefined
 }
 
 // The same for a union that a `$ref` points to, as Zod writes a named one, which
@@ -2289,12 +2318,13 @@ function scalarOneOf(out: Record<string, unknown>): void {
 // stays where the `oneOf` makes a client that does not compile: in NSwag when an
 // `allOf` holds a `$ref` to it, as a `$ref` with siblings becomes, or when its
 // first branch is an array or has an `enum` or `allOf`, and in `typescript-fetch`
-// when it has a date, or an array of anything but one type, such as of itself.
+// when a branch is not safe.
 function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context): void {
   for (const [input, { anyOf }] of schemas) {
     if (
       !Array.isArray(anyOf) ||
-      !anyOf.every(isNamedBranch) ||
+      !anyOf.every((branch) => isSafeBranch(branch, ctx)) ||
+      !ONE_OF_TYPES.has(anyOf[0].type) ||
       anyOf[0].type === 'array' ||
       anyOf[0].enum !== undefined ||
       anyOf[0].allOf !== undefined
@@ -2316,15 +2346,22 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
       schemas.delete(nullPairs.get(target) ?? target)
     }
   }
-  schemas.forEach(scalarOneOf)
+  schemas.forEach((schema) => scalarOneOf(schema, ctx))
 }
 
-function isNamedBranch(branch: unknown): boolean {
+// Whether `typescript-fetch` compiles a `oneOf` with this branch beside others,
+// unlike with a date, a set, or an array of unions, such as of the union itself.
+function isSafeBranch(branch: unknown, ctx: Context): boolean {
   return (
     isRecord(branch) &&
-    ONE_OF_TYPES.has(branch.type as string) &&
-    !String(branch.format).startsWith('date') &&
-    (branch.type !== 'array' || (isRecord(branch.items) && branch.items.type !== undefined))
+    (ONE_OF_TYPES.has(branch.type as string)
+      ? !String(branch.format).startsWith('date') &&
+        (branch.type !== 'array' ||
+          (branch.uniqueItems !== true &&
+            isRecord(branch.items) &&
+            (isEmptyRecord(branch.items) ||
+              (branch.items.type ?? exclusiveType(branch.items, ctx)) !== undefined)))
+      : exclusiveType(branch, ctx) !== undefined)
   )
 }
 
@@ -3269,7 +3306,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         }
         if (!isTarget) {
           if (schema.anyOf !== undefined) {
-            scalarOneOf(schema)
+            scalarOneOf(schema, ctx)
           }
         } else {
           named.set(input, schema)

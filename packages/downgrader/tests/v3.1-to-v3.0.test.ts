@@ -851,6 +851,69 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
+    it('turns a union of an object and other types into oneOf, which OpenAPI Generator reads as the object otherwise', () => {
+      type Schema = Exclude<OpenAPIV3_1.SchemaObject, boolean>
+      const text: Schema = { type: 'string' }
+      const pet: Schema = { type: 'object', properties: { name: text } }
+      const ref = { $ref: '#/components/schemas/Pet' }
+      const key = (
+        anyOf: OpenAPIV3_1.SchemaObject[],
+        Pet: OpenAPIV3_1.SchemaObject = pet,
+      ): string => {
+        const { Use } = convert({
+          components: { schemas: { Pet, Use: { properties: { v: { anyOf } } } } },
+        }).components!.schemas! as Record<string, OpenAPIV3_0.SchemaObject>
+        return Object.keys(Use!.properties!.v!).join()
+      }
+      const list = (items: OpenAPIV3_1.SchemaObject): Schema => ({
+        type: 'array',
+        items,
+      })
+      const map = (values: OpenAPIV3_1.SchemaObject): Schema => ({
+        type: 'object',
+        additionalProperties: values,
+      })
+      const none: Schema = { type: 'null' }
+      expect(downgradeSchemaV31ToV30({ anyOf: [pet, text, none] })).toEqual({
+        oneOf: [pet, text, onlyNull],
+      })
+      expect(key([text, ref])).toBe('oneOf')
+      expect(key([ref, list(ref), none])).toBe('oneOf')
+      expect(key([ref, list({})])).toBe('oneOf')
+      expect(key([{ allOf: [ref, pet] }, { type: 'number' }])).toBe('oneOf')
+      for (const values of [true, {}, text]) {
+        expect(key([map(values), text])).toBe('oneOf')
+      }
+      // A value, or null, could match two branches.
+      expect(key([pet, ref, text])).toBe('anyOf')
+      expect(key([ref, text], {})).toBe('anyOf')
+      const nullable = { ...pet, nullable: true } as Schema
+      expect(key([ref, text, none], nullable)).toBe('anyOf')
+      expect(key([{ allOf: [nullable, { minProperties: 1 }] }, text, none])).toBe('anyOf')
+      // The Java client reads a string as such an object too.
+      for (const free of [{}, { properties: {} }, { additionalProperties: false }]) {
+        expect(key([{ type: 'object', ...free }, text])).toBe('anyOf')
+      }
+      // Clients do not compile a `oneOf` with one of these.
+      const union: Schema = { anyOf: [ref, text] }
+      const branches: Schema[] = [
+        { ...pet, oneOf: [{ required: ['name'] }, { minProperties: 2 }] },
+        map(pet),
+        map({ type: 'number' }),
+      ]
+      for (const branch of branches) {
+        expect(key([branch, text])).toBe('anyOf')
+      }
+      const others: Schema[] = [
+        { type: 'string', format: 'date-time' },
+        { ...list(text), uniqueItems: true },
+        list(union),
+      ]
+      for (const branch of others) {
+        expect(key([pet, branch])).toBe('anyOf')
+      }
+    })
+
     it('puts null last in a union, which mock servers otherwise answer with', () => {
       const ref = { $ref: '#/components/schemas/Pet' }
       const refB = { $ref: '#/components/schemas/User' }
@@ -893,16 +956,16 @@ describe('downgradeSchemaV31ToV30', () => {
           downgradeSchemaV31ToV30({ description: 'Any JSON', [key]: members })
         expect(union(...branches)).toEqual({ description: 'Any JSON' })
         // Each of these rejects a value.
-        expect(union(...branches.slice(1))).toHaveProperty(key)
+        expect(union(...branches.slice(1))).not.toEqual({ description: 'Any JSON' })
         expect(
           union(...branches.slice(0, 5), { type: 'object', additionalProperties: false }),
-        ).toHaveProperty(key)
+        ).not.toEqual({ description: 'Any JSON' })
         expect(
           union(...branches.slice(0, 4), { type: 'array', minItems: 1 }, { type: 'object' }),
-        ).toHaveProperty(key)
+        ).not.toEqual({ description: 'Any JSON' })
         expect(
           union(...branches.slice(0, 4), { type: 'array', uniqueItems: true }, { type: 'object' }),
-        ).toHaveProperty(key)
+        ).not.toEqual({ description: 'Any JSON' })
       }
       expect(downgradeSchemaV31ToV30({ oneOf: [...branches, { type: 'integer' }] })).toEqual({})
     })
@@ -957,7 +1020,7 @@ describe('downgradeSchemaV31ToV30', () => {
         }),
       ).toEqual({
         default: false,
-        anyOf: [
+        oneOf: [
           { type: 'boolean' },
           {
             type: 'object',
@@ -977,7 +1040,7 @@ describe('downgradeSchemaV31ToV30', () => {
           items: { type: 'string' },
         }),
       ).toStrictEqual({
-        anyOf: [
+        oneOf: [
           { type: 'object', additionalProperties: {} },
           { type: 'array', items: { type: 'string' } },
           onlyNull,
@@ -986,7 +1049,7 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({ type: ['object', 'string'], patternProperties: { '^a': {} } }),
       ).toStrictEqual({
-        anyOf: [{ type: 'object', additionalProperties: true }, { type: 'string' }],
+        oneOf: [{ type: 'object', additionalProperties: true }, { type: 'string' }],
       })
     })
 
@@ -3120,7 +3183,7 @@ describe('downgradeSchemaV31ToV30', () => {
         },
       }).components!.schemas!.A,
     ).toEqual({
-      anyOf: [{ anyOf: [{ type: 'string' }, { type: 'array', items: {} }, onlyNull] }, onlyNull],
+      anyOf: [{ oneOf: [{ type: 'string' }, { type: 'array', items: {} }, onlyNull] }, onlyNull],
     })
     // A union in the first branch does not take the place of the others.
     const id = { title: 'Id', oneOf: [{ type: 'string' as const }, { type: 'integer' as const }] }
@@ -5101,12 +5164,16 @@ describe('downgradeSchemaV31ToV30', () => {
       ] as const
       expect(key({ anyOf: [{ allOf: [...patterns] }, { type: 'number' }] })).toBe('anyOf')
       // `typescript-fetch` writes code that does not compile for these.
-      for (const items of [ref, {}, union]) {
+      for (const items of [ref, union]) {
         expect(key({ anyOf: [text, { type: 'array', items }] })).toBe('anyOf')
       }
       expect(key({ anyOf: [{ type: 'number' }, { type: 'string', format: 'date-time' }] })).toBe(
         'anyOf',
       )
+      expect(key({ anyOf: [text, { ...texts, uniqueItems: true }] })).toBe('anyOf')
+      const pet: OpenAPIV3_1.SchemaObject = { type: 'object', properties: { name: text } }
+      expect(key({ anyOf: [text, pet] })).toBe('oneOf')
+      expect(key({ anyOf: [pet, text] })).toBe('anyOf')
       expect(key({ anyOf: [text, { type: 'object' }] })).toBe('anyOf')
     })
 
