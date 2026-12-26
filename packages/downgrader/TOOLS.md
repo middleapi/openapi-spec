@@ -353,6 +353,15 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 - Do not support `nullable`, so request validation lets no null through, and rejects every request with a property that is the null branch alone.
 
+### Azure API Management, Amazon Bedrock Agents, and Cloudflare API Shield
+
+These notes are from their documentation in December 2026. We have not run them.
+
+- Azure API Management takes 3.0 up to `3.0.3`, so set that. It also imports 3.1, but ignores or drops most of what 3.1 adds. It takes no recursive schema in either.
+- Bedrock Agents takes only `openapi: "3.0.0"` and no `enum`, which every literal becomes in 3.0. Name the allowed values in the `description` instead.
+- Cloudflare reads 3.1 by the rules of 3.0, so give it 3.0. It takes no `anyOf` in a parameter, such as `z.url().or(z.literal(""))`, while `z.string().or(z.number())` becomes a `oneOf`.
+- Cloudflare also rejects a document with a `pattern` that looks ahead, such as those of `z.iso.duration()`, `z.hostname()`, and `z.emoji()`.
+
 ### Kong (`openapi2kong` of go-apiops 0.5)
 
 - Hands each schema as it is to the `request-validator` plugin, set to draft 4, which has no `nullable`. So a nullable schema rejects null. From 3.1 null passes, but `const` and exclusive bounds are not checked.
