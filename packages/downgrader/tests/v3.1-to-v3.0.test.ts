@@ -1416,11 +1416,46 @@ describe('downgradeSchemaV31ToV30', () => {
         downgradeSchemaV31ToV30({
           anyOf: [{ anyOf: [nullable, object, ...others] }, { type: 'null' }],
         } as OpenAPIV3_1.SchemaObject)
-      const anyOf = [{ description: 'd', type: 'object', nullable: true }, object]
+      const anyOf = [{ description: 'd', type: 'object' }, object]
       const other = { type: 'object', minProperties: 1 } as const
-      expect(union(other)).toEqual({ type: 'object', nullable: true, anyOf: [...anyOf, other] })
-      // The first branch takes the null, so the union does not end in one.
-      expect(union({ type: 'string' })).toEqual({ anyOf: [...anyOf, { type: 'string' }] })
+      expect(union(other)).toEqual({
+        type: 'object',
+        nullable: true,
+        anyOf: [...anyOf, other, onlyNull],
+      })
+      expect(union({ type: 'string' })).toEqual({ anyOf: [...anyOf, { type: 'string' }, onlyNull] })
+    })
+
+    it('reads what an allOf in a union becomes, as Zod writes an intersection', () => {
+      const email = { type: 'string', format: 'email', minLength: 1 } as const
+      const intersection: OpenAPIV3_1.SchemaObject = {
+        allOf: [
+          { type: 'string', format: 'email' },
+          { type: 'string', minLength: 1 },
+        ],
+      }
+      const cases: [branches: OpenAPIV3_1.SchemaObject[], output: OpenAPIV3_0.SchemaObject][] = [
+        [[intersection, { type: 'integer' }], { oneOf: [email, { type: 'integer' }] }],
+        [[intersection, intersection], email],
+        [[{ allOf: [{}] }, { type: 'null' }], {}],
+      ]
+      for (const [anyOf, output] of cases) {
+        expect(downgradeSchemaV31ToV30({ anyOf })).toEqual(output)
+      }
+      // The union of one joins the allOf before its own turn.
+      const one: OpenAPIV3_1.SchemaObject = { anyOf: [{ title: 'T' }], allOf: [{ type: 'string' }] }
+      expect(downgradeSchemaV31ToV30(one)).toEqual({ anyOf: [{ title: 'T' }], type: 'string' })
+      // An allOf that holds a union reads what that becomes in turn, at any depth.
+      const strings: OpenAPIV3_1.SchemaObject = {
+        anyOf: [
+          { type: 'string', minLength: 1 },
+          { type: 'string', maxLength: 9 },
+        ],
+      }
+      expect(downgradeSchemaV31ToV30({ allOf: [{ allOf: [strings] }] })).toEqual({
+        ...strings,
+        type: 'string',
+      })
     })
 
     it('merges a nullable branch beside null, as Zod writes a nullable nullish value', () => {
@@ -5354,10 +5389,12 @@ describe('downgradeSchemaV31ToV30', () => {
     const outer: Record<string, unknown> = {}
     const inner = { allOf: [outer, { type: 'object' }] }
     outer.allOf = [inner]
-    const out = downgradeSchemaV31ToV30(outer as OpenAPIV3_1.SchemaObject) as {
-      allOf: [{ allOf: unknown[] }]
+    const { allOf } = downgradeSchemaV31ToV30(outer as OpenAPIV3_1.SchemaObject) as {
+      allOf: [{ allOf: unknown[] }, unknown]
     }
-    expect(out.allOf[0].allOf).toEqual([out, { type: 'object' }])
+    expect(allOf[0].allOf[0]).toBe(allOf[0])
+    expect(allOf[0].allOf[1]).toBe(allOf[1])
+    expect(allOf[1]).toEqual({ type: 'object' })
   })
 
   it('turns a propertyNames enum, as Zod writes a record with enum keys, into one property per name', () => {
