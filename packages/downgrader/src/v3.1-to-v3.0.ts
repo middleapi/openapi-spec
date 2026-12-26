@@ -1498,9 +1498,6 @@ function dropBranches(
   } else {
     unwrap(out, key)
   }
-  if (Array.isArray(out.allOf)) {
-    joinChecks(out)
-  }
   return false
 }
 
@@ -1778,9 +1775,6 @@ function mergeNullable(
     delete out[key]
     Object.assign(out, { ...other, ...out })
     return
-  }
-  if (Array.isArray(other.allOf)) {
-    joinChecks(other)
   }
   if (
     typeof other.type === 'string' &&
