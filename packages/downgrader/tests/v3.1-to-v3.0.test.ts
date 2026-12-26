@@ -2217,6 +2217,8 @@ describe('downgradeSchemaV31ToV30', () => {
         }).components?.schemas?.Owner
       expect(convertPair({}, [])).toEqual(ref)
       expect(convertPair(true, [])).toEqual(ref)
+      // ASP.NET writes some base classes as a tag alone.
+      expect(convertPair({ discriminator: { propertyName: '$type' } }, [])).toEqual(ref)
       expect(convertPair({ type: ['string', 'null'], format: 'binary' }, [])).toEqual(ref)
       expect(convertPair({ type: ['object', 'null'] }, [{ type: 'string' }])).toEqual({
         anyOf: [ref, { type: 'string' }, onlyNull],
