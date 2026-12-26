@@ -3219,6 +3219,10 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     const named = new Map<object, Record<string, unknown>>()
     for (const { schema, input, key } of composed) {
       if (key === 'allOf') {
+        // Inner schemas come first, so a union reads the branch this becomes.
+        if (!branchTargets.has(input)) {
+          joinChecks(schema)
+        }
         continue
       }
       const isSelf = (ref: string | undefined): boolean =>
@@ -3257,8 +3261,8 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         }
       }
     }
-    // Inner schemas come first, so a union reads the `type` that an `allOf` in it
-    // got, and an `allOf` that of a union.
+    // Unions get a `type` only here, after those around them took their branches,
+    // so an `allOf` without one is joined again.
     for (const { schema, input, key } of composed) {
       if (key !== 'allOf') {
         const isBranchTarget = branchTargets.has(input)
@@ -3279,7 +3283,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
           }
           nullableObjects(schema, ctx)
         }
-      } else if (!branchTargets.has(input)) {
+      } else if (schema.type === undefined && !branchTargets.has(input)) {
         joinChecks(schema)
       }
     }
