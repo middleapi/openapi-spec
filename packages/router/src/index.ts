@@ -7,8 +7,10 @@ export interface RouterMatch<T> {
 }
 
 interface Route<T> {
+  readonly path: string
   readonly data: T
-  readonly params: readonly RouteParam[] | undefined
+  /** The params found so far, as the tree is built one segment at a time. */
+  params: RouteParam[] | undefined
 }
 
 /**
@@ -73,11 +75,10 @@ interface Node<T> {
   catchAlls: CatchAll<T>[] | undefined
   route: Route<T> | undefined
   /**
-   * The path, where in it the segment after this node starts, the data, and the
-   * params so far of each route waiting here, in the order they were added. They
-   * move one segment on once a request gets here, so a cold start reads only the
-   * segments and builds only the nodes its requests need. A flat list is cheaper
-   * to add to than an object per route.
+   * Each route waiting here, in the order they were added, followed by where in
+   * its path the segment after this node starts. They move one segment on once a
+   * request gets here, so a cold start reads only the segments and builds only
+   * the nodes its requests need.
    */
   pending: unknown[] | undefined
 }
@@ -211,7 +212,10 @@ export class Router<T> {
       this.methods.set(method, routes)
     }
     if (key === undefined) {
-      ;((routes.root ??= { ...EMPTY_NODE }).pending ??= []).push(path, 1, data, undefined)
+      ;((routes.root ??= { ...EMPTY_NODE }).pending ??= []).push(
+        { path, data, params: undefined },
+        1,
+      )
     } else if (!routes.statics.has(key)) {
       routes.statics.set(key, data)
       routes.shapes[key.length]! |= 1 << (key.charCodeAt(key.length - 1) % 42)
@@ -412,14 +416,13 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
   let segment!: Pattern
   let child!: Node<T>
 
-  for (let p = 0; p < pending.length; p += 4) {
-    const path = pending[p] as string
+  for (let p = 0; p < pending.length; p += 2) {
+    const route = pending[p] as Route<T>
+    const { path } = route
     const start = pending[p + 1] as number
     // Where the segment after this one starts, past the end if this is the last.
     const next = path.indexOf('/', start) + 1 || path.length + 1
     const text = path.slice(start, next - 1)
-    const data = pending[p + 2] as T
-    let params = pending[p + 3] as RouteParam[] | undefined
 
     if (text !== previous) {
       previous = text
@@ -444,22 +447,22 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
     }
 
     if (typeof segment !== 'string') {
-      ;(params ??= []).push(segment)
+      ;(route.params ??= []).push(segment)
     }
 
     if (typeof segment !== 'string' && segment.catchAll) {
-      addCatchAll(node, trimTrailingSlash(path.slice(start)).split('/'), data, params!, segment)
+      addCatchAll(node, trimTrailingSlash(path.slice(start)).split('/'), route, segment)
     } else if (next < path.length) {
-      ;(child.pending ??= []).push(path, next, data, params)
+      ;(child.pending ??= []).push(route, next)
     } else {
-      // The route ends here, with or without a trailing slash. A copy is
-      // exact-size, where the array pushed to reserves room for 17.
-      child.route ??= { data, params: params?.slice() }
+      // The route ends here, with or without a trailing slash.
+      child.route ??= route
     }
   }
 
   // Cleared last, so that a request that runs out of stack above loses no
-  // routes: the next one adds them all again.
+  // routes: the next one adds them all again. A param may then be in `params`
+  // twice, which reads the same value twice.
   node.pending = undefined
 }
 
@@ -471,8 +474,7 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
 function addCatchAll<T>(
   node: Node<T>,
   texts: readonly string[],
-  data: T,
-  params: RouteParam[],
+  route: Route<T>,
   param: RouteParam,
 ): void {
   const tail: Pattern[] = []
@@ -483,12 +485,12 @@ function addCatchAll<T>(
     if (typeof segment === 'string') {
       key = JSON.stringify(segment) + key
     } else {
-      params.push(segment)
+      route.params!.push(segment)
       key = (segment.key || 'a') + key
     }
   }
 
-  insert((node.catchAlls ??= []), { data, params: params.slice(), tail, key, param })
+  insert((node.catchAlls ??= []), { ...route, tail, key, param })
 }
 
 /**
