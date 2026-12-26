@@ -187,6 +187,7 @@ We tried 7.29.
 - `php` reads a value of a union other than of objects, such as `z.union([z.string(), z.number()])`, as an empty object, and `dart` does not compile a union without an object.
 - `csharp` does not compile a `date` or `date-time` with a `pattern`, as Zod writes `z.iso.date()` and `z.iso.datetime()`, `php` rejects every value of one, and `ruby` throws on one, from 3.1 too.
 - `csharp`, `php`, `python` and `dart` fail on an array or map of arrays of an enum, such as `z.record(z.string(), z.array(z.enum(["a"])))`. With an `id` on the enum, `csharp` and `php` read it.
+- `python` throws on a list or map of a union of types when it is a branch of another union, such as `z.union([z.string(), z.array(z.union([z.string(), z.number()]))])`, from 3.1 too. So it does on a tuple of several types there, which it reads from 3.1.
 - `rust` and `go` do not compile an array item or map value that is a described `$ref` to an array or map, such as `z.array(Tags.describe("a"))`, where `Tags` is a named array. `kotlin` does not compile the map value. In 3.1, only the map value fails.
 - `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response, nor an array or map of it, nor an array of it in a query.
 - `php` throws on an array whose items are a `$ref` with siblings, and `rust-server` writes no code for one.
