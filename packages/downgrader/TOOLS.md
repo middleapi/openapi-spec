@@ -155,7 +155,7 @@ We tried 7.29.
 - Rejects every number: `spring`, `go-gin-server`, `go-echo-server`, `haskell-http-client`, `python-fastapi`. `typescript-node` reads each as `{}`, and `go` rejects null.
 - Does not compile: `csharp` with `httpclient` or `restsharp`, `cpp-restsdk`, `cpp-pistache-server`, `typescript-redux-query`, `dart-dio` with `json_serializable`, `scala-sttp4`, `kotlin` with Gson and `generateOneOfAnyOfWrappers`, and `java` with `useOneOfInterfaces`.
 
-**Null in an array item or map value** that is a nullable `$ref` is left out of a map's type in `swift5`, and up to 7.27 out of the types of the TypeScript clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map. `java` rejects null as an array item there, also when the `$ref` is to a nullable union, and so it does from 3.1. `go` reads null in both, but fails to send it.
+**Null in an array item or map value** that is a nullable `$ref` is left out of a map's type in `swift5`, and up to 7.27 out of the types of the TypeScript clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map. `python` also throws on null there in a nullable union of types, such as `z.array(z.union([z.string(), z.number()]).nullable())` or Pydantic's `list[str | float | None]`, which it reads from 3.1. Writing that `oneOf` as an `anyOf` helps, but costs `typescript-fetch` the type. `java` rejects null as an array item there, also when the `$ref` is to a nullable union, and so it does from 3.1. `go` reads null in both, but fails to send it.
 
 **`format: byte`**, such as `z.base64()`:
 
@@ -247,6 +247,7 @@ We tried 7.29.
 - Drops a model with a nullable boolean literal, such as `z.literal(true).nullable()`, or a decimal one, such as `z.literal(2.5)`, and writes three equal classes for any other nullable enum.
 - Cannot parse a nullable extended reference, such as `User.extend({ ... }).nullable()` in Hono, that is a shared schema of its own. In a property it can.
 - Reads a boolean `const` as any boolean, so it can read a value of a union tagged with `true` and `false` as the wrong object.
+- Reads the `format: binary` that Pydantic's `bytes` becomes as a file, so it throws on the string in a JSON body. From 3.1 it reads the string.
 
 ### openapi-typescript-codegen 0.32
 
