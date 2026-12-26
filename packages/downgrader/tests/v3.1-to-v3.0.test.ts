@@ -5930,6 +5930,29 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('reads an allOf that ends with null as a nullable allOf, as swagger-php writes it', () => {
+    const [cat, dog] = ['Cat', 'Dog'].map((name) => ({ $ref: `#/components/schemas/${name}` }))
+    const none = { type: 'boolean', nullable: true, enum: [null] }
+    const animal = { type: 'object' }
+    const convertOne = (schema: unknown): unknown =>
+      convert({ components: { schemas: { Cat: animal, Dog: animal, Schema: schema } as any } })
+        .components?.schemas?.Schema
+    expect(convertOne({ allOf: [cat, dog, { type: 'null' }], description: 'd' })).toEqual({
+      oneOf: [{ allOf: [cat, dog] }, none],
+      description: 'd',
+    })
+    expect(
+      convertOne({
+        allOf: [
+          { type: 'string', maxLength: 9 },
+          { type: 'null', title: 't' },
+        ],
+      }),
+    ).toEqual({ type: 'string', maxLength: 9, nullable: true, title: 't' })
+    // Null elsewhere stays as it is.
+    expect(convertOne({ allOf: [cat, { type: 'null' }, dog] })).toEqual({ allOf: [cat, none, dog] })
+  })
+
   it('writes a $ref to a null-only component in a union as null, as drf-spectacular writes NullEnum', () => {
     const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
     const none = { type: 'boolean', nullable: true, enum: [null] }

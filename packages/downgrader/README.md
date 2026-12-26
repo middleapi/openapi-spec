@@ -252,6 +252,7 @@ Some libraries mean to allow null but write a schema that rejects it. These are 
 
 - `type: "null"` or `nullable: true` beside a `$ref`, an `allOf`, or a union, as Swashbuckle, tsoa, and OpenAI write a nullable one.
 - An `allOf` of a `$ref` and then `{ type: ["object", "null"] }`, as Hono's Zod OpenAPI writes a nullable reference. With more keywords beside the `type`, as for `User.extend({ ... }).nullable()`, the `allOf` stays, and its `type` and `nullable` are repeated beside it.
+- An `allOf` that ends with `{ type: "null" }`, as swagger-php writes a nullable one.
 - A nullable `enum` without null, such as `{ type: ["string", "null"], enum: ["a"] }`. It gains the null that its `type` names.
 - A `oneOf` of null and a schema that admits null, as ASP.NET writes a `JsonNode?`. Both match null, so it becomes an `anyOf`.
 
@@ -344,7 +345,7 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
 - **`$ref`s by `$id` or `$anchor`** other than those [above](#references) are left as written and dangle. Any other `$ref` that starts with `#` is read as a JSON Pointer from the document root, and one into `$defs` is recognized by its `/$defs/` segment. One that percent-encodes a character, such as `#/%24defs/Pet`, is replaced by its target, unless it names a schema component.
 - **`$ref`s into a schema that changes shape** are left as written and can dangle. That is one into:
   - a `oneOf` that becomes an `anyOf`, or an `anyOf` removed because its branches hold only `contentMediaType` or `format`
-  - a schema that rejects null but is [read as meant](#null), as a union with null: `type: "null"` or `nullable: true` beside an `allOf`, a union, or a `$ref`, or an `allOf` of a `$ref` and `{ type: ["object", "null"] }`
+  - a schema that rejects null but is [read as meant](#null), as a union with null: `type: "null"` or `nullable: true` beside an `allOf`, a union, or a `$ref`, an `allOf` of a `$ref` and `{ type: ["object", "null"] }`, or an `allOf` that ends with `{ type: "null" }`
   - a `not` removed over a schema that lost a restriction
   - a copy removed beside a `$ref`
   - the `properties` of a schema whose `type` list names several types besides `"null"`, which move into a branch
