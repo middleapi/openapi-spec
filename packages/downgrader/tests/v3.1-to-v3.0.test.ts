@@ -6001,6 +6001,26 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(out?.Rate).toEqual({ type: 'integer' })
   })
 
+  it('keeps a percent-encoded $ref that names a schema component', () => {
+    const ref = { $ref: '#/components/schemas/Record%3Cstring%2Cboolean%3E' }
+    const doc = convert({
+      components: {
+        schemas: {
+          'Record<string,boolean>': {
+            type: 'object',
+            additionalProperties: { type: 'boolean' },
+          },
+          'Flags': ref,
+          // `%2F` is a slash, so this one points into `$defs`.
+          'Id': { $ref: '#/components/schemas/Box%2f$defs%2fId' },
+          'Box': { type: 'object', $defs: { Id: { type: 'string' } } },
+        },
+      },
+    })
+    expect(doc.components?.schemas?.Flags).toEqual(ref)
+    expect(doc.components?.schemas?.Id).toEqual({ type: 'string' })
+  })
+
   it('turns unevaluatedProperties into additionalProperties where nothing else evaluates properties', () => {
     const properties = { name: { type: 'string' } } as const
     expect(

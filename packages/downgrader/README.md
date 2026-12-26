@@ -341,7 +341,7 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
 #### Limitations
 
 - **`pattern`** is kept as written, although 3.0 reads it in the ECMA-262 5.1 dialect, which has no Unicode mode. So `\p{L}` is invalid there, and `^.{1,64}$` counts an emoji as two characters, so it can reject values 3.1 accepts.
-- **`$ref`s by `$id` or `$anchor`** other than those [above](#references) are left as written and dangle. Any other `$ref` that starts with `#` is read as a JSON Pointer from the document root, and one into `$defs` is recognized by its `/$defs/` segment. One that percent-encodes a character, such as `#/%24defs/Pet`, is replaced by its target.
+- **`$ref`s by `$id` or `$anchor`** other than those [above](#references) are left as written and dangle. Any other `$ref` that starts with `#` is read as a JSON Pointer from the document root, and one into `$defs` is recognized by its `/$defs/` segment. One that percent-encodes a character, such as `#/%24defs/Pet`, is replaced by its target, unless it names a schema component.
 - **`$ref`s into a schema that changes shape** are left as written and can dangle. That is one into:
   - a `oneOf` that becomes an `anyOf`, or an `anyOf` removed because its branches hold only `contentMediaType` or `format`
   - a schema that rejects null but is [read as meant](#null), as a union with null: `type: "null"` or `nullable: true` beside an `allOf`, a union, or a `$ref`, or an `allOf` of a `$ref` and `{ type: ["object", "null"] }`
