@@ -161,6 +161,7 @@ We tried 7.29.
 
 - `rust` and `spring` do not compile a required nullable one, and `rust-axum` none that is nullable and has a `pattern`.
 - `kotlin` with `kotlinx_serialization` reads it as an array of numbers.
+- `python` types it as `bytes | str`, but fails to send `bytes`. Give it the base64 string.
 - `java` with `native`, and `csharp`, do not compile a union with one.
 
 **Several clients:**
