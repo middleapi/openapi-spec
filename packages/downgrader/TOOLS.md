@@ -171,7 +171,7 @@ We tried 7.29.
 
 **Several clients:**
 
-- `python`, and `java` with `native`, throw on every typed oRPC error, as they find both branches to match: only the value of `defined` tells them apart. The oRPC option `errorResponseBodySchema: (errors, status, defaultSchema) => ({ anyOf: defaultSchema().oneOf })` helps in `python`.
+- `python`, and `java` with `native`, throw on every typed oRPC error, as they find both branches to match: only the value of `defined` tells them apart. The oRPC option `errorResponseBodySchema: (errors, status, defaultSchema) => ({ anyOf: defaultSchema().oneOf })` helps in `python`, and `--openapi-normalizer SIMPLIFY_BOOLEAN_ENUM=false` in `java`.
 - `java` and `go` do not compile a `default` beside a union, such as `z.union([z.string(), z.number()]).default("a")` or `z.url().or(z.literal("")).default("")`.
 - `python-flask`, `python-aiohttp` and `scala-http4s` stop at a nullable string enum written inline, and `scala-http4s` also at a body or parameter that is only null.
 - `kotlin`, `go`, `rust`, and up to 7.28 `java` read an integer with no `format`, such as `z.int()`, as 32-bit, and so does Kiota. `go` then does not compile one in a parameter, as its limits need 64 bits. `z.int().meta({ format: "int64" })` helps, but Hey API's Zod schemas read that as a `bigint`.
@@ -212,6 +212,7 @@ We tried 7.29.
 - With `native` or `jersey3`, coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`. With `native`, a FastAPI validation error with an index in its `loc`, such as `["body", 0]`, thus throws. Writing that `oneOf` as an `anyOf`, as 3.1 has it, helps, but it reads the index as `"0"`.
 - Does not compile an `anyOf` with a map in a branch, such as `extra` in the 400 response of a Litestar API.
 - With `native` or `jersey3`, rejects null in a tuple with a nullable member.
+- With `native`, throws on null in a property that is a nullable named union, such as `Pet.nullable()`, where `Pet` is a named `z.discriminatedUnion()`, from 3.1 too. In an array of them, it throws on every object.
 - With `native`, does not compile a named string or a record in a query with `style: deepObject`, as oRPC 1.x writes them, from 3.1 too.
 
 **`kotlin`:**
