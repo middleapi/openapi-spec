@@ -120,6 +120,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Its C# client sends `false`, `0` or the first `enum` value for an optional boolean, number, enum or `const` left unset, unless `GenerateOptionalPropertiesAsNullable` is on. So it does from 3.1.
 - Its C# client throws on null in a property without a `type`, as `z.unknown()` writes. `nullable: true` there helps, but Ajv 8 refuses one without a `type`, so the output has none. 3.1 has the problem too.
 - Its C# client sends the values of a string enum in a map, as `z.record(z.string(), z.enum([...]))` writes, as numbers. So it does from 3.1.
+- Its C# client reads the `format: binary` that Pydantic's `bytes` becomes as base64, so it throws on other text in a JSON body. From 3.1 it reads the string.
 
 ### oapi-codegen 2.9
 
