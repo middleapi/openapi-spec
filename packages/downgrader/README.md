@@ -283,7 +283,7 @@ The union as a whole:
 - A nullable `anyOf` of only objects, as Pydantic writes `Cat | Dog | None`, gets `type: "object"` and `nullable: true`.
 - A union in another with only null, as Zod writes `z.union([Cat, Dog]).nullable()`, becomes one with it, where each branch has its own `type`, or where it is an `anyOf` of only objects or one that a `$ref` points to. If it takes null already, it takes the place of both.
 
-A `oneOf` with a branch that became looser turns into an `anyOf`, since a value could now match two branches. The `oneOf` stays when the branches have different types, or when each is an object that requires a property with its own `const` or `enum` values, as in a tagged union.
+A `oneOf` with a branch that became looser turns into an `anyOf`, since a value could now match two branches. The `oneOf` stays when no value can match two: when the branches have different types, or are objects that require a property with their own `const` or `enum` values, as in a tagged union, or a property that the others forbid with `additionalProperties: false`, as schemars writes a Rust enum.
 
 #### References
 

@@ -6385,6 +6385,68 @@ describe('downgradeSchemaV31ToV30', () => {
       }
     })
 
+    it('keeps a oneOf whose closed branches require a property the others forbid', () => {
+      // As schemars writes a Rust enum with a tuple, `enum E { A(String, i32), B { id: String } }`.
+      const pair: OpenAPIV3_1.SchemaObject = {
+        type: 'array',
+        prefixItems: [{ type: 'string' }, { type: 'integer' }],
+        minItems: 2,
+        maxItems: 2,
+      }
+      const A: OpenAPIV3_1.SchemaObject = {
+        type: 'object',
+        properties: { A: pair },
+        required: ['A'],
+        additionalProperties: false,
+      }
+      const B: OpenAPIV3_1.SchemaObject = {
+        type: 'object',
+        properties: { B: { type: 'object' } },
+        required: ['B'],
+        additionalProperties: false,
+      }
+      const pair30 = {
+        type: 'array',
+        items: { oneOf: [{ type: 'string' }, { type: 'integer' }] },
+        minItems: 2,
+        maxItems: 2,
+      }
+      expect(downgradeSchemaV31ToV30({ oneOf: [A, B] })).toEqual({
+        oneOf: [{ ...A, properties: { A: pair30 } }, B],
+      })
+      // One closed branch is enough, if the other requires what it forbids.
+      const { additionalProperties: _, ...open } = B
+      const { required: __, ...optional } = A
+      for (const oneOf of [
+        [A, open],
+        [open, A],
+        [optional, B],
+      ]) {
+        expect(downgradeSchemaV31ToV30({ oneOf })).toHaveProperty('oneOf')
+      }
+      // A value can match both when neither forbids what the other requires.
+      const unions: unknown[][] = [
+        [{ ...A, additionalProperties: true }, open],
+        [optional, { ...B, required: [] }],
+        [A, { ...B, properties: { A: {}, B: {} } }].map((branch) => ({
+          ...branch,
+          required: ['A'],
+        })),
+        [{ ...optional, patternProperties: { '^B$': {} } }, open],
+        [
+          { ...optional, nullable: true },
+          { ...B, nullable: true },
+        ],
+        // 3.0 does not require a `readOnly` property in a request.
+        [optional, { ...B, properties: { B: { readOnly: true } } }],
+      ]
+      for (const oneOf of unions) {
+        expect(downgradeSchemaV31ToV30({ oneOf } as OpenAPIV3_1.SchemaObject)).toHaveProperty(
+          'anyOf',
+        )
+      }
+    })
+
     it('reads the values of a property through a $ref beside only annotations', () => {
       // As Zod writes a literal or an enum with its own id as a tag, and the
       // Entitle API a one-value enum for each tag.
