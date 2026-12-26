@@ -556,6 +556,12 @@ function repeatsTarget(value: Record<string, unknown>, key: string, ctx: Context
   )
 }
 
+// A key holding `undefined` counts as missing, so it must not replace another
+// schema's when the two are merged.
+function withoutUndefined(value: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined))
+}
+
 // Whether each key of `value` that holds a value passes `test`, since a key
 // holding `undefined` counts as missing.
 function hasOnly(value: Record<string, unknown>, test: (key: string) => boolean): boolean {
@@ -2669,9 +2675,11 @@ function readNullPair(
     type,
     nullable: _,
     ...rest
-  } = notes === undefined
-    ? value
-    : { ...notes, ...value, allOf: (value.allOf as unknown[]).slice(0, -1) }
+  }: Record<string, unknown> = {
+    ...notes,
+    ...withoutUndefined(value),
+    ...(notes && { allOf: (value.allOf as unknown[]).slice(0, -1) }),
+  }
   const { allOf } = rest
   if (type !== 'null' && (type !== undefined || hasNullBranch(rest.anyOf ?? rest.oneOf))) {
     return undefined
@@ -2740,7 +2748,7 @@ function namedPair(
   ) {
     return undefined
   }
-  const { $ref: _, ...notes } = value as Record<string, unknown>
+  const { $ref: _, ...notes } = withoutUndefined(value as Record<string, unknown>)
   return { ...pair, ...notes }
 }
 

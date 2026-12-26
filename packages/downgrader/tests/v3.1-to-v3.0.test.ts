@@ -7635,6 +7635,37 @@ describe('unusual input', () => {
     })
   })
 
+  it('lets no key holding undefined replace one of a nullable schema that it is merged with', () => {
+    const pet = { $ref: '#/components/schemas/Pet' }
+    const owner = (Owner: OpenAPIV3_1.SchemaObject) =>
+      convert({
+        components: {
+          schemas: {
+            Pet: { type: 'object' },
+            MaybePet: { anyOf: [pet, { type: 'null' }], description: 'A pet' },
+            Owner: { type: 'object', properties: { pet: Owner } },
+          },
+        },
+      }).components?.schemas?.Owner
+    const expected = {
+      type: 'object',
+      properties: {
+        pet: {
+          description: 'A pet',
+          oneOf: [pet, { type: 'boolean', nullable: true, enum: [null] }],
+        },
+      },
+    }
+    const maybePet = { $ref: '#/components/schemas/MaybePet' }
+    expect(owner({ ...maybePet, anyOf: undefined, description: undefined })).toEqual(expected)
+    expect(
+      owner({
+        allOf: [pet, { type: ['object', 'null'], description: 'A pet' }],
+        description: undefined,
+      }),
+    ).toEqual(expected)
+  })
+
   it('treats keys holding undefined as missing beside a $ref and in its target', () => {
     const schemas = (target: OpenAPIV3_1.SchemaObject, owner: OpenAPIV3_1.SchemaObject) =>
       convert({ components: { schemas: { Target: target, Owner: owner } } }).components?.schemas
