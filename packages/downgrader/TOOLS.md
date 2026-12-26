@@ -185,7 +185,7 @@ We tried 7.29.
 - `typescript-fetch` does not compile most tagged unions that are an `anyOf`, and `rust` none without a `mapping`, from 3.1 too. With one, `rust` requires the fields of all branches. A `oneOf` becomes an `anyOf` if a branch loses a condition, such as the order of a tuple or a required `readOnly` property, and the tag is optional, as Pydantic's `kind: Literal["cat"] = "cat"` is, or any string, as springdoc and drf-spectacular write one. With a required tag that is a literal, such as `ChoiceField(choices=["cat"])` in Django, it stays a `oneOf`.
 - `rust`, `swift6`, `kotlin` and the TypeScript clients write a union of only strings or only numbers, such as `z.url().or(z.literal(""))` or `z.union([z.ipv4(), z.ipv6()])`, as an empty class, so `swift6` loses the value, and `rust` and `kotlin` reject it. So they do from 3.1. `z.url().or(z.literal("")).meta({ type: "string", anyOf: undefined })` helps, but leaves only `type: "string"`.
 - Most clients name the model of a union after its `title`. With a space in it, as in the `Pet Food` that Pydantic gives a property `pet_food: PetFood | str`, it replaces a component `PetFood`, from 3.1 too, and `typescript-fetch` does not compile. Another `title` helps.
-- `php` reads a value of a union other than of objects, such as `z.union([z.string(), z.number()])`, as an empty object, and `dart` does not compile a union without an object.
+- `php` reads a value of a union other than of objects, such as `z.union([z.string(), z.number()])`, as an empty object, and `dart` does not compile a union without an object, both from 3.1 too.
 - `csharp` does not compile a `date` or `date-time` with a `pattern`, as Zod writes `z.iso.date()` and `z.iso.datetime()`, `php` rejects every value of one, and `ruby` throws on one, from 3.1 too.
 - `csharp`, `php`, `python` and `dart` fail on an array or map of arrays of an enum, such as `z.record(z.string(), z.array(z.enum(["a"])))`. With an `id` on the enum, `csharp` and `php` read it.
 - `python` throws on a list or map of a union of types when it is a branch of another union, such as `z.union([z.string(), z.array(z.union([z.string(), z.number()]))])`, from 3.1 too. It also throws on a tuple of several types as such a branch, but reads that one from 3.1.
@@ -203,6 +203,10 @@ We tried 7.29.
 - Sends the C# names of an enum in an array or map, such as `Cat` for `"cat"` or `NUMBER_1` for `1`, and throws on a value that is no C# name, such as `"a-b"`. So it does from 3.1.
 - Throws on null in an array or map of numbers, booleans, dates or an enum, such as `z.array(z.number().nullable())`, from 3.1 too.
 - Leaves out the properties that an object does not name, as `z.looseObject()` allows, from 3.1 too.
+
+**`dart`:**
+
+- Does not compile a `default` on an inline enum or literal, such as `z.enum(["a"]).default("a")`, or on a named string, from 3.1 too. An `id` on the enum helps.
 
 **`go`:**
 
@@ -230,7 +234,6 @@ We tried 7.29.
 **`php`:**
 
 - Reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one.
-- Reads a union of other types, such as `z.union([z.string(), z.number()])`, as an empty class, so it loses the value, from 3.1 too.
 - Rejects null in an array or map of a nullable enum, such as `z.array(z.enum(["a"]).nullable())`, from 3.1 too.
 
 **`ruby`:**
