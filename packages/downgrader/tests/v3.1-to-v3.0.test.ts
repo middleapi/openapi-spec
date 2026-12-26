@@ -5147,9 +5147,12 @@ describe('downgradeSchemaV31ToV30', () => {
         $defs: { 'List<id>': { items: { $ref: '#/$defs/Id' } }, 'Id': { type: 'integer' } },
       }
       const schemas = { Pet: { properties: { value }, $defs: { Id: { type: 'string' } } } }
-      // The outer ones come first, as a `$ref` counts from the root of a schema.
-      expect(convert({ components: { schemas } } as never).components?.schemas).toEqual({
-        Pet: { properties: { value: { items: { type: 'string' } } } },
+      // An example that is a schema stays as written.
+      const examples = { Schema: { value: structuredClone(value) } }
+      expect(convert({ components: { schemas, examples } } as never).components).toEqual({
+        // The outer ones come first, as a `$ref` counts from the root of a schema.
+        schemas: { Pet: { properties: { value: { items: { type: 'string' } } } } },
+        examples,
       })
     })
 

@@ -3031,9 +3031,6 @@ function pointInnerRefs(
   seen: Set<unknown>,
 ): boolean {
   seen.add(node)
-  if (node.$defs !== undefined || node.definitions !== undefined) {
-    holders = [...holders, [pointer, node]]
-  }
   const inner = idPointers(node.$defs, `${pointer}/$defs`)
   if (typeof node.$id === 'string') {
     inner.push([node.$id, pointer])
@@ -3049,6 +3046,10 @@ function pointInnerRefs(
   if (inner.length > 0) {
     const own = new Map(inner)
     pointerOf = (id) => own.get(id) ?? outer(id)
+  }
+  // Not an example outside every schema, which can hold one as a value.
+  if ((node.$defs ?? node.definitions) && (pointer === '#' || pointerOf('#') !== undefined)) {
+    holders = [...holders, [pointer, node]]
   }
   const { $ref } = node
   const target =
