@@ -778,27 +778,32 @@ function convertAdditional(value: unknown, ctx: Context): unknown {
   return typeof value === 'boolean' ? value : convertStandalone(value, ctx)
 }
 
-// 3.0 lacks `patternProperties`. With no other names allowed, as schemars
-// writes a map with integer keys, or with one pattern that matches every name,
-// as TypeBox writes a record, each value matches one of its schemas. Otherwise
-// a value may be anything.
+// 3.0 lacks `patternProperties`. Each value matches the schema of a pattern, or
+// `additionalProperties`, which is anything when it is missing, unless a pattern
+// matches every name: `.*`, as TypeBox writes a record, or the empty one, which
+// ArkType writes beside others, and which then holds for each value.
 function convertPatternProperties(
   patternProperties: Record<string, unknown>,
   additional: unknown,
   ctx: Context,
 ): unknown {
   const patterns = Object.keys(patternProperties).filter(
-    (pattern) => patternProperties[pattern] !== undefined,
+    (pattern) =>
+      patternProperties[pattern] !== undefined &&
+      (pattern === '' || patternProperties[''] === undefined),
   )
-  if (additional !== false && !(patterns.length === 1 && MATCHES_ALL.test(patterns[0]!))) {
-    return true
-  }
   const values = patterns.map((pattern) => patternProperties[pattern])
+  if (additional !== false && !(patterns.length === 1 && MATCHES_ALL.test(patterns[0]!))) {
+    values.push(additional)
+    if (values.some(acceptsAll)) {
+      return true
+    }
+  }
   return convertAdditional(values.length > 1 ? { anyOf: values } : (values[0] ?? false), ctx)
 }
 
 // `.` matches no line break, so a name that holds one had no schema to match.
-const MATCHES_ALL = /^\^?(?:\.\*|\(\.\*\))\$?$/
+const MATCHES_ALL = /^(?:\^?(?:\.\*|\(\.\*\))\$?)?$/
 
 function loosened(out: object): object {
   LOOSE.add(out)
