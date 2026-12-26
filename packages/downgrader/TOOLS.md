@@ -238,6 +238,7 @@ We tried 7.29.
 - Does not compile an inline union of a date and another type, such as `z.union([z.iso.datetime(), z.number()])`. From 3.1 it compiles, but the union is an empty class.
 - Does not compile most tagged unions that are an `anyOf`, from 3.1 too. A `oneOf` becomes one if a branch loses a condition, such as the order of a tuple, and the tag is optional, as Pydantic's `kind: Literal["cat"] = "cat"` is. With a required tag, as without the default, it stays a `oneOf`.
 - Does not compile a query parameter that is an object with other keys, such as `z.looseObject({ a: z.string() })`, from 3.1 too.
+- Does not compile an inline union with a set (`uniqueItems: true`), such as `z.union([z.set(z.string()), z.number()])`. From 3.1 it compiles, but the union is an empty class. It compiles without `uniqueItems`.
 
 ### openapi-codegen (TypeScript)
 
