@@ -877,24 +877,26 @@ function listedValues(schema: unknown): unknown[] | undefined {
 }
 
 // What 3.0 keeps of a schema however loose the rest of it becomes: its type,
-// and the values, each a string, number, boolean or null, of a `const` or an
-// `enum` that it holds a property to, also through a `$ref` beside only
-// annotations, as Zod writes a literal with its own id, and whether an object
-// requires it. Null matches a `nullable` schema, even with an `enum`, as some
-// read it, so such a schema or property keeps nothing, nor does a property
-// whose `type` names null, which becomes `nullable`.
+// the properties that an object requires, all that a closed one allows, and the
+// values, each a string, number, boolean or null, of a `const` or an `enum`
+// that it holds a property to, also through a `$ref` beside only annotations,
+// as Zod writes a literal with its own id. Null matches a `nullable` schema,
+// even with an `enum`, as some read it, so such a schema or property keeps
+// nothing, nor does a property whose `type` names null, which becomes `nullable`.
 interface Tags {
   readonly type: unknown
-  readonly values: Map<string, { readonly values: unknown[]; readonly required: boolean }>
+  readonly values: Map<string, unknown[]>
+  readonly required: string[]
+  readonly closedTo?: string[] | undefined
 }
 
 function tagsOf(schema: Record<string, unknown>, ctx: Context): Tags {
   const values: Tags['values'] = new Map()
   if (schema.nullable === true) {
-    return { type: undefined, values }
+    return { type: undefined, values, required: [] }
   }
   const properties = isRecord(schema.properties) ? schema.properties : {}
-  const required =
+  const required: string[] =
     schema.type === 'object' && Array.isArray(schema.required)
       ? schema.required.filter((name) => !isOneWay(properties[name as string], ctx))
       : []
@@ -908,10 +910,16 @@ function tagsOf(schema: Record<string, unknown>, ctx: Context): Tags {
           : [property.const]
         : undefined
     if (Array.isArray(held) && held.every((item) => typeof item !== 'object' || item === null)) {
-      values.set(name, { values: held, required: required.includes(name) })
+      values.set(name, held)
     }
   }
-  return { type: schema.type, values }
+  const isClosed = schema.additionalProperties === false && schema.patternProperties === undefined
+  return {
+    type: schema.type,
+    values,
+    required,
+    closedTo: isClosed ? Object.keys(properties) : undefined,
+  }
 }
 
 function isAlone(schema: Record<string, unknown>): boolean {
@@ -974,22 +982,30 @@ function requiresOneWay(schema: Record<string, unknown>, ctx: Context): boolean 
 
 // Whether no value matches both: they have different types, other than an
 // integer and a number, or one requires a property that the other holds to
-// other values, as OpenAI, Zod and oRPC write a tagged union.
+// other values, as OpenAI, Zod and oRPC write a tagged union, or does not
+// allow, as schemars writes an enum of Rust.
 function isApart(a: Tags, b: Tags): boolean {
   if (typeof a.type === 'string' && typeof b.type === 'string' && a.type !== b.type) {
     return ![a.type, b.type].every((type) => type === 'integer' || type === 'number')
   }
-  for (const [name, tag] of a.values) {
-    const other = b.values.get(name)
+  if (forbids(a, b) || forbids(b, a)) {
+    return true
+  }
+  for (const [name, values] of a.values) {
+    const others = b.values.get(name)
     if (
-      other !== undefined &&
-      (tag.required || other.required) &&
-      tag.values.every((value) => !other.values.includes(value))
+      others !== undefined &&
+      (a.required.includes(name) || b.required.includes(name)) &&
+      values.every((value) => !others.includes(value))
     ) {
       return true
     }
   }
   return false
+}
+
+function forbids({ closedTo }: Tags, { required }: Tags): boolean {
+  return closedTo !== undefined && required.some((name) => !closedTo.includes(name))
 }
 
 // The schema that a chain of `$ref`s from `value` ends at. A `$ref` back into
@@ -1038,7 +1054,7 @@ function mapTags(out: Record<string, unknown>, branches: unknown, ctx: Context):
   for (const branch of Array.isArray(branches) ? branches : []) {
     const ref = getAnnotatedRef(branch, ctx)
     const tags = partTags(branch, ctx).flatMap(
-      ({ values }) => values.get(discriminator.propertyName as string)?.values ?? [],
+      ({ values }) => values.get(discriminator.propertyName as string) ?? [],
     )
     canMap &&=
       ref !== undefined &&
