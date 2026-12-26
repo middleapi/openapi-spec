@@ -2195,10 +2195,6 @@ function enumNotes(
       }
     }
   }
-  // One value beside null keeps its annotations, which the pair merges.
-  if (literals.length < 2) {
-    return undefined
-  }
   const areNames =
     new Set(titles).size === titles.length &&
     titles.every(
