@@ -190,7 +190,7 @@ We tried 7.29.
 **`csharp`:**
 
 - Does not compile a union with an `enum` in a branch.
-- Does not compile a union of a file and another string, such as `z.union([z.file(), z.url()])`, from 3.1 too, or of a file and an object, which it does from 3.1.
+- Does not compile a union of a file and an object, or of a file and another string, such as `z.union([z.file(), z.url()])`. From 3.1 it compiles only the first.
 - Does not compile `z.float32()`, from 3.1 too, as it writes the limits as a `decimal`.
 
 **`go`:**
