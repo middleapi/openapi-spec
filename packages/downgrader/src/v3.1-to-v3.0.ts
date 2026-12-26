@@ -215,8 +215,10 @@ const EVERY_TYPE = ['array', 'boolean', 'null', 'number', 'object', 'string']
 // A branch with these stays, since null can still fail them beside `nullable: true`.
 const NOT_NULLABLE_KEYWORDS = ['$ref', 'allOf', 'anyOf', 'enum', 'not', 'oneOf']
 
-// 3.0 keywords that describe a value and never reject one.
+// Keywords that describe a value and never reject one. 3.0 lacks the first two.
 const ANNOTATION_KEYWORDS = new Set([
+  '$comment',
+  'examples',
   'default',
   'deprecated',
   'description',
@@ -530,7 +532,7 @@ function isRemovedBesideRef(value: Record<string, unknown>, key: string, ctx: Co
     IDENTIFIER_KEYWORDS.has(key) ||
     key === 'discriminator' ||
     (key === 'nullable' && value.type === undefined) ||
-    (!isInputAnnotation(key) && repeatsTarget(value, key, ctx))
+    (!isAnnotation(key) && repeatsTarget(value, key, ctx))
   )
 }
 
@@ -546,7 +548,7 @@ function repeatsTarget(value: Record<string, unknown>, key: string, ctx: Context
     isRecord(target) &&
     target.nullable !== true &&
     isSame(key) &&
-    (!NEEDS_OTHERS.has(key) || hasOnly(target, (name) => isInputAnnotation(name) || isSame(name)))
+    (!NEEDS_OTHERS.has(key) || hasOnly(target, (name) => isAnnotation(name) || isSame(name)))
   )
 }
 
@@ -563,12 +565,11 @@ function hasOnly(value: Record<string, unknown>, test: (key: string) => boolean)
 
 // Whether `value` holds nothing but `names` and annotations.
 function isAnnotatedOnly(value: Record<string, unknown>, ...names: string[]): boolean {
-  return hasOnly(value, (key) => names.includes(key) || isInputAnnotation(key))
+  return hasOnly(value, (key) => names.includes(key) || isAnnotation(key))
 }
 
-// The `$ref` of a schema that holds only annotations beside it, or nothing. The
-// 3.1 annotations `examples` and `$comment` count too, as the Anthropic API
-// writes `examples` beside a `$ref` to a tagged union.
+// The `$ref` of a schema that holds only annotations beside it, or nothing, as
+// the Anthropic API writes `examples` beside a `$ref` to a tagged union.
 function getAnnotatedRef(value: unknown, ctx: Context): string | undefined {
   const ref = getRef(value)
   return ref !== undefined &&
@@ -576,7 +577,7 @@ function getAnnotatedRef(value: unknown, ctx: Context): string | undefined {
       value as Record<string, unknown>,
       (key) =>
         key === '$ref' ||
-        isInputAnnotation(key) ||
+        isAnnotation(key) ||
         isRemovedBesideRef(value as Record<string, unknown>, key, ctx),
     )
     ? ref
@@ -717,8 +718,8 @@ function convertTuple(
 }
 
 function withoutAnnotations(schema: unknown): unknown {
-  return isRecord(schema) && Object.keys(schema).some(isInputAnnotation)
-    ? Object.fromEntries(Object.entries(schema).filter(([key]) => !isInputAnnotation(key)))
+  return isRecord(schema) && Object.keys(schema).some(isAnnotation)
+    ? Object.fromEntries(Object.entries(schema).filter(([key]) => !isAnnotation(key)))
     : schema
 }
 
@@ -1211,18 +1212,13 @@ function isNullSchema(schema: unknown): boolean {
       (key) =>
         (key === 'type' && schema.type === 'null') ||
         (key === 'enum' && isOnlyNull(schema.enum)) ||
-        isInputAnnotation(key),
+        isAnnotation(key),
     )
   )
 }
 
 function isAnnotation(name: string): boolean {
   return ANNOTATION_KEYWORDS.has(name) || name.startsWith('x-')
-}
-
-// An annotation in a 3.1 schema, which can also be `examples` or `$comment`.
-function isInputAnnotation(name: string): boolean {
-  return name === 'examples' || name === '$comment' || isAnnotation(name)
 }
 
 // The schema around a branch holds `name` with the same value, as ArkType
@@ -1302,7 +1298,7 @@ function admitsNull(schema: unknown): boolean {
       hasOnly(
         schema,
         (name) =>
-          isInputAnnotation(name) ||
+          isAnnotation(name) ||
           (name === 'anyOf' && Array.isArray(schema.anyOf) && schema.anyOf.some(acceptsNull)),
       ))
   )
@@ -1616,7 +1612,7 @@ function unwrapAllOf(branch: unknown, out: Record<string, unknown>): unknown {
     !isRecord(branch) ||
     !Array.isArray(branch.allOf) ||
     branch.allOf.length !== 1 ||
-    !hasOnly(branch, (name) => name === 'allOf' || isAnnotation(name))
+    !isAnnotatedOnly(branch, 'allOf')
   ) {
     return branch
   }
@@ -1641,7 +1637,7 @@ function typeChecks(schema: Record<string, unknown>, key: 'anyOf' | 'oneOf'): vo
       schema.nullable === true &&
       (key === 'oneOf' || !branches.some((branch) => isNullBranch(branch, schema)))
     schema[key] = branches.map((branch) =>
-      isCheck(branch) && !hasOnly(branch, isAnnotation)
+      isCheck(branch) && !isAnnotatedOnly(branch)
         ? { type, ...(nullable && { nullable }), ...branch }
         : branch,
     )
@@ -1750,7 +1746,7 @@ function mergeNullable(
   // Code generators read the pair as a union with a string, or as a type they
   // never define. Zod writes the description of such a value in the branch.
   // A `oneOf` of the two rejects null.
-  if (key === 'anyOf' && hasOnly(other, isAnnotation)) {
+  if (key === 'anyOf' && isAnnotatedOnly(other)) {
     delete out[key]
     Object.assign(out, { ...other, ...out })
     return
@@ -1810,7 +1806,7 @@ function mergeNullable(
       delete out.anyOf
     } else if (
       ref !== undefined &&
-      hasOnly(out, (name) => name === 'anyOf' || isAnnotation(name)) &&
+      isAnnotatedOnly(out, 'anyOf') &&
       admitsNull(resolvePointer(ref, ctx))
     ) {
       // GitHub writes a nullable reference this way to a schema that already
@@ -1848,11 +1844,8 @@ function dropOuterNull(schema: Record<string, unknown>, ctx: Context, isTarget: 
     !Array.isArray(branches) ||
     // Its `type` rejects the null of its branch.
     (inner.type !== undefined && inner.nullable !== true) ||
-    !hasOnly(schema, (name) => name === 'anyOf' || isAnnotation(name)) ||
-    !hasOnly(
-      inner,
-      (name) => name === key || name === 'type' || name === 'nullable' || isAnnotation(name),
-    )
+    !isAnnotatedOnly(schema, 'anyOf') ||
+    !isAnnotatedOnly(inner, key, 'type', 'nullable')
   ) {
     return
   }
@@ -1997,8 +1990,8 @@ function joinNullable(schema: Record<string, unknown>, ctx: Context, isTarget: b
   if (
     !Array.isArray(own) ||
     (anyOf !== undefined && oneOf !== undefined) ||
-    !hasOnly(notes, isAnnotation) ||
-    !hasOnly(schema, (name) => name === key || isAnnotation(name))
+    !isAnnotatedOnly(notes) ||
+    !isAnnotatedOnly(schema, key)
   ) {
     return
   }
@@ -2218,7 +2211,7 @@ function scalarOneOf(out: Record<string, unknown>): void {
       isRecord(branch) &&
       Array.isArray(branch.oneOf) &&
       (isNullBranch(branches[1], out)
-        ? hasOnly(branch, (name) => name === 'oneOf' || isAnnotation(name))
+        ? isAnnotatedOnly(branch, 'oneOf')
         : canJoin(branch, out, 'oneOf') && canJoin(branch, notes, 'oneOf')) &&
       branch.oneOf.filter((member) => isNullBranch(member, out)).length <= 1
     ) {
@@ -2493,7 +2486,7 @@ function finishSchema(
   // 3.0 ignores the siblings of a `$ref`, but not the members of an `allOf`.
   if (typeof input.$ref === 'string') {
     if (getAnnotatedRef(input, ctx) !== undefined) {
-      schema = Object.fromEntries(Object.entries(input).filter(([key]) => isInputAnnotation(key)))
+      schema = Object.fromEntries(Object.entries(input).filter(([key]) => isAnnotation(key)))
       for (const key in out) {
         if (!Object.hasOwn(schema, key)) {
           delete out[key]
@@ -2663,11 +2656,11 @@ function readNullPair(
   let pair = nullPairs.get(value)
   if (pair === undefined) {
     const entries = Object.entries(rest)
-    const other = Object.fromEntries(entries.filter(([key]) => !isInputAnnotation(key)))
+    const other = Object.fromEntries(entries.filter(([key]) => !isAnnotation(key)))
     // An `allOf` of one only made room for its siblings.
     const isWrapper = Array.isArray(allOf) && allOf.length === 1 && Object.keys(other).length === 1
     pair = {
-      ...Object.fromEntries(entries.filter(([key]) => isInputAnnotation(key))),
+      ...Object.fromEntries(entries.filter(([key]) => isAnnotation(key))),
       anyOf: [isWrapper ? allOf[0] : other, { type: 'null' }],
     }
     nullPairs.set(value, pair)
@@ -2803,7 +2796,7 @@ function markFile(name: string, mediaType: unknown, source: unknown, ctx: Contex
   }
   if (BINARY_MEDIA_TYPE.test(name)) {
     const { schema = {} } = mediaType
-    return isRecord(schema) && hasOnly(schema, isAnnotation)
+    return isRecord(schema) && isAnnotatedOnly(schema)
       ? { ...mediaType, schema: { type: 'string', format: 'binary', ...schema } }
       : mediaType
   }
@@ -2854,7 +2847,7 @@ function withFiles(form: Record<string, unknown>, ctx: Context): object | undefi
       !JSON_MEDIA_TYPE.test(part.contentType) &&
       !ignoresMediaType(part) &&
       isRecord(item) &&
-      hasOnly(item, (key) => key !== 'default' && isInputAnnotation(key))
+      hasOnly(item, (key) => key !== 'default' && isAnnotation(key))
     ) {
       const file = { ...item, type: 'string', format: 'binary' }
       properties[name] = isList ? { ...property, items: file } : file
@@ -3186,7 +3179,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         resolvePointer(ref, ctx) === input &&
         hasOnly(
           input as Record<string, unknown>,
-          (name) => name === key || IDENTIFIER_KEYWORDS.has(name) || isInputAnnotation(name),
+          (name) => name === key || IDENTIFIER_KEYWORDS.has(name) || isAnnotation(name),
         )
       if (!branchTargets.has(input) && dropBranches(schema, key, isSelf)) {
         const isTarget = refTargets.has(input)
