@@ -215,9 +215,11 @@ We tried 7.29.
 **`php`:**
 
 - Reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one.
+- Rejects null in an array or map of a nullable enum, such as `z.array(z.enum(["a"]).nullable())`, from 3.1 too.
 
 **`ruby`:**
 
+- Reads null in an array or map of strings, numbers or booleans, such as `z.array(z.string().nullable())`, as `""`, `0` or `false`, from 3.1 too.
 - Rejects a whole number in a union with a number, such as `1` for `z.union([z.string(), z.number()])`.
 - Reads an object with a property that the schema does not name as null, where the schema is a nullable `$ref` in an array or a map. From 3.1 it leaves out only that property, but rejects `z.literal(true)`, which it reads from 3.0.
 
