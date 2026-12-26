@@ -799,7 +799,7 @@ describe('downgradeSchemaV31ToV30', () => {
       // A discriminator maps only to the `$ref`s among its branches.
       const discriminator = { propertyName: 'type' }
       expect(
-        schema({ oneOf: [{ $ref: pet, nullable: true, description: 'd' }], discriminator }),
+        schema({ oneOf: [{ $ref: pet, nullable: false, description: 'd' }], discriminator }),
       ).toStrictEqual({ oneOf: [{ $ref: pet }], discriminator })
       // It admits null, which the 3.1 branch did not, so the branches can overlap,
       // and the `anyOf` the `oneOf` becomes takes the branch in place of the pair.

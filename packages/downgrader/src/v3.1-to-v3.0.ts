@@ -229,7 +229,6 @@ const ANNOTATION_KEYWORDS = new Set([
 ])
 
 const convertUnion = list(convertBranch)
-const convertTaggedUnion = list(convertTaggedBranch)
 const convertCallback = map(convertPathItem, isNotExtension)
 const convertMediaTypes = map(convertMediaType)
 const convertReference = refOr(clone)
@@ -263,19 +262,19 @@ const SCHEMA_FIELDS = defineFields({
   // an IP address as an `anyOf` of only `format`s, also annotations, to which
   // code generators give no type. One `format` beside other branches is meant
   // to reject values, as for an email or an empty string, so it stays.
-  anyOf: (item, ctx, schema) =>
+  anyOf: (item, ctx) =>
     Array.isArray(item) &&
     (item.some((branch) => holdsOnly(branch, 'contentMediaType')) ||
       (item.length > 1 && item.every((branch) => holdsOnly(branch, 'format'))))
       ? DROP
-      : convertBranches(item, ctx, schema),
+      : convertUnion(item, ctx),
   // An empty one rejects every value, which `finishSchema` keeps another way.
   enum: (item) => (Array.isArray(item) && item.length === 0 ? DROP : clone(item)),
   // `finishSchema` builds it from a tuple.
   items: (item, ctx, schema) =>
     schema.prefixItems === undefined && !Array.isArray(item) ? convertStandalone(item, ctx) : DROP,
   not: convertSchema,
-  oneOf: convertBranches,
+  oneOf: convertUnion,
   properties: map(convertStandalone),
   readOnly: convertOneWay,
   // 3.0 requires at least one entry. Some write `required: true` on a property,
@@ -504,17 +503,6 @@ function keepsDiscriminator(schema: Record<string, unknown>, ctx: Context): bool
   )
 }
 
-// 3.0 maps a discriminator only to the `$ref`s among its branches, not to
-// inline schemas, so a branch that is a `$ref` beside only annotations, as
-// Anthropic and ElevenLabs describe each one, stays the bare `$ref`, whose
-// siblings 3.0 ignores, rather than becoming an `allOf`, which oapi-codegen
-// stops on there.
-function convertBranches(item: unknown, ctx: Context, schema: Record<string, unknown>): unknown {
-  return schema.discriminator !== undefined && keepsDiscriminator(schema, ctx)
-    ? convertTaggedUnion(item, ctx)
-    : convertUnion(item, ctx)
-}
-
 // drf-spectacular writes null in a union as a `$ref` to its `NullEnum`. Code
 // generators tell that the union is nullable only from null written in place.
 // YAML reads `type: null` with a bare null, which counts as `"null"` too.
@@ -526,11 +514,6 @@ function convertBranch(value: unknown, ctx: Context): unknown {
   return ref !== undefined && isNullSchema(resolvePointer(ref, ctx))
     ? onlyNull()
     : convertSchema(value, ctx)
-}
-
-function convertTaggedBranch(value: unknown, ctx: Context): unknown {
-  const ref = getAnnotatedRef(value, ctx)
-  return ref === undefined ? convertSchema(value, ctx) : convertSchemaRef(ref, ctx, value)
 }
 
 // Keywords 3.0 removes that restrict nothing, such as identifiers and the
@@ -1473,7 +1456,8 @@ function dropBranches(
       group.push(isNull ? { ...branch } : branch)
     }
   }
-  const matching = [...(others.length > 1 ? others.map(bareRef) : others), ...nulls]
+  const staysUnion = others.length > 1 || out.discriminator !== undefined
+  const matching = [...(staysUnion ? others.map(bareRef) : others), ...nulls]
   const kept = matching.length === 0 ? branches.slice(0, 1) : matching
   if (takesAnyValue(kept, out, isSelf)) {
     delete out[key]
@@ -1497,7 +1481,8 @@ function dropBranches(
 }
 
 // Kiota and ogen read no type from an `allOf` in a union, as utoipa's described
-// variants become, so such a branch is the bare `$ref`.
+// variants become, so such a branch is the bare `$ref`. oapi-codegen stops at
+// one beside a `discriminator`, as Anthropic and ElevenLabs describe each one.
 function bareRef(branch: unknown): unknown {
   return isRecord(branch) && Array.isArray(branch.allOf) && getRef(branch.allOf[0]) !== undefined
     ? unwrapAllOf(branch, {})
