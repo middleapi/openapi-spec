@@ -262,7 +262,7 @@ We tried 7.29.
 ### Orval 8.55
 
 - Its Zod client calls `.nullable().regex()` for a nullable string with two patterns, such as `z.string().regex(/a/).regex(/b/).nullable()`, so the file it writes throws on import.
-- Does not compile a record of literals of two types, such as `z.record(z.string(), z.literal(["a", 1]))`.
+- Does not compile a record of literals of two types, such as `z.record(z.string(), z.literal(["a", 1]))`, or of a nullable `$ref` to an enum, such as `z.record(z.string(), Color.nullable())`. From 3.1 it does.
 
 ### progenitor 0.17 (3.0 only)
 
