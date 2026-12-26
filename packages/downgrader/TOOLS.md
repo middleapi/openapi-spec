@@ -113,7 +113,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 
 - Writes a type it never defines for an `allOf` that holds a `$ref` to a `oneOf`, as a described `$ref` becomes, and for a `$ref` in a property, array item or map value to a component that is a `oneOf`, unless the first branch is a plain scalar. 3.1 has both problems too. Writing the `oneOf` of each component as an `anyOf` avoids them: NSwag then writes an empty class, and 55 of 67 real clients that failed compile.
 - Writes an `allOf` that holds an inline scalar or enum, as a described `$ref` into `$defs` becomes, as a class that derives from `string`, which does not compile. So it does in 3.1.
-- Reads a `oneOf` as its first branch, so the C# client throws on a value of another branch, such as of a `z.discriminatedUnion()`.
+- Reads a `oneOf` as its first branch, so the C# client throws on a value of another branch, such as of a `z.discriminatedUnion()`, and reads the `1.5` of a `boolean | number` as `true`.
 - Does not compile a boolean `const` with a `default`, such as `z.literal(true).default(true)`, or a number one that is not whole.
 - Stops at a document with a bound over 7.9e28, as `z.float32()` and `z.float64()` write. `z.number().meta({ format: "float" })` has none.
 - Its C# client does not compile a form field that is a `$ref` to a file, as ASP.NET writes an `IFormFile`, unless another field holds its file inline.
