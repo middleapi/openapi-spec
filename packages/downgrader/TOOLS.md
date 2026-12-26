@@ -149,7 +149,7 @@ We tried 7.29.
 - Rejects every number: `spring`, `go-gin-server`, `go-echo-server`, `haskell-http-client`, `python-fastapi`. `typescript-node` reads each as `{}`, and `go` rejects null.
 - Does not compile: `csharp` with `httpclient` or `restsharp`, `cpp-restsdk`, `cpp-pistache-server`, `typescript-redux-query`, `dart-dio` with `json_serializable`, `scala-sttp4`, `kotlin` with Gson and `generateOneOfAnyOfWrappers`, and `java` with `useOneOfInterfaces`.
 
-**Null in an array item or map value** that is a nullable `$ref` is left out of a map's type in `swift5`, and up to 7.27 out of the types of the TypeScript clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map. `java` rejects null as an array item there, also when the `$ref` is to a nullable union, and so it does from 3.1.
+**Null in an array item or map value** that is a nullable `$ref` is left out of a map's type in `swift5`, and up to 7.27 out of the types of the TypeScript clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map. `java` rejects null as an array item there, also when the `$ref` is to a nullable union, and so it does from 3.1. `go` reads null in both, but fails to send it.
 
 **`format: byte`**, such as `z.base64()`:
 
@@ -173,7 +173,8 @@ We tried 7.29.
 - `java` does not compile an `anyOf` with a map in a branch, such as `extra` in the 400 response of a Litestar API.
 - `java` with `native` or `jersey3` rejects null in a tuple with a nullable member.
 - `java` does not compile a parameter that is a `$ref` to a string with two patterns, such as a named `z.string().regex(/a/).regex(/b/)`, and `go` and `rust` no `$ref` to one at all. Written inline it compiles.
-- `typescript-fetch` and `python` cannot send an array in a query with `style: deepObject`, as oRPC writes each one, from 3.1 too: the first sends `v=a,b`, and the second takes only a list of lists. Rename the parameter from `v` to `v[]` and give it `style: form`, which oRPC also reads.
+- `typescript-fetch`, `typescript-axios` and `python` cannot send an array in a query with `style: deepObject`, as oRPC writes each one, from 3.1 too: the first two send `v=a,b`, and `python` takes only a list of lists. Rename the parameter from `v` to `v[]` and give it `style: form`, which oRPC also reads.
+- `typescript-axios` sends an object in a query with `style: deepObject` as `a=1` in place of `v[a]=1`, from 3.1 too.
 - `java` with `native` does not compile a named string or a record in a query with `style: deepObject`, as oRPC 1.x writes them, from 3.1 too.
 - `go` and `java` with `native` do not compile a union of only strings, such as `z.union([z.ipv4(), z.ipv6()])`, as a whole JSON body. From 3.1 they do.
 - `go`, `java` and `typescript-fetch` do not compile a `multipart/form-data` response, as oRPC 2.0 writes an object with a file, from 3.1 too. Pass `--global-property skipFormModel=false`.
