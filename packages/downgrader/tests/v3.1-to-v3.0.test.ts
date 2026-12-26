@@ -6160,6 +6160,8 @@ describe('downgradeSchemaV31ToV30', () => {
     })
     expect(closed({ '^a': true })).toEqual({ type: 'object', additionalProperties: true })
     expect(closed({})).toEqual({ type: 'object', additionalProperties: false })
+    // Code generators read `{ not: {} }` as a map of any value.
+    expect(closed({ '^a': false })).toEqual({ type: 'object', additionalProperties: false })
     // The names are still lost, so it is not negated.
     expect(
       downgradeSchemaV31ToV30({
