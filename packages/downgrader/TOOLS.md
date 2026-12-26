@@ -197,8 +197,12 @@ We tried 7.29.
 **`csharp`:**
 
 - Does not compile a union with an `enum` in a branch.
+- Does not compile a union of two arrays or two maps, such as `z.union([z.array(z.string()), z.array(z.number())])`, from 3.1 too.
 - Does not compile a union of a file and an object, or of a file and another string, such as `z.union([z.file(), z.url()])`. From 3.1 it compiles only the first.
 - Does not compile `z.float32()`, from 3.1 too, as it writes the limits as a `decimal`.
+- Sends the C# names of an enum in an array or map, such as `Cat` for `"cat"` or `NUMBER_1` for `1`, and throws on a value that is no C# name, such as `"a-b"`. So it does from 3.1.
+- Throws on null in an array or map of numbers, booleans, dates or an enum, such as `z.array(z.number().nullable())`, from 3.1 too.
+- Leaves out the properties that an object does not name, as `z.looseObject()` allows, from 3.1 too.
 
 **`go`:**
 
