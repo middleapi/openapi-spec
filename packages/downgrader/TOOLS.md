@@ -39,6 +39,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 ### datamodel-code-generator
 
 - Reads a required property with `nullable: true` as never null. Pass `--strict-nullable`. Even then, it leaves null out of an array item or map value that is a nullable array or record.
+- Reads `format: byte`, such as `z.base64()`, as `Base64Str`, which decodes the value to text and rejects one that is no UTF-8, such as an image. Pass `--type-mappings "string+byte=string"` to keep the string.
 - Writes the null branch of a property as a model named after the property, which renames a component of that name that comes later, such as `Company` to `Company1`. It also makes a discriminator's tag required when the tag has a `default`, such as Pydantic's `Literal["a"] = "a"`. With `msgspec.Struct` output, it writes `const` values as `Enum`s, which msgspec refuses for a number or boolean, in a union with another string or integer, or as the tag of a union of structs. Pass `--enum-field-as-literal one` to avoid all of these.
 
 ### `@effect/openapi-generator` 4.2
