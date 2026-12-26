@@ -8,6 +8,7 @@ import {
   createContext,
   defineFields,
   DROP,
+  find,
   finishSummary,
   getRef,
   hasType,
@@ -3007,6 +3008,12 @@ const RECURSIVE = Symbol('$recursiveAnchor')
 const DEFS_REF = /^#\/(?:\$defs|definitions)\//
 const WHOLE_SCHEMA = /^#\/components\/schemas\/[^/]+$|\/schema$/
 
+// `ref`, as `#/$defs/Pet`, from the root, by the first of `holders` that has it.
+function inFirst(holders: [pointer: string, schema: unknown][], ref: string): string | undefined {
+  const holder = holders.find(([, schema]) => find(schema, ref) !== undefined)
+  return holder && `${holder[0]}${ref.slice(1)}`
+}
+
 // TypeBox writes a recursive schema, also in an Elysia document, with a `$ref`
 // to the `$id` of a schema around it or in the `$defs` around it. 3.0 has no
 // `$id`, so each such `$ref`, or one to the `$id` of a component, becomes a
@@ -3014,11 +3021,13 @@ const WHOLE_SCHEMA = /^#\/components\/schemas\/[^/]+$|\/schema$/
 // schema with `$recursiveAnchor: true`, as OpenAI writes a recursive filter.
 // Validators still follow these keywords of 2019-09. A schema that Zod or
 // Pydantic wrote on its own, put into a document as it is, means itself by `#`,
-// not the document. Returns whether any `$ref` changed.
+// not the document, and its own `$defs` by `#/$defs/…`. FastAPI also puts one
+// into a property. Returns whether any `$ref` changed.
 function pointInnerRefs(
   node: Record<string, unknown>,
   pointer: string,
   outer: (id: unknown) => string | undefined,
+  holders: [pointer: string, schema: unknown][],
   seen: Set<unknown>,
 ): boolean {
   seen.add(node)
@@ -3038,10 +3047,14 @@ function pointInnerRefs(
     const own = new Map(inner)
     pointerOf = (id) => own.get(id) ?? outer(id)
   }
+  // Not an example outside every schema, which can hold one as a value.
+  if ((node.$defs ?? node.definitions) && (pointer === '#' || pointerOf('#') !== undefined)) {
+    holders = [...holders, [pointer, node]]
+  }
   const { $ref } = node
   const target =
-    typeof $ref === 'string' && DEFS_REF.test($ref) && pointerOf('#') !== undefined
-      ? `${pointerOf('#')}${$ref.slice(1)}`
+    typeof $ref === 'string' && DEFS_REF.test($ref)
+      ? inFirst(holders, $ref)
       : pointerOf(node.$recursiveRef === '#' ? RECURSIVE : $ref)
   if (target !== undefined) {
     node.$ref = target
@@ -3052,7 +3065,8 @@ function pointInnerRefs(
     const item = node[key]
     if ((isRecord(item) || Array.isArray(item)) && !seen.has(item)) {
       changed =
-        pointInnerRefs(item as typeof node, pointTo(pointer, key), pointerOf, seen) || changed
+        pointInnerRefs(item as typeof node, pointTo(pointer, key), pointerOf, holders, seen) ||
+        changed
     }
   }
   return changed
@@ -3090,10 +3104,10 @@ function pointRefs(): void {
   unpointed = undefined
   const components = isRecord(root.components) ? root.components : {}
   const ids = new Map(idPointers(components.schemas, '#/components/schemas'))
-  if (schemaRoot !== undefined || (root.$defs ?? root.definitions)) {
+  if (schemaRoot !== undefined) {
     ids.set('#', '#')
   }
-  if (pointInnerRefs(root, '#', (id) => ids.get(id), new Set())) {
+  if (pointInnerRefs(root, '#', (id) => ids.get(id), [], new Set())) {
     throw new PointedCopy(root)
   }
 }
