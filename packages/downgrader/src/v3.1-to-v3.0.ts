@@ -1498,6 +1498,10 @@ function dropBranches(
   } else {
     unwrap(out, key)
   }
+  // The one branch may hold an `allOf` that still waits for the union in it.
+  if (Array.isArray(out.allOf)) {
+    joinChecks(out)
+  }
   return false
 }
 
