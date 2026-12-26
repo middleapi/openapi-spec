@@ -92,6 +92,8 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Reads a property that several objects of a union share, such as a tag, with one of their enums, so it drops the tag of a value from the others. Python, C#, Java and TypeScript do this for an `anyOf`, TypeScript also for a `oneOf`, and Python for a `oneOf` inside another union.
 - Reads an array of a union of scalars, such as FastAPI's `loc`, as an array of the first type by name, so it throws on the others. From 3.1 it reads the first branch's type instead.
 - Reads an array of `format: byte` strings, such as `z.array(z.base64())`, as one byte array.
+- Reads an object in a `oneOf` as nothing unless a `discriminator` names it, so C#, Java and Python lose the object of `z.union([z.object({ a: z.string() }), z.string()])`. TypeScript reads it, and from 3.1 all do. Writing that `oneOf` as an `anyOf` helps, but OpenAPI Generator's TypeScript, Rust and Swift clients need the `oneOf`.
+- Reads a nullable enum of numbers or booleans, such as `z.literal([1, 2]).nullable()`, as one of strings, so the C# client throws on `1`. From 3.1 it reads the number.
 - The TypeScript generator stops at a union with a `$ref` to an enum, from 3.1 too.
 
 ### Kubb
