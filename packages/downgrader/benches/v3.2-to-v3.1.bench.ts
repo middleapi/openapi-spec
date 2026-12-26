@@ -10,7 +10,7 @@ const API_10_RESOURCES = createApiV32(10)
 const API_100_RESOURCES = createApiV32(100)
 const REFERENCE_DIAMOND = referenceDiamondV32(64)
 const CALLBACK_GRAPH = callbackGraphV32(8)
-const SCHEMA_DIAMOND = schemaDiamond(64)
+const SCHEMA_DIAMOND = schemaDiamond(512)
 
 describe('downgradeSpecV32ToV31', () => {
   bench('official corpus', () => {
@@ -45,7 +45,7 @@ describe('downgradeSchemaV32ToV31', () => {
     downgradeSchemaV32ToV31(ORDER_SCHEMA)
   })
 
-  bench('dereferenced diamond, 64 levels', () => {
+  bench('dereferenced diamond, 512 levels', () => {
     downgradeSchemaV32ToV31(SCHEMA_DIAMOND)
   })
 })
