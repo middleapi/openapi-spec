@@ -368,23 +368,23 @@ describe('Router', () => {
   })
 
   it('keeps literal routes when a request runs out of stack anywhere while it builds their nodes', () => {
-    // Throws at the nth `charCodeAt`, for each n, as a full stack can throw at any call.
-    for (let n = 1; n <= 6; n++) {
+    // Throws right after the nth `push`, for each n, as a full stack can throw at any call.
+    const { push } = Array.prototype
+    for (let n = 1; n <= 12; n++) {
       const router = routerOf('/a/{x}', '/b/{x}', '/c/{x}')
       let calls = 0
-      const spy = vi.spyOn(String.prototype, 'charCodeAt').mockImplementation(function (
-        this: string,
-        index,
-      ) {
+      const throwing = function (this: unknown[], ...items: unknown[]): number {
+        const length = push.apply(this, items)
         if (++calls === n) {
           throw new RangeError('Maximum call stack size exceeded')
         }
-        return this.codePointAt(index) ?? NaN
-      })
+        return length
+      }
+      Reflect.defineProperty(Array.prototype, 'push', { value: throwing })
       try {
         router.match('GET', '/a/1')
       } catch {}
-      spy.mockRestore()
+      Reflect.defineProperty(Array.prototype, 'push', { value: push })
 
       expectMatches(router, {
         '/a/1': ['/a/{x}', { x: '1' }],
