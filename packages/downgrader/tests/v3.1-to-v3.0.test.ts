@@ -1217,7 +1217,7 @@ describe('downgradeSchemaV31ToV30', () => {
         { anyOf: [{ ...integer, format: 'int64' }, number] },
         { anyOf: [integer, { ...number, minimum: 1 }] },
       ]) {
-        expect(downgradeSchemaV31ToV30(schema)).toEqual(schema)
+        expect(downgradeSchemaV31ToV30(schema)).toEqual({ ...schema, type: 'number' })
       }
     })
 
@@ -3057,7 +3057,16 @@ describe('downgradeSchemaV31ToV30', () => {
       },
       MaybePet: { anyOf: [pet, onlyNull] },
       Counts: { oneOf: [{ type: 'integer' }, texts, onlyNull] },
-      Size: { anyOf: [{ oneOf: [{ type: 'integer' }, { type: 'number' }, onlyNull] }, onlyNull] },
+      Size: {
+        anyOf: [
+          {
+            type: 'number',
+            nullable: true,
+            oneOf: [{ type: 'integer', nullable: true }, { type: 'number' }],
+          },
+          onlyNull,
+        ],
+      },
       Name: { anyOf: [{ oneOf: [texts, { ...texts, minItems: 1 }, onlyNull] }, onlyNull] },
       Either: { anyOf: [pet, text, onlyNull] },
       MaybeId: { anyOf: [id, onlyNull] },
@@ -3248,6 +3257,33 @@ describe('downgradeSchemaV31ToV30', () => {
           oneOf: [
             { type: 'integer', minimum: 3 },
             { type: 'integer', maximum: 1 },
+          ],
+        },
+      ],
+      // Zod's `z.literal(-1).or(z.int().min(1))` has a `const` of any number.
+      [
+        {
+          anyOf: [
+            { type: 'number', const: -1 },
+            { type: 'integer', minimum: 1 },
+          ],
+        },
+        {
+          type: 'integer',
+          anyOf: [
+            { type: 'integer', enum: [-1] },
+            { type: 'integer', minimum: 1 },
+          ],
+        },
+      ],
+      [
+        { anyOf: [{ type: 'number', const: -1.5 }, { type: 'integer', minimum: 1 }, none] },
+        {
+          type: 'number',
+          nullable: true,
+          anyOf: [
+            { type: 'number', enum: [-1.5] },
+            { type: 'integer', minimum: 1, nullable: true },
           ],
         },
       ],
