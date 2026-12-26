@@ -168,13 +168,14 @@ We tried 7.29.
 - `csharp` does not compile a union with an `enum` in a branch.
 - `python-flask`, `python-aiohttp` and `scala-http4s` stop at a nullable string enum written inline, and `scala-http4s` also at a body or parameter that is only null.
 - `rust` does not compile a `oneOf` with an array whose `title` has a space.
+- `rust` rejects every value of a number literal in a property, such as `z.literal(5)`, and null in an array or map, such as `z.array(z.string().nullable())`, from 3.1 too.
 - `kotlin`, `go`, `rust`, and up to 7.28 `java` read an integer with no `format`, such as `z.int()`, as 32-bit, and so does Kiota. `go` then does not compile one in a parameter, as its limits need 64 bits. `z.int().meta({ format: "int64" })` helps, but Hey API's Zod schemas read that as a `bigint`.
 - `go`, `go-server`, `go-gin-server` and `go-echo-server` read a number with no `format`, such as `z.number()`, as `float32`, which keeps about seven digits. So they do from 3.1. `z.number().meta({ format: "double" })` helps.
 - `java` does not compile an `anyOf` with a map in a branch, such as `extra` in the 400 response of a Litestar API.
 - `java` with `native` or `jersey3` rejects null in a tuple with a nullable member.
 - `java` does not compile a parameter that is a `$ref` to a string with two patterns, such as a named `z.string().regex(/a/).regex(/b/)`, and `go` and `rust` no `$ref` to one at all. Written inline it compiles.
 - Most clients cannot send an array in a query with `style: deepObject`, as oRPC writes each one, from 3.1 too. `typescript-fetch`, `typescript-axios`, `javascript`, `java`, `kotlin`, `csharp`, `rust`, `ruby` and `dart` send `v=a,b`, and `python` takes only a list of lists. Rename the parameter from `v` to `v[]` and give it `style: form`, which oRPC also reads.
-- `typescript-axios` sends an object in a query with `style: deepObject` as `a=1` in place of `v[a]=1`, from 3.1 too.
+- `typescript-axios` sends an object in a query with `style: deepObject` as `a=1` in place of `v[a]=1`, and `rust` does not compile one, from 3.1 too.
 - `java` with `native` does not compile a named string or a record in a query with `style: deepObject`, as oRPC 1.x writes them, from 3.1 too.
 - `go` and `java` with `native` do not compile a union of only strings, such as `z.union([z.ipv4(), z.ipv6()])`, as a whole JSON body. From 3.1 they do.
 - `go`, `java` and `typescript-fetch` do not compile a `multipart/form-data` response, as oRPC 2.0 writes an object with a file, from 3.1 too. Pass `--global-property skipFormModel=false`.
@@ -183,7 +184,7 @@ We tried 7.29.
 - `kotlin` sends a number with no `format`, such as `z.number()`, as a string, which `z.number().meta({ format: "double" })` helps, and it rejects every value of a union, such as `z.union([z.string(), z.number()])`. So it does from 3.1. With `serializationLibrary=kotlinx_serialization` and `generateOneOfAnyOfWrappers=true` it reads unions, but then does not compile one with a URL, a UUID or a number with no `format`, nor any `z.looseObject()`.
 - `php` reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one.
 - `php` reads a value of any other union, such as `z.union([z.string(), z.number()])`, as an empty object, and `dart` does not compile a union without an object.
-- `csharp` does not compile a `date` or `date-time` with a `pattern`, as Zod writes `z.iso.date()` and `z.iso.datetime()`, and `php` rejects every value of one.
+- `csharp` does not compile a `date` or `date-time` with a `pattern`, as Zod writes `z.iso.date()` and `z.iso.datetime()`, `php` rejects every value of one, and `ruby` throws on one, from 3.1 too.
 - `csharp`, `php`, `python` and `dart` fail on an array or map of arrays of an enum, such as `z.record(z.string(), z.array(z.enum(["a"])))`. With an `id` on the enum, `csharp` and `php` read it.
 - `ruby` rejects a whole number in a union with a number, such as `1` for `z.union([z.string(), z.number()])`.
 - `ruby` reads an object with a property that the schema does not name as null, where the schema is a nullable `$ref` in an array or a map. From 3.1 it leaves out only that property, but rejects `z.literal(true)`, which it reads from 3.0.
