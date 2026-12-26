@@ -6012,7 +6012,7 @@ describe('downgradeSchemaV31ToV30', () => {
           },
           'Flags': ref,
           // `%2F` is a slash, so this one points into `$defs`.
-          'Id': { $ref: '#/components/schemas/Box%2F$defs%2FId' },
+          'Id': { $ref: '#/components/schemas/Box%2f$defs%2fId' },
           'Box': { type: 'object', $defs: { Id: { type: 'string' } } },
         },
       },

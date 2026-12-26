@@ -419,7 +419,7 @@ function isInlined(ref: string, ctx: Context): boolean {
     schemaRoot === undefined &&
     ref.startsWith('#/components/schemas/') &&
     ref.lastIndexOf('/') === 20 &&
-    !ref.includes('%2F')
+    !/%2f/i.test(ref)
   return !isNamed && isReplaced(ref, ctx)
 }
 
