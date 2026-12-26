@@ -6100,7 +6100,7 @@ describe('downgradeSchemaV31ToV30', () => {
   it('makes additionalProperties beside patternProperties true, which allows what patternProperties did', () => {
     const patternProperties = { '^x-': { type: 'string' } } as const
     // As Zod writes a loose record, and Effect a record with number keys.
-    for (const additionalProperties of [undefined, true, { type: 'number' }] as const) {
+    for (const additionalProperties of [undefined, true, {}] as const) {
       expect(
         downgradeSchemaV31ToV30({ type: 'object', patternProperties, additionalProperties }),
       ).toEqual({ type: 'object', additionalProperties: true })
@@ -6111,25 +6111,28 @@ describe('downgradeSchemaV31ToV30', () => {
   })
 
   it('keeps the value type of patternProperties that matches every name', () => {
-    // As TypeBox writes a record.
-    for (const pattern of ['^.*$', '^(.*)$', '.*', '^.*']) {
+    // As TypeBox writes a record, and ArkType one beside other patterns.
+    for (const pattern of ['^.*$', '^(.*)$', '.*', '^.*', '']) {
       for (const additionalProperties of [undefined, true, { type: 'number' }] as const) {
         expect(
           downgradeSchemaV31ToV30({
             type: 'object',
-            patternProperties: { [pattern]: { type: ['string', 'null'] } },
+            patternProperties: {
+              '^x-': { minLength: 1 },
+              [pattern]: { type: ['string', 'null'] },
+            },
             additionalProperties,
           }),
           pattern,
         ).toEqual({ type: 'object', additionalProperties: { type: 'string', nullable: true } })
       }
     }
-    // Others miss a name, or leave the value a choice.
+    // Others miss a name.
     for (const patternProperties of [
       { '^.+$': { type: 'string' } },
       { '^a.*$': { type: 'string' } },
       { '^.*_id$': { type: 'string' } },
-      { '^.*$': { type: 'string' }, '^a': { minLength: 1 } },
+      { '^$': { type: 'string' } },
     ] as const) {
       expect(downgradeSchemaV31ToV30({ patternProperties })).toEqual({ additionalProperties: true })
     }
@@ -6159,6 +6162,23 @@ describe('downgradeSchemaV31ToV30', () => {
         not: { patternProperties: { '^a': { type: 'string' } }, additionalProperties: false },
       }),
     ).toEqual({})
+  })
+
+  it('keeps the value types of patternProperties beside a schema for the other names', () => {
+    const mixed = (additionalProperties: OpenAPIV3_1.SchemaObject): unknown =>
+      downgradeSchemaV31ToV30({
+        type: 'object',
+        patternProperties: { '^x-': { type: 'string' } },
+        additionalProperties,
+      })
+    expect(mixed({ type: 'string' })).toEqual({
+      type: 'object',
+      additionalProperties: { type: 'string' },
+    })
+    expect(mixed({ type: 'number' })).toEqual({
+      type: 'object',
+      additionalProperties: { oneOf: [{ type: 'string' }, { type: 'number' }] },
+    })
   })
 
   describe('a schema that lost a restriction', () => {
