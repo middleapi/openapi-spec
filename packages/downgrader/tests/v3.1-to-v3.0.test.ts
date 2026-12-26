@@ -3143,6 +3143,9 @@ describe('downgradeSchemaV31ToV30', () => {
             Pointer: { type: 'array', items: ref('Pointed/anyOf/0/anyOf/1') },
             Checked: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')], maxProperties: 1 }, none] },
             Around: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, none], maxProperties: 1 },
+            // Zod's `z.union([Pet.nullable(), Dog])`.
+            InnerPair: { anyOf: [{ anyOf: [ref('Pet'), none] }, ref('Dog')] },
+            InnerPairs: { anyOf: [{ anyOf: [ref('Pet'), none] }, text, none] },
             OneOf: { oneOf: [ref('Pet'), ref('Dog'), none] },
             InnerOneOf: { anyOf: [nested, none] },
             NotNullable: { anyOf: [ref('Pet'), ref('Dog')] },
@@ -3163,6 +3166,8 @@ describe('downgradeSchemaV31ToV30', () => {
       Pointer: { type: 'array', items: ref('Pointed/anyOf/0/anyOf/1') },
       Checked: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')], maxProperties: 1 }, onlyNull] },
       Around: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, onlyNull], maxProperties: 1 },
+      InnerPair: { ...typed, anyOf: [ref('Pet'), ref('Dog'), onlyNull] },
+      InnerPairs: { anyOf: [ref('Pet'), text, onlyNull] },
       OneOf: { oneOf: [ref('Pet'), ref('Dog'), onlyNull] },
       InnerOneOf: { anyOf: [nested, onlyNull] },
       NotNullable: { anyOf: [ref('Pet'), ref('Dog')] },

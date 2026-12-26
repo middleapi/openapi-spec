@@ -138,8 +138,9 @@ const knownLoose = new Set<unknown>()
 // Each `not` and `oneOf` of the input that was kept, but not if it holds a loose schema.
 const strict = new Set<unknown>()
 
-// Each `oneOf` that `scalarOneOf` wrote, where no value matches two branches.
-const scalarUnions = new Set<unknown>()
+// Each `oneOf` that `scalarOneOf` or `mergeNullable` wrote, where no value matches
+// two branches, so one in an `anyOf` can give way to its branches.
+const exclusiveUnions = new Set<unknown>()
 
 // What `nullPair` made of each schema, so one met again converts once.
 const nullPairs = new Map<object, Record<string, unknown>>()
@@ -1538,8 +1539,8 @@ function unwrap(out: Record<string, unknown>, key: 'allOf' | 'anyOf' | 'oneOf'):
 }
 
 // The branches of an `anyOf`, where another `anyOf`, as Zod nests one for each
-// `.or()`, or a union of scalars that `scalarOneOf` wrote, as Zod nests a `type`
-// list, gives way to its own branches when it adds nothing else to them. Kiota
+// `.or()`, or one of `exclusiveUnions`, as Zod nests a `type` list or a nullable
+// `$ref`, gives way to its own branches when it adds nothing else to them. Kiota
 // skips a union inside another. Null gets a branch of its own, since code
 // generators ignore `nullable` in a branch, as Zod writes a nullable member. One
 // beside only null stays, since NSwag reads null only from such a pair.
@@ -1549,7 +1550,7 @@ function joinUnions(out: Record<string, unknown>): unknown[] {
     return branches
   }
   const joined = branches.flatMap((branch) => {
-    const name = scalarUnions.has(branch) ? 'oneOf' : 'anyOf'
+    const name = exclusiveUnions.has(branch) ? 'oneOf' : 'anyOf'
     return isRecord(branch) &&
       Array.isArray(branch[name]) &&
       hasOnly(branch, (key) => key === name || repeats(out, branch, key))
@@ -1831,6 +1832,7 @@ function mergeNullable(
       // Null once, since `oneOf` rejects a value that matches two branches.
       out.oneOf = branches.slice(0, 2)
       delete out.anyOf
+      exclusiveUnions.add(out)
     } else if (
       ref !== undefined &&
       isAnnotatedOnly(out, 'anyOf') &&
@@ -2274,7 +2276,7 @@ function scalarOneOf(out: Record<string, unknown>): void {
   if (!(types.has('integer') && types.has('number'))) {
     delete out.anyOf
     Object.assign(out, { ...notes, ...out, oneOf })
-    scalarUnions.add(out)
+    exclusiveUnions.add(out)
   }
 }
 
@@ -3322,7 +3324,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     cutHolders.clear()
     collapsedPairs.length = 0
     LOOSE.clear()
-    scalarUnions.clear()
+    exclusiveUnions.clear()
     nullPairs.clear()
     schemaRoot = undefined
   }
