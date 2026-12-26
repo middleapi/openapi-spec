@@ -842,8 +842,7 @@ function enumNames(schema: Record<string, unknown>, ctx: Context): string[] | un
     values === undefined ||
     schema.properties !== undefined ||
     schema.patternProperties !== undefined ||
-    schema.unevaluatedProperties !== undefined ||
-    schema.additionalProperties === false
+    schema.unevaluatedProperties !== undefined
   ) {
     return undefined
   }
@@ -2403,7 +2402,8 @@ function finishRare(
   // Zod writes this beside every record. Property names are strings anyway.
   const isAnyName = isPlain(schema.propertyNames, 'string')
   const names = schema.propertyNames === undefined || isAnyName ? undefined : enumNames(schema, ctx)
-  if (names !== undefined) {
+  // With `false`, no name has a value, so none needs a property.
+  if (names !== undefined && out.additionalProperties !== false) {
     const value = isRecord(out.additionalProperties) ? out.additionalProperties : {}
     out.properties = Object.fromEntries(names.map((name) => [name, value]))
     out.additionalProperties = false

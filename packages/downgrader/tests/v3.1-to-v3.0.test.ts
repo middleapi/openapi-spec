@@ -5445,6 +5445,16 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('closes a record with listed keys whose values are never, as Zod writes z.partialRecord(z.enum(["a"]), z.never())', () => {
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'object',
+        propertyNames: { type: 'string', enum: ['a'] },
+        additionalProperties: { not: {} },
+      }),
+    ).toEqual({ type: 'object', additionalProperties: false })
+  })
+
   it('follows a propertyNames $ref through one $ref only', () => {
     const r = '#/components/schemas/'
     const schemas = convert({
