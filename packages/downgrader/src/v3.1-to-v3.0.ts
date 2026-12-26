@@ -2286,23 +2286,23 @@ function scalarOneOf(out: Record<string, unknown>, ctx: Context): void {
   }
 }
 
-// The type of every value that a branch takes, for an object also through a
-// `$ref`. An object that names no properties, such as `{ type: "object" }`, has
-// none, since OpenAPI Generator's Java client also reads a string as one, which
-// then matches two branches. Nor does one with a union in it, or a map of
-// anything but strings or any value, as `typescript-fetch` or the Java client
-// does not compile such a `oneOf`.
+// The type of every value that a branch takes, also through a `$ref`. An object
+// that names no properties, such as `{ type: "object" }`, has none, since
+// OpenAPI Generator's Java client also reads a string as one, which then matches
+// two branches. Nor does one with a union in it, or a map of anything but strings
+// or any value, as `typescript-fetch` or the Java client does not compile such a
+// `oneOf`.
 function exclusiveType(branch: unknown, ctx: Context): unknown {
-  if (!isRecord(branch) || branch.nullable === true) {
+  const target = throughRef(branch, ctx)
+  if (!isRecord(branch) || !isRecord(target) || target.nullable === true) {
     return undefined
   }
-  if (ONE_OF_TYPES.has(branch.type as string)) {
-    return branch.type
+  if (ONE_OF_TYPES.has(target.type as string)) {
+    return target.type
   }
   if (!isObject(branch, ctx) || !branchRejectsNull(branch, ctx)) {
     return undefined
   }
-  const target = throughRef(branch, ctx) as Record<string, unknown>
   const { additionalProperties: other, allOf, properties } = target
   return !isUnion(target) &&
     (allOf !== undefined ||
@@ -2321,13 +2321,17 @@ function exclusiveType(branch: unknown, ctx: Context): unknown {
 // when a branch is not safe.
 function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context): void {
   for (const [input, { anyOf }] of schemas) {
+    const first =
+      Array.isArray(anyOf) && anyOf.every((branch) => isSafeBranch(branch, ctx))
+        ? throughRef(anyOf[0], ctx)
+        : undefined
     if (
-      !Array.isArray(anyOf) ||
-      !anyOf.every((branch) => isSafeBranch(branch, ctx)) ||
-      !ONE_OF_TYPES.has(anyOf[0].type) ||
-      anyOf[0].type === 'array' ||
-      anyOf[0].enum !== undefined ||
-      anyOf[0].allOf !== undefined
+      !isRecord(first) ||
+      !ONE_OF_TYPES.has(first.type as string) ||
+      first.type === 'array' ||
+      first.enum !== undefined ||
+      first.const !== undefined ||
+      first.allOf !== undefined
     ) {
       schemas.delete(input)
     }
@@ -2352,16 +2356,19 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
 // Whether `typescript-fetch` compiles a `oneOf` with this branch beside others,
 // unlike with a date, a set, or an array of unions, such as of the union itself.
 function isSafeBranch(branch: unknown, ctx: Context): boolean {
+  const target = throughRef(branch, ctx)
+  if (!isRecord(target) || !ONE_OF_TYPES.has(target.type as string)) {
+    return exclusiveType(branch, ctx) !== undefined
+  }
+  const { format, items, type, uniqueItems } = target
   return (
-    isRecord(branch) &&
-    (ONE_OF_TYPES.has(branch.type as string)
-      ? !String(branch.format).startsWith('date') &&
-        (branch.type !== 'array' ||
-          (branch.uniqueItems !== true &&
-            isRecord(branch.items) &&
-            (isEmptyRecord(branch.items) ||
-              (branch.items.type ?? exclusiveType(branch.items, ctx)) !== undefined)))
-      : exclusiveType(branch, ctx) !== undefined)
+    !String(format).startsWith('date') &&
+    (type !== 'array' ||
+      (uniqueItems !== true &&
+        isRecord(items) &&
+        (isEmptyRecord(items) ||
+          typeof items.type === 'string' ||
+          exclusiveType(items, ctx) !== undefined)))
   )
 }
 
