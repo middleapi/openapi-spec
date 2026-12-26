@@ -393,6 +393,13 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 ## Language models
 
+### Tools that give operations to a model
+
+`google-adk` 2.17, Semantic Kernel 1.48 for Python, and `@ivotoby/openapi-mcp-server` 1.18 hand the 3.0 schemas on as JSON Schema, where `nullable` means nothing and exclusive bounds are numbers. The model then never sends null.
+
+- `google-adk` also reads the `true` of an exclusive bound as 1, so `z.number().positive()` asks for a number over 1. From 3.1 it reads both right, but gives Gemini no `const`, such as the tag of a `z.discriminatedUnion()`.
+- Semantic Kernel stops at a 3.1 document with a `type` list, such as `z.string().nullable()`, so it needs 3.0. It stops at a body that is only `multipart/form-data` in both.
+
 ### Gemini API (`google-genai` 3.12)
 
 - `response_schema` and a function's `parameters` take only part of 3.0. They reject `$ref`, `oneOf`, `allOf`, `not`, exclusive bounds, and an `enum` with null or a number. Give the JSON Schema of 3.1 to `response_json_schema` and `parameters_json_schema` instead.
