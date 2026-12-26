@@ -23,7 +23,7 @@
 
 `@openapi-spec/downgrader` downgrades [OpenAPI Specification](https://spec.openapis.org/) documents and Schema Objects one minor version at a time, 3.2 to 3.1 and 3.1 to 3.0, for tools that only support an older version, such as code generators, gateways, and validators. It is how [oRPC](https://orpc.dev) generates 3.1 and 3.0 documents.
 
-An older version cannot say everything, so a downgrade loses detail, but it makes no schema stricter. A converted schema accepts every value that the original accepts, and sometimes more. Each step below lists what it converts and its limitations, which hold the few exceptions, such as a `pattern` that 3.0 reads differently.
+An older version cannot say everything, so a downgrade loses detail. With few exceptions, such as a `pattern` that 3.0 reads differently, a converted schema accepts every value that the original accepts, and sometimes more. Each step below lists what it converts and its limitations.
 
 ## Usage
 
