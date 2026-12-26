@@ -199,6 +199,7 @@ We tried 7.29.
 - Does not compile `default: null` on an inline union, such as `z.union([z.string(), z.int()]).nullable().default(null)` or Pydantic's `str | int | None = None`. From 3.1 it does.
 - Does not compile a nullable file or a union with a file, such as `z.file().nullable()` or `z.union([z.file(), z.url()])`. From 3.1 it does, but the file is a string. `z.file().optional()` compiles.
 - Does not compile a union with a list or map of nullable strings, such as `z.union([z.string(), z.array(z.string().nullable())])`, from 3.1 too.
+- Does not compile an array item or map value that is a nullable named tagged union, such as `z.array(Pet.nullable())`, where `Pet` is a named `z.discriminatedUnion()`. From 3.1 it does. A `type: "object"` on `Pet` helps, but then `typescript-fetch` does not compile it.
 - Does not compile two named enums that share a value, from 3.1 too. Pass `enumClassPrefix=true`.
 
 **`java`:**
