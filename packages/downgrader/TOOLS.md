@@ -31,6 +31,11 @@ In these, a nullable `$ref` or union also takes any boolean:
 
 - Stops at a component that is a nullable enum. In a map value, it types one as `Any`.
 
+### Cloudflare Forge 0.5
+
+- Stops at a query parameter with `style: deepObject`, as oRPC writes each array and object, from 3.1 too. The name `v[]` with `style: form` does not help here, as Forge leaves out a parameter with brackets in its name.
+- Types a property, component, array item, or map value that is only null, such as `z.null()`, as `boolean | null`.
+
 ### datamodel-code-generator
 
 - Reads a required property with `nullable: true` as never null. Pass `--strict-nullable`. Even then, it leaves null out of an array item or map value that is a nullable array or record.
