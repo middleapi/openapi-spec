@@ -190,6 +190,7 @@ We tried 7.29.
 **`csharp`:**
 
 - Does not compile a union with an `enum` in a branch.
+- Does not compile a union of a file and another string, such as `z.union([z.file(), z.url()])`, from 3.1 too, or of a file and an object, which it does from 3.1.
 - Does not compile `z.float32()`, from 3.1 too, as it writes the limits as a `decimal`.
 
 **`go`:**
@@ -223,6 +224,7 @@ We tried 7.29.
 **`rust`:**
 
 - Does not compile a `oneOf` with an array whose `title` has a space.
+- Does not compile a union with a list of maps, dates, UUIDs or anything, such as `z.union([z.string(), z.array(z.any())])`. From 3.1 it compiles, but the union is an empty struct that rejects every value.
 - Rejects every value of a number literal in a property, such as `z.literal(5)`, and null in an array or map, such as `z.array(z.string().nullable())`, from 3.1 too.
 
 **`typescript-fetch`:**
