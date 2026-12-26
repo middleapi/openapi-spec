@@ -1213,12 +1213,8 @@ function convertType(out: Record<string, unknown>, type: 'null' | string[]): voi
       }
     }
   } else if (nullable) {
-    // 3.0 has no null type, so only null may match, and an `enum` without it matches nothing.
-    if (out.enum === undefined || (Array.isArray(out.enum) && out.enum.includes(null))) {
-      out.enum = [null]
-    } else {
-      addAllOf(out, { not: {} })
-    }
+    // 3.0 has no null type, so only null may match.
+    out.enum = [null]
   }
 }
 
@@ -2554,12 +2550,7 @@ function finishSchema(
     loose = true
   }
   // A nullable enum that lacks null, as many write by hand, rejects null.
-  if (
-    Array.isArray(type) &&
-    hasType(type, 'null') &&
-    Array.isArray(out.enum) &&
-    !out.enum.includes(null)
-  ) {
+  if (hasType(type, 'null') && Array.isArray(out.enum) && !out.enum.includes(null)) {
     out.enum = [...out.enum, null]
     loose = true
   }
