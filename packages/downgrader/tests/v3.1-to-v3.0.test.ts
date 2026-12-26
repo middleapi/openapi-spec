@@ -4416,6 +4416,22 @@ describe('downgradeSchemaV31ToV30', () => {
   })
 
   describe('$ref', () => {
+    it('puts a $ref after the allOf beside it, whose members other $refs may point to', () => {
+      const id = { required: ['id'] }
+      const name = { required: ['name'] }
+      const first = { $ref: '#/components/schemas/User/allOf/0' }
+      const schemas = {
+        Pet: { type: 'object' as const },
+        User: { $ref: '#/components/schemas/Pet', allOf: [id, name] },
+        First: { items: first },
+      }
+      expect(convert({ components: { schemas } }).components?.schemas).toEqual({
+        Pet: { type: 'object' },
+        User: { allOf: [id, name, { $ref: '#/components/schemas/Pet' }] },
+        First: { items: first },
+      })
+    })
+
     it('wraps a $ref with siblings in allOf, which 3.0 does not ignore', () => {
       expect(
         downgradeSchemaV31ToV30({ $ref: '#/components/schemas/User', description: 'The owner' }),

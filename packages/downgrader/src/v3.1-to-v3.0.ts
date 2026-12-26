@@ -2567,7 +2567,8 @@ function finishSchema(
     Object.assign(out, onlyNull())
     return
   }
-  // 3.0 ignores the siblings of a `$ref`, but not the members of an `allOf`.
+  // 3.0 ignores the siblings of a `$ref`, but not the members of an `allOf`. It
+  // goes last, so that a `$ref` to another member still finds it.
   if (typeof input.$ref === 'string') {
     if (getAnnotatedRef(input, ctx) !== undefined) {
       schema = Object.fromEntries(Object.entries(input).filter(([key]) => isAnnotation(key)))
@@ -2578,8 +2579,8 @@ function finishSchema(
       }
     }
     out.allOf = [
-      convertSchemaRef(input.$ref, ctx, input),
       ...(Array.isArray(out.allOf) ? out.allOf : []),
+      convertSchemaRef(input.$ref, ctx, input),
     ]
   }
   if (schema.const !== undefined) {

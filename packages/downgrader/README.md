@@ -352,7 +352,6 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
   - a copy removed beside a `$ref`
   - the `properties` of a schema whose `type` list names several types besides `"null"`, which move into a branch
 - **`$ref`s into an `anyOf` or `oneOf` with null** still resolve, since such a union stays as written, so code generators read it as a union.
-- **`$ref`s into an `allOf`** beside a `$ref` resolve one member off, since that `$ref` becomes the first member.
 - **Recursion through `$defs`** is cut to `{}` after one level. Where several `$ref`s enter the same cycle, the first copy is reused, so a later one can be cut sooner. Such a cut `$ref` tells no `oneOf` branch apart, and counts as taking null.
 - **Large `$defs`:** each `$ref` into `$defs` or an extension repeats its target once serialized, so definitions that reference each other in many layers can become too large to serialize. SchemaStore's Kestra flow schema, 4 MB, would become about 84 TB. In a document, move such definitions to `components/schemas`, where `$ref`s stay as written.
 - **Large enum records:** a record keyed by an enum repeats its value schema for each name, so three levels of 20 names repeat the innermost schema 8,000 times. Register the value schema, as with Zod's `.meta({ id })`, so each name repeats only a `$ref`.
