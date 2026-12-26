@@ -6021,6 +6021,17 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(doc.components?.schemas?.Id).toEqual({ type: 'string' })
   })
 
+  it('closes an object whose additionalProperties match nothing', () => {
+    // As Zod and Valibot write a record of `never`.
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'object',
+        propertyNames: { type: 'string' },
+        additionalProperties: { not: {} },
+      }),
+    ).toEqual({ type: 'object', additionalProperties: false })
+  })
+
   it('turns unevaluatedProperties into additionalProperties where nothing else evaluates properties', () => {
     const properties = { name: { type: 'string' } } as const
     expect(
@@ -6160,7 +6171,6 @@ describe('downgradeSchemaV31ToV30', () => {
     })
     expect(closed({ '^a': true })).toEqual({ type: 'object', additionalProperties: true })
     expect(closed({})).toEqual({ type: 'object', additionalProperties: false })
-    // Code generators read `{ not: {} }` as a map of any value.
     expect(closed({ '^a': false })).toEqual({ type: 'object', additionalProperties: false })
     // The names are still lost, so it is not negated.
     expect(

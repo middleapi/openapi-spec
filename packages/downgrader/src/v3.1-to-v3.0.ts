@@ -773,9 +773,11 @@ function addAnyOf(out: Record<string, unknown>, variants: unknown[]): void {
   }
 }
 
-// 3.0 allows a boolean `additionalProperties`, unlike other subschemas.
+// 3.0 allows a boolean `additionalProperties`, unlike other subschemas. Code
+// generators read `{ not: {} }` there as a map of any value, but `false` as closed.
 function convertAdditional(value: unknown, ctx: Context): unknown {
-  return typeof value === 'boolean' ? value : convertStandalone(value, ctx)
+  const additional = typeof value === 'boolean' ? value : convertStandalone(value, ctx)
+  return matchesNothing(additional) ? false : additional
 }
 
 // 3.0 lacks `patternProperties`. Each value matches the schema of a pattern, or
@@ -2396,9 +2398,7 @@ function finishRare(
   const exactTuple =
     Array.isArray(prefixItems) && convertTuple(out, prefixItems, rest, schema.maxItems, ctx)
   if (isUnevaluatedAdditional(schema)) {
-    const additional = convertAdditional(schema.unevaluatedProperties, ctx)
-    // Code generators read `{ not: {} }` there as a map of any value, but `false` as closed.
-    out.additionalProperties = jsonKey(additional) === '{"not":{}}' ? false : additional
+    out.additionalProperties = convertAdditional(schema.unevaluatedProperties, ctx)
   }
   // Zod writes this beside every record. Property names are strings anyway.
   const isAnyName = isPlain(schema.propertyNames, 'string')
