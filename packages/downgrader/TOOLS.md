@@ -226,9 +226,9 @@ We tried 7.29.
 **`typescript-fetch`:**
 
 - Does not compile an array item or map value that is a nullable discriminated union or a described `$ref` to an array. It reads one in a property.
-- Does not compile a union with a list of a named `oneOf`, such as `z.union([z.string(), z.array(Part)])`, where `Part` is a named `z.discriminatedUnion()`, or with a list of a union of types, such as `z.array(z.union([z.string(), z.int()]))`. From 3.1 it compiles, but the union is an empty class. Nor does it compile a nullable union as the `.catchall()` of an object with properties.
+- Does not compile a union with a list of a named `oneOf`, such as `z.union([z.string(), z.array(Part)])`, where `Part` is a named `z.discriminatedUnion()`, or a union with a list of an inline one, such as `z.union([z.string(), z.array(z.union([z.string(), z.int()]))])`. From 3.1 it compiles, but the union is an empty class. Nor does it compile a nullable union as the `.catchall()` of an object with properties.
 - Does not compile an inline union of a date and another type, such as `z.union([z.iso.datetime(), z.number()])`. From 3.1 it compiles, but the union is an empty class.
-- Does not compile most tagged unions that are an `anyOf`, from 3.1 too. A `oneOf` becomes one if a branch loses a condition, such as the order of a tuple, and the tag has a default, as in Pydantic's `kind: Literal["cat"] = "cat"`. Without the default it stays a `oneOf`.
+- Does not compile most tagged unions that are an `anyOf`, from 3.1 too. A `oneOf` becomes one if a branch loses a condition, such as the order of a tuple, and the tag is optional, as Pydantic's `kind: Literal["cat"] = "cat"` is. With a required tag, as without the default, it stays a `oneOf`.
 - Does not compile a query parameter that is an object with other keys, such as `z.looseObject({ a: z.string() })`, from 3.1 too.
 
 ### openapi-codegen (TypeScript)
