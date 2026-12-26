@@ -409,15 +409,17 @@ const DOCUMENT_FIELDS = defineFields({
 // `additionalProperties`, which the conversion can replace with another schema,
 // is replaced by its target, unless it already dangles. So is one that
 // percent-encodes a character, which `find` decodes, as it can hide those
-// segments, such as `#/%24defs/Pet`. The segment after `#/components/<type>/`
-// is a name, so a component named `items` is not one.
+// segments, such as `#/%24defs/Pet`, unless it names a schema component. The
+// segment after `#/components/<type>/` is a name, so a component named `items`
+// is not one.
 function isInlined(ref: string, ctx: Context): boolean {
-  // Most name a schema component of the document, which stays.
+  // Most name a schema component of the document, which stays. A `%2F` is a
+  // slash, so more follows the name.
   const isNamed =
     schemaRoot === undefined &&
     ref.startsWith('#/components/schemas/') &&
     ref.lastIndexOf('/') === 20 &&
-    !ref.includes('%')
+    !ref.includes('%2F')
   return !isNamed && isReplaced(ref, ctx)
 }
 
