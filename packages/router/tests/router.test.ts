@@ -367,6 +367,33 @@ describe('Router', () => {
     })
   })
 
+  it('keeps literal routes when a request runs out of stack anywhere while it builds their nodes', () => {
+    // Throws at the nth `charCodeAt`, for each n, as a full stack can throw at any call.
+    for (let n = 1; n <= 6; n++) {
+      const router = routerOf('/a/{x}', '/b/{x}', '/c/{x}')
+      let calls = 0
+      const spy = vi.spyOn(String.prototype, 'charCodeAt').mockImplementation(function (
+        this: string,
+        index,
+      ) {
+        if (++calls === n) {
+          throw new RangeError('Maximum call stack size exceeded')
+        }
+        return this.codePointAt(index) ?? NaN
+      })
+      try {
+        router.match('GET', '/a/1')
+      } catch {}
+      spy.mockRestore()
+
+      expectMatches(router, {
+        '/a/1': ['/a/{x}', { x: '1' }],
+        '/b/1': ['/b/{x}', { x: '1' }],
+        '/c/1': ['/c/{x}', { x: '1' }],
+      })
+    }
+  })
+
   it('keeps a route when a request runs out of stack while decoding it', () => {
     const router = routerOf('/caf%C3%A9/{x}')
     const spy = vi.spyOn(globalThis, 'decodeURIComponent').mockImplementationOnce(() => {
