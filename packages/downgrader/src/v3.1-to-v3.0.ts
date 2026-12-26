@@ -3120,7 +3120,10 @@ function pointInnerRefs(
   }
   // Not an example outside every schema, which can hold one as a value.
   if ((node.$defs ?? node.definitions) && (pointer === '#' || pointerOf('#') !== undefined)) {
-    holders = [...holders, [pointer, node]]
+    // The outer ones come first, since a `$ref` counts from the root of its
+    // schema, which one with an `$id` is.
+    const own: (typeof holders)[number] = [pointer, node]
+    holders = typeof node.$id === 'string' ? [own, ...holders] : [...holders, own]
   }
   const { $ref } = node
   const target =

@@ -5342,6 +5342,18 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
+    it('reads #/$defs/… in a schema with an $id as its own first', () => {
+      const other = {
+        $id: 'other',
+        properties: { a: { $ref: '#/$defs/Id' } },
+        $defs: { Id: { type: 'integer' } },
+      }
+      const Pet = { properties: { other }, $defs: { Id: { type: 'string' } } }
+      expect(convert({ components: { schemas: { Pet } } } as never).components?.schemas).toEqual({
+        Pet: { properties: { other: { properties: { a: { type: 'integer' } } } } },
+      })
+    })
+
     it.each(['$defs', 'definitions'])('reads #/%s/… as those of the component around it', (key) => {
       const schemas = {
         User: {
