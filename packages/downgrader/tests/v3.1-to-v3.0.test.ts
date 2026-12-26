@@ -5132,7 +5132,11 @@ describe('downgradeSchemaV31ToV30', () => {
         convert({
           definitions,
           components: {
-            schemas: { Pet: { $id: 'Pet' }, list, Own: { $ref: '#/definitions/Pet' } },
+            schemas: {
+              Pet: { $id: 'Pet' },
+              list,
+              Own: { $ref: '#/definitions/Pet', definitions: { Pet: { type: 'string' } } },
+            },
           },
         } as never).components?.schemas,
       ).toMatchObject({ list: { items: { $ref: '#/components/schemas/Pet' } }, Own: pet })
