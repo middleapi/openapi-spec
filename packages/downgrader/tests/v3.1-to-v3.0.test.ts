@@ -1294,12 +1294,9 @@ describe('downgradeSchemaV31ToV30', () => {
         nullable: true,
         enum: [null, 'a'],
       })
-      // Only null may match the type, and the enum rules it out.
-      expect(downgradeSchemaV31ToV30({ type: 'null', enum: ['a'] })).toEqual({
-        allOf: [{ not: {} }],
-        type: 'string',
-        enum: ['a'],
-      })
+      // An enum that lacks null gets it, as beside a list of types.
+      expect(downgradeSchemaV31ToV30({ type: 'null', enum: ['a'] })).toEqual(onlyNull)
+      expect(downgradeSchemaV31ToV30({ not: { type: 'null', enum: ['a'] } })).toEqual({})
     })
 
     it('merges an anyOf of one type and null into that type with nullable, as Zod writes nullable objects', () => {
@@ -6024,9 +6021,9 @@ describe('downgradeSchemaV31ToV30', () => {
       One: { oneOf: [ref('StatusEnum'), ref('NullEnum')] },
       Any: { anyOf: [ref('StatusEnum'), ref('Null')] },
       Alone: ref('NullEnum'),
+      Lacking: { type: 'null', enum: ['x'] },
+      Nullable: { anyOf: [ref('Lacking'), { type: 'null' }] },
       // Nothing matches the first branch of these, so they are null alone.
-      Never: { type: 'null', enum: ['x'] },
-      Target: { oneOf: [ref('Never'), { type: 'null' }] },
       Text: { type: 'string', enum: [null] },
       Part: { enum: [null], not: {} },
       Others: { oneOf: [ref('Text'), ref('Part'), { type: 'null' }] },
@@ -6039,8 +6036,8 @@ describe('downgradeSchemaV31ToV30', () => {
       One: { oneOf: [ref('StatusEnum'), none] },
       Any: { oneOf: [ref('StatusEnum'), none] },
       Alone: ref('NullEnum'),
-      Never: { type: 'string', enum: ['x'], allOf: [{ not: {} }] },
-      Target: { oneOf: [ref('Never'), none] },
+      Lacking: neverBoolean,
+      Nullable: ref('Lacking'),
       Text: { type: 'string', enum: [null] },
       Part: { ...none, not: {} },
       Others: { oneOf: [ref('Text'), ref('Part'), none] },
@@ -7454,11 +7451,6 @@ describe('unusual input', () => {
         { anyOf: [{ type: 'string' }, { type: 'number' }] },
       ],
       anyOf: [{ maxLength: 3 }, { maximum: 3 }],
-    })
-    expect(downgradeSchemaV31ToV30({ type: 'null', enum: ['a'] })).toEqual({
-      allOf: [{ not: {} }],
-      type: 'string',
-      enum: ['a'],
     })
     expect(downgradeSchemaV31ToV30({ enum: [], allOf: [{ minimum: 0 }] })).toEqual({
       minimum: 0,
