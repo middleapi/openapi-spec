@@ -5122,7 +5122,7 @@ describe('downgradeSchemaV31ToV30', () => {
         Tree: tree('#/components/schemas/Tree'),
         Zod: { properties: { pet, schema: { items: { type: 'string' } } } },
         Named: pet,
-        Lost: { $ref: '#/components/schemas/Lost/$defs/Pet' },
+        Lost: { $ref: '#/$defs/Pet' },
       })
       expect(input).toEqual(copy)
       // Definitions of the document or schema itself come first.
@@ -5139,6 +5139,18 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({ $id: 'Pet', properties: { list, schema: tree('#') } }),
       ).toEqual({ properties: { list: { ...list, items: { $ref: '#' } }, schema: tree('#') } })
+    })
+
+    it('reads #/$defs/… as those of the schema around it, which FastAPI also puts into a property', () => {
+      const value = {
+        $ref: '#/$defs/List%3Cid%3E',
+        $defs: { 'List<id>': { items: { $ref: '#/$defs/Id' } }, 'Id': { type: 'integer' } },
+      }
+      const schemas = { Pet: { properties: { value }, $defs: { Id: { type: 'string' } } } }
+      // The outer ones come first, as a `$ref` counts from the root of a schema.
+      expect(convert({ components: { schemas } } as never).components?.schemas).toEqual({
+        Pet: { properties: { value: { items: { type: 'string' } } } },
+      })
     })
 
     it.each(['$defs', 'definitions'])('reads #/%s/… as those of the component around it', (key) => {

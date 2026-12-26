@@ -226,7 +226,7 @@ export function getRef(value: unknown): string | undefined {
 }
 
 /** The target of a local JSON Pointer `$ref` in `root`, looked up afresh each time. */
-function find(root: unknown, ref: string): unknown {
+export function find(root: unknown, ref: string): unknown {
   if (!ref.startsWith('#')) {
     return undefined
   }
