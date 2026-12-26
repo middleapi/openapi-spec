@@ -239,6 +239,14 @@ const convertReference = refOr(clone)
 
 const SCHEMA_FIELDS = defineFields({
   ...Object.fromEntries(REMOVED_KEYWORDS.map((key) => [key, DROP])),
+  // In a schema given on its own, a `$ref` by `#` below this one resolves from
+  // the root of the whole, so `convertSchemaRef` does not see that it means this one.
+  $id: (_, ctx, schema) => {
+    if (schemaRoot !== undefined && schema !== ctx.root) {
+      pointRefs()
+    }
+    return DROP
+  },
   $recursiveRef: (item) => {
     pointRefs()
     return clone(item)
@@ -3092,8 +3100,9 @@ function inFirst(holders: [pointer: string, schema: unknown][], ref: string): st
 // schema with `$recursiveAnchor: true`, as OpenAI writes a recursive filter.
 // Validators still follow these keywords of 2019-09. A schema that Zod or
 // Pydantic wrote on its own, put into a document as it is, means itself by `#`,
-// not the document, and its own `$defs` by `#/$defs/…`. FastAPI also puts one
-// into a property. Returns whether any `$ref` changed.
+// not the document, and its own `$defs` by `#/$defs/…`, as does any schema with
+// an `$id`. FastAPI also puts one into a property. Returns whether any `$ref`
+// changed.
 function pointInnerRefs(
   node: Record<string, unknown>,
   pointer: string,
@@ -3106,7 +3115,7 @@ function pointInnerRefs(
   if (typeof node.$id === 'string') {
     inner.push([node.$id, pointer])
   }
-  if (outer('#') === undefined && WHOLE_SCHEMA.test(pointer)) {
+  if (outer('#') === undefined ? WHOLE_SCHEMA.test(pointer) : typeof node.$id === 'string') {
     inner.push(['#', pointer])
   }
   if (node.$recursiveAnchor === true && WHOLE_SCHEMA.test(pointer)) {
