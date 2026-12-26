@@ -41,19 +41,16 @@ type Pattern = string | RouteParam
 
 /** A route with a catch-all param. */
 interface CatchAll<T> extends Route<T> {
-  /** What each segment after the catch-all param must match. */
-  readonly tail: readonly Pattern[]
+  /** The catch-all param, then what each segment after it must match. */
+  readonly patterns: readonly [RouteParam, ...Pattern[]]
   /**
    * Tells catch-alls at a node apart, and sorts the more specific of two first.
-   * For each segment after the param, from the last: its text in quotes for a
-   * literal, its key, a digit first, for a param with text around it, or `a`
-   * for one without, which sort in that order. Then the key of `param`, after
-   * `:` if it ends with text, which sorts just before a param, or `b`, so a
-   * longer tail sorts first.
+   * For each segment after the param, from the last: `"` and its text for a
+   * literal, a digit and more for a param with text around it, or `a` for one
+   * without. Then the key of the param, after `:` if it ends with text, else `b`.
+   * These first chars sort in the order `"`, digit, `:`, `a`, `b`.
    */
   readonly key: string
-  /** The catch-all param. */
-  readonly param: RouteParam
 }
 
 /** A param with text around it at a node, with the child it leads to. */
@@ -77,8 +74,7 @@ interface Node<T> {
   /**
    * Each route waiting here, in the order they were added, followed by where in
    * its path the segment after this node starts. They move one segment on once a
-   * request gets here, so a cold start reads only the segments and builds only
-   * the nodes its requests need.
+   * request gets here, so a cold start builds only the nodes its requests need.
    */
   pending: unknown[] | undefined
 }
@@ -86,8 +82,7 @@ interface Node<T> {
 interface MethodRoutes<T> {
   /**
    * The tree of the routes not in `statics`, which all wait at its root until a
-   * request that no static route answers. Without it, as for a method with
-   * only static routes, a miss skips `split` and `find`.
+   * request that no static route answers.
    */
   root: Node<T> | undefined
   /**
@@ -109,20 +104,17 @@ interface MethodRoutes<T> {
 
 /**
  * A `{` that does not open `{name}` or `{+name}` as the last `{` of its
- * segment, or `{+` twice. A path without either, as most are, `{id}.json` too,
- * matches none of the tests in `rejectParams`, so this one cheaper test skips
- * them.
+ * segment, or `{+` twice. Few paths have either, so this one test saves the
+ * others those in `rejectParams`.
  */
 const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}[^/{]*(?:\/|$))|\{\+[^]*\{\+/
 
 /**
  * Text whose escapes are UTF-8, by the table in RFC 3629, which
  * `decodeURIComponent` decodes without throwing. A throw costs microseconds,
- * so a request path with thousands of malformed segments would take
- * milliseconds. Each lead byte is followed by the `%80` to `%BF` it needs, and
- * the lookahead rules out overlong forms, surrogates, and code points past
- * U+10FFFF. The lead bytes share their tails and their last digit, which makes
- * it shorter and cheaper to compile.
+ * so a path with thousands of malformed segments would take milliseconds. Each
+ * lead byte is followed by the `%80` to `%BF` it needs, and the lookahead rules
+ * out overlong forms, surrogates, and code points past U+10FFFF.
  */
 const ENCODED =
   /^[^%]*(?:%(?!c[01]|e0%[89]|ed%[ab]|f0%8|f4%[9ab])(?:[0-7]|(?:[cd]|(?:e|f[0-4]%[89ab])[\da-f]%[89ab])[\da-f]%[89ab])[\da-f][^%]*)*$/i
@@ -280,11 +272,9 @@ function decodePath(path: string): string {
 
 /**
  * Throws for a path whose params could split a request path in more than one
- * way, with two params in a segment, as in `{name}.{ext}`, or two catch-all
- * params, and for one with a param name the router does not read, as in
- * `{a.b}`, rather than match those braces as literal text. Called only when
- * `UNUSUAL_BRACE` matches, so V8 compiles it, and creates its regexes, only
- * for such a path.
+ * way, or with a param name the router does not read, rather than match those
+ * braces as literal text. Called only when `UNUSUAL_BRACE` matches, so V8
+ * compiles it, and its regexes, only for such a path.
  */
 function rejectParams(path: string): void {
   // Braces in one segment around a name that is neither `name` nor `+name`
@@ -477,11 +467,11 @@ function addCatchAll<T>(
   route: Route<T>,
   param: RouteParam,
 ): void {
-  const tail: Pattern[] = []
+  const patterns: [RouteParam, ...Pattern[]] = [param]
   let key = (param.after ? ':' : 'b') + param.key
   for (let i = 1; i < texts.length; i++) {
     const segment = toSegment(texts[i]!, i - texts.length)
-    tail.push(segment)
+    patterns.push(segment)
     if (typeof segment === 'string') {
       key = JSON.stringify(segment) + key
     } else {
@@ -490,7 +480,7 @@ function addCatchAll<T>(
     }
   }
 
-  insert((node.catchAlls ??= []), { ...route, tail, key, param })
+  insert((node.catchAlls ??= []), { ...route, patterns, key })
 }
 
 /**
@@ -658,29 +648,30 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
 }
 
 function matchesCatchAll<T>(
-  { tail, param }: CatchAll<T>,
+  { patterns }: CatchAll<T>,
   segments: readonly string[],
   index: number,
 ): boolean {
-  const end = segments.length - tail.length
-
-  // The catch-all param needs a segment. Those after it are compared before its
-  // text, as they rule out most of many routes at one node, such as Google's, and
-  // from the last, as Azure's all start with `/{+scope}/providers/Microsoft.`.
-  if (end <= index) {
+  // The last segment for the param, which needs one. Those after it are compared
+  // before its text, as they rule out most of many routes at one node, such as
+  // Google's, and from the last, as Azure's all start with
+  // `/{+scope}/providers/Microsoft.`.
+  const last = segments.length - patterns.length
+  if (last < index) {
     return false
   }
-  for (let i = tail.length - 1; i >= 0; i--) {
-    if (!matchesPattern(tail[i]!, segments[end + i]!)) {
+  for (let i = patterns.length - 1; i > 0; i--) {
+    if (!matchesPattern(patterns[i]!, segments[last + i]!)) {
       return false
     }
   }
 
   // The text starts the first of the param's segments and ends the last, which
   // leaves a non-empty value between them unless it takes just one.
-  return end === index + 1
+  const [param] = patterns
+  return last === index
     ? matchesParam(param, segments[index]!)
-    : segments[end - 1]!.endsWith(param.after) && startsWith(segments[index]!, param.before)
+    : segments[last]!.endsWith(param.after) && startsWith(segments[index]!, param.before)
 }
 
 function toParams<T>(route: Route<T>, segments: readonly string[]): Record<string, string> {
@@ -689,11 +680,11 @@ function toParams<T>(route: Route<T>, segments: readonly string[]): Record<strin
   for (const { name, index, catchAll, inherited, before, after } of route.params!) {
     let value = segments.at(index)!
 
-    // Faster than `segments.slice(index, end).join('/')`. A template literal
-    // would call `ToString` on each segment, which is already a string.
+    // Faster than `segments.slice(index, last + 1).join('/')`. A template
+    // literal would call `ToString` on each segment, which is already a string.
     if (catchAll) {
-      const end = segments.length - (route as CatchAll<T>).tail.length
-      for (let i = index + 1; i < end; i++) {
+      const last = segments.length - (route as CatchAll<T>).patterns.length
+      for (let i = index + 1; i <= last; i++) {
         value += '/' + segments[i]
       }
     }
