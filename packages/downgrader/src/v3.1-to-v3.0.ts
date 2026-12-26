@@ -2664,7 +2664,8 @@ function nullPair(value: unknown): Record<string, unknown> | undefined {
 // Swashbuckle write a nullable one, matches at most null, and a 3.0-style
 // `nullable: true`, as tsoa and OpenAI write it, means nothing in 3.1. Nor does
 // null pass an `allOf` of a `$ref` and a nullable `type`, as zod-to-openapi
-// writes a nullable reference for Hono. All are read as the `anyOf` their
+// writes a nullable reference for Hono, or one that ends with null alone, as
+// swagger-php writes a nullable `allOf`. All are read as the `anyOf` their
 // author meant.
 function readNullPair(
   value: Record<string, unknown>,
@@ -2676,7 +2677,7 @@ function readNullPair(
     ...rest
   } = notes === undefined
     ? value
-    : { ...notes, ...value, allOf: (value.allOf as unknown[]).slice(0, 1) }
+    : { ...notes, ...value, allOf: (value.allOf as unknown[]).slice(0, -1) }
   const { allOf } = rest
   if (type !== 'null' && (type !== undefined || hasNullBranch(rest.anyOf ?? rest.oneOf))) {
     return undefined
@@ -2696,15 +2697,20 @@ function readNullPair(
   return pair
 }
 
-// What an `allOf` of a `$ref` and a schema that only adds null notes about it.
+// What the last member of an `allOf` notes about it, if it only adds null.
 function nullableNotes(allOf: unknown): Record<string, unknown> | undefined {
-  if (!Array.isArray(allOf) || allOf.length !== 2 || getRef(allOf[0]) === undefined) {
+  if (!Array.isArray(allOf) || allOf.length < 2) {
     return undefined
   }
-  const [, member] = allOf
+  const member: unknown = allOf.at(-1)
   if (
     !isRecord(member) ||
-    !(hasType(member.type, 'null') || member.nullable === true) ||
+    !(
+      member.type === 'null' ||
+      (allOf.length === 2 &&
+        getRef(allOf[0]) !== undefined &&
+        (hasType(member.type, 'null') || member.nullable === true))
+    ) ||
     !isAnnotatedOnly(member, 'type', 'nullable')
   ) {
     return undefined
