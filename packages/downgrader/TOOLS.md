@@ -316,7 +316,7 @@ We tried 7.29.
 
 ### swagger_parser 2.5 (Dart)
 
-- Stops at every `not`, such as the one of a property that is only null (`z.null()`). It reads the null branch right.
+- Stops at every `not`, from 3.1 too, and so in 3.0 at a property that is only null (`z.null()`). It reads the null branch right.
 
 ### swagger_to_dart 6.0
 
