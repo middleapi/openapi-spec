@@ -240,6 +240,7 @@ We tried 7.29.
 - Does not compile a union with a list of a named `oneOf`, such as `z.union([z.string(), z.array(Part)])`, where `Part` is a named `z.discriminatedUnion()`, or a union with a list of an inline one, such as `z.union([z.string(), z.array(z.union([z.string(), z.int()]))])`. From 3.1 it compiles, but the union is an empty class. Nor does it compile a nullable union as the `.catchall()` of an object with properties.
 - Does not compile an inline union of a date and another type, such as `z.union([z.iso.datetime(), z.number()])`. From 3.1 it compiles, but the union is an empty class.
 - Does not compile a query parameter that is an object with other keys, such as `z.looseObject({ a: z.string() })`, from 3.1 too.
+- Does not compile an inline `oneOf` of only integers, such as `z.xor([z.literal(-1), z.int().min(1)])`. From 3.1 it compiles, and so does an `anyOf`, as `z.union()` writes.
 - Does not compile an inline union with a set (`uniqueItems: true`), such as `z.union([z.set(z.string()), z.number()])`. From 3.1 it compiles, but the union is an empty class. It compiles without `uniqueItems`.
 
 ### openapi-codegen (TypeScript)

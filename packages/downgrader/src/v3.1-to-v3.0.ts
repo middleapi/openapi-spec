@@ -1942,8 +1942,8 @@ function valueType(value: unknown): string {
 // NSwag reads a union of strings with no `type` beside it, as Zod writes an
 // email or an empty string and OpenSearch a documented enum, as an empty class
 // or as a type it never defines, and oapi-codegen as a union it wraps. So a union
-// of one scalar type, or of that and null, gets the `type` its branches have.
-// Beside a file or a lone `enum`, Orval would read that `type` alone.
+// of one scalar type, or of that and null, gets the `type` its branches have, or
+// `"number"` when only some hold integers. Beside a file or a lone `enum`, Orval would read that `type` alone.
 function typeUnion(
   schema: Record<string, unknown>,
   key: 'anyOf' | 'oneOf',
@@ -1954,20 +1954,25 @@ function typeUnion(
     return
   }
   const others = branches.filter((branch) => !isNullBranch(branch, schema))
-  const [first] = others
+  const types = new Set(
+    others.map((branch) =>
+      isRecord(branch) && branch.nullable !== true && branch.format !== 'binary'
+        ? isIntegerEnum(branch)
+          ? 'integer'
+          : branch.type
+        : undefined,
+    ),
+  )
+  if (types.has('number')) {
+    types.delete('integer')
+  }
+  const [type] = types
   if (
-    others.length > (hasEnum(first) ? 1 : 0) &&
-    isRecord(first) &&
-    (isCheckedType(first.type) || first.type === 'boolean') &&
-    others.every(
-      (branch) =>
-        isRecord(branch) &&
-        branch.type === first.type &&
-        branch.nullable !== true &&
-        branch.format !== 'binary',
-    )
+    others.length > (hasEnum(others[0]) ? 1 : 0) &&
+    types.size === 1 &&
+    (isCheckedType(type) || type === 'boolean')
   ) {
-    schema.type = first.type
+    schema.type = type
     if (others.length < branches.length) {
       schema.nullable = true
       // A `oneOf` with null twice rejects null. OpenAPI Generator's Java client does
@@ -3175,16 +3180,21 @@ function holdsKnownLoose(root: unknown): boolean {
 
 // Zod gives `z.literal(1)` and a numeric TypeScript enum the `type` `"number"`.
 // OpenAPI Generator's C# client does not compile such an enum, and NSwag reads
-// any number. Both read one of integers, if 32 bits hold them. 3.0 also requires
-// a `default` to match the `type` beside it. ogen stops at any other, and OpenAPI
-// Generator at some, such as the `"Files"` Elysia writes for an array of files.
-function settle(schema: Record<string, unknown>): void {
-  if (
+// any number. Both read one of integers, if 32 bits hold them.
+function isIntegerEnum(schema: Record<string, unknown>): boolean {
+  return (
     schema.type === 'number' &&
     schema.format === undefined &&
     Array.isArray(schema.enum) &&
     schema.enum.every((value) => value === null || (value | 0) === value)
-  ) {
+  )
+}
+
+// 3.0 requires a `default` to match the `type` beside it. ogen stops at any other,
+// and OpenAPI Generator at some, such as the `"Files"` Elysia writes for an array
+// of files.
+function settle(schema: Record<string, unknown>): void {
+  if (isIntegerEnum(schema)) {
     schema.type = 'integer'
   }
   if (
