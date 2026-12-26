@@ -248,13 +248,14 @@ An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as
 - A description beside the `$ref` of a pair moves around the pair. A `title`, `description`, `example`, or extension of the null branch is dropped when the branches merge.
 - A nullable `type` that only repeats those of the pair beside it is removed.
 
-Some libraries mean to allow null but write a schema that rejects it. These are read as meant:
+Some libraries mean to allow null, or an integer, but write a schema that rejects it. These are read as meant:
 
 - `type: "null"` or `nullable: true` beside a `$ref`, an `allOf`, or a union, as Swashbuckle, tsoa, and OpenAI write a nullable one.
 - An `allOf` of a `$ref` and then `{ type: ["object", "null"] }`, as Hono's Zod OpenAPI writes a nullable reference. With more keywords beside the `type`, as for `User.extend({ ... }).nullable()`, the `allOf` stays, and its `type` and `nullable` are repeated beside it.
 - An `allOf` that ends with `{ type: "null" }`, as swagger-php writes a nullable one.
 - A nullable `enum` without null, such as `{ type: ["string", "null"], enum: ["a"] }`. It gains the null that its `type` names.
 - A `oneOf` of null and a schema that admits null, as ASP.NET writes a `JsonNode?`. Both match null, so it becomes an `anyOf`.
+- A `oneOf` with a plain `"integer"` and a plain `"number"`, as Litestar writes `int | float`. Both match an integer, so it becomes an `anyOf`.
 
 #### Unions
 

@@ -1106,11 +1106,14 @@ function loosen(
   }
   // drf-spectacular writes a nullable JSON field as a `oneOf` of null and `{}`,
   // and ASP.NET a `$ref` to a schema that admits null, such as `JsonNode?`.
-  // Both match null, so the `oneOf` rejects it.
+  // Both match null, so the `oneOf` rejects it, as one of a plain integer and a
+  // plain number, which Litestar writes for `int | float`, rejects an integer.
+  const { oneOf } = out
   if (
-    Array.isArray(out.oneOf) &&
-    (out.oneOf.some(isLoose) ||
-      (out.oneOf.some((branch) => isNullBranch(branch, out)) &&
+    Array.isArray(oneOf) &&
+    (oneOf.some(isLoose) ||
+      ['integer', 'number'].every((type) => oneOf.some((branch) => isPlain(branch, type))) ||
+      (oneOf.some((branch) => isNullBranch(branch, out)) &&
         (schema.oneOf as unknown[]).some((branch) => {
           const ref = getRef(branch)
           const target = ref === undefined ? branch : resolvePointer(ref, ctx)
@@ -1119,7 +1122,7 @@ function loosen(
         })))
   ) {
     if (!isDisjoint(schema.oneOf as unknown[], ctx)) {
-      addAnyOf(out, out.oneOf)
+      addAnyOf(out, oneOf)
       delete out.oneOf
     }
     loose = true

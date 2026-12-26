@@ -904,10 +904,7 @@ describe('downgradeSchemaV31ToV30', () => {
           union(...branches.slice(0, 4), { type: 'array', uniqueItems: true }, { type: 'object' }),
         ).toHaveProperty(key)
       }
-      // An integer matches two branches, so this one rejects it.
-      expect(downgradeSchemaV31ToV30({ oneOf: [...branches, { type: 'integer' }] })).toHaveProperty(
-        'oneOf',
-      )
+      expect(downgradeSchemaV31ToV30({ oneOf: [...branches, { type: 'integer' }] })).toEqual({})
     })
 
     it('drops a union of every type whose arrays and objects hold it, as z.json() writes one', () => {
@@ -1211,9 +1208,15 @@ describe('downgradeSchemaV31ToV30', () => {
         oneOf: [number, { type: 'string' }],
       })
       expect(downgradeSchemaV31ToV30({ anyOf: [number, integer, number] })).toEqual(number)
+      // Litestar writes a `oneOf`, which rejects an integer, as both match it.
+      expect(downgradeSchemaV31ToV30({ oneOf: [integer, number, { type: 'null' }] })).toEqual({
+        ...number,
+        nullable: true,
+      })
+      expect(downgradeSchemaV31ToV30({ not: { oneOf: [integer, number] } })).toEqual({})
       // Each means something else, or says more.
       for (const schema of [
-        { oneOf: [integer, number] },
+        { oneOf: [integer, { ...number, minimum: 1 }] },
         { anyOf: [{ ...integer, format: 'int64' }, number] },
         { anyOf: [integer, { ...number, minimum: 1 }] },
       ]) {
@@ -3010,7 +3013,9 @@ describe('downgradeSchemaV31ToV30', () => {
             // A `$ref` points to these, so only a union of simple types becomes a `oneOf`.
             MaybePet: { anyOf: [{ oneOf: [pet, none] }, none] },
             Counts: { anyOf: [{ oneOf: [{ type: 'integer' }, texts, none] }, none] },
-            Size: { anyOf: [{ oneOf: [{ type: 'integer' }, { type: 'number' }, none] }, none] },
+            Size: {
+              anyOf: [{ oneOf: [{ type: 'integer' }, { type: 'number', minimum: 1 }, none] }, none],
+            },
             Name: { anyOf: [{ oneOf: [texts, { ...texts, minItems: 1 }, none] }, none] },
             Either: { anyOf: [{ oneOf: [pet, text, none] }, none] },
             MaybeId: { anyOf: [{ oneOf: [id, none] }, none] },
@@ -3062,7 +3067,10 @@ describe('downgradeSchemaV31ToV30', () => {
           {
             type: 'number',
             nullable: true,
-            oneOf: [{ type: 'integer', nullable: true }, { type: 'number' }],
+            oneOf: [
+              { type: 'integer', nullable: true },
+              { type: 'number', minimum: 1 },
+            ],
           },
           onlyNull,
         ],
