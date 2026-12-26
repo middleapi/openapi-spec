@@ -189,10 +189,12 @@ We tried 7.29.
 **`csharp`:**
 
 - Does not compile a union with an `enum` in a branch.
+- Does not compile `z.float32()`, from 3.1 too, as it writes the limits as a `decimal`.
 
 **`go`:**
 
 - Does not compile a `default` on a nullable enum, such as `z.enum(["a"]).nullable().default("a")`, or on an object with properties, which fails from 3.1 too. `z.record(z.enum(["a"]), z.string()).default({})` becomes such an object only in 3.0.
+- Does not compile `default: null` on an inline union, such as `z.union([z.string(), z.int()]).nullable().default(null)` or Pydantic's `str | int | None = None`. From 3.1 it does.
 - Does not compile a nullable file, such as `z.file().nullable()`. `z.file().optional()` compiles.
 - Does not compile two named enums that share a value, from 3.1 too. Pass `enumClassPrefix=true`.
 
