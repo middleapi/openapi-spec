@@ -6433,6 +6433,11 @@ describe('downgradeSchemaV31ToV30', () => {
           required: ['A'],
         })),
         [{ ...optional, patternProperties: { '^B$': {} } }, open],
+        // Without a `type`, the closed one takes null too.
+        [
+          { ...optional, type: undefined },
+          { ...B, nullable: true },
+        ],
         [
           { ...optional, nullable: true },
           { ...B, nullable: true },
