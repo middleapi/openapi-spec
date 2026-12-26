@@ -98,8 +98,8 @@ In these, a nullable `$ref` or union also takes any boolean:
 
 - Kubb 4.39 reads the null branch as `never`, so a nullable `$ref` leaves null out. From 3.1 it keeps the null.
 - Kubb 4.39 leaves null out of the type of an array item, and out of a union branch with `nullable: true`.
-- Kubb 5.43 leaves null out of a nullable file. Its Zod plugin also leaves null out of a map value, and makes each object `$ref` in a `oneOf` strict, so a nullable `$ref` rejects keys the schema does not list.
-- Reads an array `const`, such as `["a", "b"]`, as an array of such arrays in Kubb 5.43, and of the string `"a,b"` in Kubb 4.39.
+- Kubb 5.44 leaves null out of a nullable file. Its Zod plugin also leaves null out of a map value, and makes each object `$ref` in a `oneOf` strict, so a nullable `$ref` rejects keys the schema does not list. The plugin also requires a discriminator's tag that has a `default`, from 3.1 too.
+- Reads an array `const`, such as `["a", "b"]`, as an array of such arrays in Kubb 5.44, and of the string `"a,b"` in Kubb 4.39.
 
 ### Modelina 5
 
@@ -160,7 +160,7 @@ We tried 7.29.
 - Rejects every number: `spring`, `go-gin-server`, `go-echo-server`, `haskell-http-client`, `python-fastapi`. `typescript-node` reads each as `{}`, and `go` rejects null.
 - Does not compile: `csharp` with `httpclient` or `restsharp`, `cpp-restsdk`, `cpp-pistache-server`, `typescript-redux-query`, `dart-dio` with `json_serializable`, `scala-sttp4`, `kotlin` with Gson and `generateOneOfAnyOfWrappers`, and `java` with `useOneOfInterfaces`.
 
-**Null in an array item or map value** that is a nullable `$ref` is left out of a map's type in `swift5`, and up to 7.27 out of the types of the TypeScript clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map. `python` also throws on null there in a nullable union of types, such as `z.array(z.union([z.string(), z.number()]).nullable())` or Pydantic's `list[str | float | None]`, which it reads from 3.1. Writing that `oneOf` as an `anyOf` helps, but costs `typescript-fetch` the type. `java` rejects null as an array item there, also when the `$ref` is to a nullable union, and so it does from 3.1. `go` reads null in both, but fails to send it.
+**Null in an array item or map value** that is a nullable `$ref` is left out of a map's type in `swift5`, and up to 7.27 out of the types of the TypeScript clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map. `python` and `go` also throw on null there in a nullable union of types, such as `z.array(z.union([z.string(), z.number()]).nullable())` or Pydantic's `list[str | float | None]`, which they read from 3.1. Writing that `oneOf` as an `anyOf` helps, but costs `typescript-fetch` the type. `java` rejects null as an array item there, also when the `$ref` is to a nullable union, and so it does from 3.1. `go` reads null in a nullable `$ref` in both, but fails to send it.
 
 **`format: byte`**, such as `z.base64()`:
 
