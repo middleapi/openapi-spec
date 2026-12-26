@@ -884,8 +884,14 @@ describe('downgradeSchemaV31ToV30', () => {
       for (const values of [true, {}, text]) {
         expect(key([map(values), text])).toBe('oneOf')
       }
+      // A `$ref` to one of the other types counts as that type.
+      expect(key([ref, { type: 'number' }], text)).toBe('oneOf')
+      expect(key([list(ref), ref, none], { type: 'string', enum: ['a'] })).toBe('oneOf')
       // A value, or null, could match two branches.
       expect(key([pet, ref, text])).toBe('anyOf')
+      expect(key([ref, { type: 'number' }], { type: 'integer' })).toBe('anyOf')
+      expect(key([ref, { type: 'number' }], { type: ['string', 'null'] })).toBe('anyOf')
+      expect(key([ref, { type: 'number' }], { ...text, nullable: true })).toBe('anyOf')
       expect(key([ref, text], {})).toBe('anyOf')
       const nullable = { ...pet, nullable: true } as Schema
       expect(key([ref, text, none], nullable)).toBe('anyOf')
@@ -911,6 +917,7 @@ describe('downgradeSchemaV31ToV30', () => {
       ]
       for (const branch of others) {
         expect(key([pet, branch])).toBe('anyOf')
+        expect(key([pet, ref], branch)).toBe('anyOf')
       }
     })
 
@@ -2452,7 +2459,7 @@ describe('downgradeSchemaV31ToV30', () => {
       // So does a pair whose `$ref` rejects null, which keeps null.
       expect(schemas({ A: pair('B'), B: pair('C'), C: { type: 'string' } })).toEqual({
         A: ref('B'),
-        B: { anyOf: [ref('C'), onlyNull] },
+        B: { oneOf: [ref('C'), onlyNull] },
         C: { type: 'string' },
       })
       // A target with more branches stays a union that holds null itself.
@@ -5175,6 +5182,18 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(key({ anyOf: [text, pet] })).toBe('oneOf')
       expect(key({ anyOf: [pet, text] })).toBe('anyOf')
       expect(key({ anyOf: [text, { type: 'object' }] })).toBe('anyOf')
+      // The same through a `$ref`.
+      const named = { anyOf: [{ $ref: '#/components/schemas/Name' }, { type: 'number' as const }] }
+      expect(key(named, undefined, { Name: text })).toBe('oneOf')
+      const others: OpenAPIV3_1.SchemaObject[] = [
+        texts,
+        { type: 'string', enum: ['a'] },
+        { type: 'string', const: 'a' },
+        { type: 'string', allOf: [...patterns] },
+      ]
+      for (const Name of others) {
+        expect(key(named, undefined, { Name })).toBe('anyOf')
+      }
     })
 
     it('keeps an anyOf for the $refs of its own conversion only', () => {
