@@ -1498,6 +1498,7 @@ function dropBranches(
   } else {
     unwrap(out, key)
   }
+  // The one branch may hold an `allOf` that still waits for the union in it.
   if (Array.isArray(out.allOf)) {
     joinChecks(out)
   }
@@ -1778,9 +1779,6 @@ function mergeNullable(
     delete out[key]
     Object.assign(out, { ...other, ...out })
     return
-  }
-  if (Array.isArray(other.allOf)) {
-    joinChecks(other)
   }
   if (
     typeof other.type === 'string' &&

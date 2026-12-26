@@ -1456,6 +1456,13 @@ describe('downgradeSchemaV31ToV30', () => {
         ...strings,
         type: 'string',
       })
+      // A union of one gives way to its branch before the union in that is done.
+      const typed: OpenAPIV3_1.SchemaObject = { type: 'string', ...strings }
+      expect(downgradeSchemaV31ToV30({ anyOf: [{ allOf: [{ minLength: 1 }, typed] }] })).toEqual({
+        type: 'string',
+        minLength: 1,
+        allOf: [typed],
+      })
     })
 
     it('merges a nullable branch beside null, as Zod writes a nullable nullish value', () => {
