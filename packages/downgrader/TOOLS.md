@@ -145,6 +145,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Fails on `default: null` for a nullable object, such as `z.record(z.string(), z.string()).nullable().default(null)`, or a nullable `$ref`, as Pydantic writes `Optional[User] = None`. From 3.1 it reads one. `ignore_not_implemented` keeps the type and skips only the default.
 - Fails on an `anyOf` with two branches of the same type, such as `z.union([Cat, Dog])` or `z.url().or(z.literal(""))`, from 3.1 too. It reads the `oneOf` of a `z.discriminatedUnion()`.
 - In 3.1, it fails on a `type` list with two types besides `"null"`.
+- Fails on a parameter or URL-encoded form field that is a nullable `$ref` to an array or object. From 3.1 it reads one.
 - Fails on a typed oRPC error, whose two branches differ only in the value of `defined`.
 
 ### OpenAPI Generator
@@ -271,6 +272,7 @@ We tried 7.29.
 
 - Its Zod client calls `.nullable().regex()` for a nullable string with two patterns, such as `z.string().regex(/a/).regex(/b/).nullable()`, so the file it writes throws on import.
 - Does not compile a record of literals of two types, such as `z.record(z.string(), z.literal(["a", 1]))`, or of a nullable `$ref` to an enum, such as `z.record(z.string(), Color.nullable())`. From 3.1 it does.
+- Does not compile a form field that is a nullable `$ref` to an array or object, such as `z.object({ tags: Tags.nullable() })` with a named `Tags`. From 3.1 it does.
 
 ### progenitor 0.17 (3.0 only)
 
