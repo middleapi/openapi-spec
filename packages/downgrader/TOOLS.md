@@ -260,6 +260,10 @@ We tried 7.29.
 - Reads a boolean `const` as any boolean, so it can read a value of a union tagged with `true` and `false` as the wrong object.
 - Reads the `format: binary` that Pydantic's `bytes` becomes as a file, so it throws on the string in a JSON body. From 3.1 it reads the string.
 
+### openapi-to-graphql 3.0 (3.0 only)
+
+- Stops at the null in the `enum` of a nullable enum, and at a nullable `$ref` to an enum. Removing null from each `enum`, and an `enum` left empty, avoids both: it then takes 34 of 56 documents instead of 16.
+
 ### openapi-typescript-codegen 0.32
 
 - Writes the enum of a property under the property's name, so one on a property named `object`, such as `object: z.literal("list")`, does not compile. Pass `--useUnionTypes`.
@@ -270,6 +274,10 @@ We tried 7.29.
 - Leaves null out of a union branch with `nullable: true`, and out of a component with it, except where a bare `$ref` to that component is a property, a parameter, a body or a response.
 - Rejects `openapi: 3.1.2`, so set `3.1.1` to give it 3.1.
 - Escapes the backslash of a `\/` in a `pattern` again, as `z.cidrv4()` writes one, so the file has a syntax error.
+
+### openapi2aspida 0.24
+
+- Writes nothing for the null branch, as in `reply: Reply |  | null`, so a nullable `$ref`, or a nullable union, does not compile. From 3.1 it does, but leaves out each property with a `type` list or a `const`.
 
 ### Orval 8.56
 
