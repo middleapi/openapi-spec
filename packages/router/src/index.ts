@@ -59,14 +59,14 @@ interface TemplateChild<T> extends RouteParam {
 }
 
 interface Node<T> {
-  /** The literal children by their text, once one is not enough. */
-  literals: Map<string, Node<T>> | undefined
-  /** The `endBit` of each text in `literals`. */
-  literalEnds: number
-  /** The text of the only literal child, if there is just one. */
-  literal: string | undefined
-  /** The only literal child, while `literal` holds its text. */
-  literalNode: Node<T> | undefined
+  /**
+   * The texts of the literal children. Lists, not a map, as few nodes have more
+   * than 50, and V8, from Node 26 on, takes 160 to 300 ns to look up a text in a
+   * map that it has not seen before, such as an id.
+   */
+  literals: string[] | undefined
+  /** The literal children, in the order of `literals`. */
+  literalNodes: Node<T>[] | undefined
   /** The children for params with text around them, most specific first. */
   templates: TemplateChild<T>[] | undefined
   param: Node<T> | undefined
@@ -123,9 +123,7 @@ const PARAM = /\{(\+?)([\w-]+)\}/
 /** Nodes are copies of this, which V8 makes in one step, where an object literal adds each key in turn. */
 const EMPTY_NODE: Readonly<Node<never>> = {
   literals: undefined,
-  literalEnds: 0,
-  literal: undefined,
-  literalNode: undefined,
+  literalNodes: undefined,
   templates: undefined,
   param: undefined,
   catchAlls: undefined,
@@ -411,19 +409,14 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
             ? insert((node.templates ??= []), { ...segment, node: { ...EMPTY_NODE } }).node
             : (node.param ??= { ...EMPTY_NODE })
         }
-      } else if (node.literalNode === undefined) {
-        node.literal = segment
-        node.literalNode = child = { ...EMPTY_NODE }
       } else {
-        // The only literal child asked for again moves to a map too, which is rare.
-        if (node.literal !== undefined) {
-          node.literals = new Map<string, Node<T>>().set(node.literal, node.literalNode)
-          node.literalEnds = endBit(node.literal)
-          node.literal = undefined
+        const literals = (node.literals ??= [])
+        const nodes = (node.literalNodes ??= [])
+        let at = literals.indexOf(segment)
+        if (at === -1) {
+          at = literals.push(segment) - 1
         }
-        child = node.literals!.get(segment) ?? { ...EMPTY_NODE }
-        node.literals!.set(segment, child)
-        node.literalEnds |= endBit(segment)
+        child = nodes[at] ??= { ...EMPTY_NODE }
       }
     }
 
@@ -544,12 +537,12 @@ function matchesPattern(expected: Pattern, segment: string): boolean {
 }
 
 /**
- * A bit for the last char of a text. A map is asked only for a text whose bit
- * one of its keys has, as V8, from Node 26 on, takes 160 to 300 ns to look up a
- * text it has not seen before, such as an id. `% 42` gives each lowercase
- * letter its own bit, as `<<` counts modulo 32, and keeps most digits off them,
- * so that `/orders/123` does not look like a path ending in `s`. `| 0` is for an
- * empty text, as the V8 of Node 28 is slow to take `NaN % 42`.
+ * A bit for the last char of a path. `statics` is asked only for a path whose
+ * bit one of its keys of that length has, as a map is slow to look up a text V8
+ * has not seen before. `% 42` gives each lowercase letter its own bit, as `<<`
+ * counts modulo 32, and keeps most digits off them, so that `/orders/123` does
+ * not look like a path ending in `s`. `| 0` is for an empty path, as the V8 of
+ * Node 28 is slow to take `NaN % 42`.
  */
 function endBit(text: string): number {
   return 1 << ((text.charCodeAt(text.length - 1) | 0) % 42)
@@ -606,18 +599,9 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
 
   const segment = segments[index]!
 
-  // Comparing with an only literal is cheaper than hashing the segment. V8 is
-  // slow to compare text with `undefined`, so a node without one skips it.
-  const child =
-    node.literal !== undefined
-      ? segment === node.literal
-        ? node.literalNode
-        : undefined
-      : node.literals !== undefined && node.literalEnds & endBit(segment)
-        ? node.literals.get(segment)
-        : undefined
-  if (child !== undefined) {
-    const route = find(child, segments, index + 1)
+  const at = node.literals?.indexOf(segment) ?? -1
+  if (at !== -1) {
+    const route = find(node.literalNodes![at]!, segments, index + 1)
     if (route !== undefined) {
       return route
     }
