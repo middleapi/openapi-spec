@@ -310,9 +310,8 @@ function convertRequestBody(value: unknown, ctx: Context): unknown {
 
 // 3.1 requires a description, which a summary can stand in for.
 function finishResponse(out: Record<string, unknown>, response: Record<string, unknown>): void {
-  if (out.description === undefined) {
-    out.description = typeof response.summary === 'string' ? response.summary : ''
-  }
+  finishSummary(out, response)
+  out.description ??= ''
 }
 
 function convertResponse(value: unknown, ctx: Context): unknown {
