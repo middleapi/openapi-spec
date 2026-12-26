@@ -16,7 +16,7 @@ const API_100_RESOURCES = createApiV31(100)
 const REFERENCE_DIAMOND = referenceDiamondV31(64)
 const CALLBACK_GRAPH = callbackGraphV31(8)
 const PATH_ITEM_CHAIN = pathItemChainV31(200)
-const SCHEMA_DIAMOND = schemaDiamond(64)
+const SCHEMA_DIAMOND = schemaDiamond(512)
 const CONST_OUTSIDE_ENUM = constOutsideEnum(6000)
 
 describe('downgradeSpecV31ToV30', () => {
@@ -56,7 +56,7 @@ describe('downgradeSchemaV31ToV30', () => {
     downgradeSchemaV31ToV30(ORDER_SCHEMA)
   })
 
-  bench('dereferenced diamond, 64 levels', () => {
+  bench('dereferenced diamond, 512 levels', () => {
     downgradeSchemaV31ToV30(SCHEMA_DIAMOND)
   })
 
