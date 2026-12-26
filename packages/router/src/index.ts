@@ -88,18 +88,11 @@ interface MethodRoutes<T> {
   /**
    * The data of each route whose segments hold no `{`, `/`, or `%` once
    * decoded, by decoded path, kept out of the tree. Keeping the data, not a
-   * route object, makes adding these routes cheaper.
+   * route object, makes adding these routes cheaper. Each length of path has a
+   * map of its own, so that many request paths for routes with params skip
+   * hashing to look there.
    */
-  readonly statics: Map<string, T>
-  /**
-   * A bit for the length and last char of each path in `statics`, so that most
-   * request paths for routes with params skip hashing to look there. The length
-   * picks the number, and the char a bit in it, as `<<` counts modulo 32. The
-   * `% 42` before it gives each lowercase letter its own bit and keeps most
-   * digits off them, so that `/orders/123` does not look like a path ending in
-   * `s`. A length that no static path has is left out, and `&` reads it as 0.
-   */
-  readonly shapes: number[]
+  readonly statics: Map<string, T>[]
 }
 
 /**
@@ -198,8 +191,7 @@ export class Router<T> {
     if (!routes) {
       routes = {
         root: undefined,
-        statics: new Map(),
-        shapes: [],
+        statics: [],
       }
       this.methods.set(method, routes)
     }
@@ -208,9 +200,11 @@ export class Router<T> {
         { path, data, params: undefined },
         1,
       )
-    } else if (!routes.statics.has(key)) {
-      routes.statics.set(key, data)
-      routes.shapes[key.length]! |= 1 << (key.charCodeAt(key.length - 1) % 42)
+    } else {
+      const sameLength = (routes.statics[key.length] ??= new Map())
+      if (!sameLength.has(key)) {
+        sameLength.set(key, data)
+      }
     }
   }
 
@@ -225,24 +219,15 @@ export class Router<T> {
       return undefined
     }
 
-    const { root, statics, shapes } = routes
+    const { root, statics } = routes
     const path = trimTrailingSlash(pathname)
 
     const encoded = path.includes('%')
     const decoded = encoded ? decodePath(path) : path
 
-    // Most paths for routes with params have a length and last char that no
-    // static path has. V8 is slow to read past the end of an array, so a path
-    // longer than every static one skips that.
-    if (
-      decoded.length < shapes.length &&
-      shapes[decoded.length]! & (1 << (decoded.charCodeAt(decoded.length - 1) % 42))
-    ) {
-      const data = statics.get(decoded)
-      // A route's data can be `undefined` too.
-      if (data !== undefined || statics.has(decoded)) {
-        return { data: data as T, params: undefined }
-      }
+    const sameLength = statics[decoded.length]
+    if (sameLength?.has(decoded)) {
+      return { data: sameLength.get(decoded) as T, params: undefined }
     }
 
     if (root === undefined) {
