@@ -61,6 +61,8 @@ interface TemplateChild<T> extends RouteParam {
 interface Node<T> {
   /** The literal children by their text, once one is not enough. */
   literals: Map<string, Node<T>> | undefined
+  /** The `endBit` of each text in `literals`. */
+  literalEnds: number
   /** The text of the only literal child, if there is just one. */
   literal: string | undefined
   /** The only literal child, while `literal` holds its text. */
@@ -88,11 +90,11 @@ interface MethodRoutes<T> {
   /**
    * The data of each route whose segments hold no `{`, `/`, or `%` once
    * decoded, by decoded path, kept out of the tree. Keeping the data, not a
-   * route object, makes adding these routes cheaper. Each length of path has a
-   * map of its own, so that many request paths for routes with params skip
-   * hashing to look there.
+   * route object, makes adding these routes cheaper.
    */
-  readonly statics: Map<string, T>[]
+  readonly statics: Map<string, T>
+  /** The `endBit` of each path in `statics`, by the length of the path. */
+  readonly staticEnds: number[]
 }
 
 /**
@@ -121,6 +123,7 @@ const PARAM = /\{(\+?)([\w-]+)\}/
 /** Nodes are copies of this, which V8 makes in one step, where an object literal adds each key in turn. */
 const EMPTY_NODE: Readonly<Node<never>> = {
   literals: undefined,
+  literalEnds: 0,
   literal: undefined,
   literalNode: undefined,
   templates: undefined,
@@ -191,7 +194,8 @@ export class Router<T> {
     if (!routes) {
       routes = {
         root: undefined,
-        statics: [],
+        statics: new Map(),
+        staticEnds: [],
       }
       this.methods.set(method, routes)
     }
@@ -200,11 +204,9 @@ export class Router<T> {
         { path, data, params: undefined },
         1,
       )
-    } else {
-      const sameLength = (routes.statics[key.length] ??= new Map())
-      if (!sameLength.has(key)) {
-        sameLength.set(key, data)
-      }
+    } else if (!routes.statics.has(key)) {
+      routes.staticEnds[key.length]! |= endBit(key)
+      routes.statics.set(key, data)
     }
   }
 
@@ -219,15 +221,15 @@ export class Router<T> {
       return undefined
     }
 
-    const { root, statics } = routes
+    const { root, statics, staticEnds } = routes
     const path = trimTrailingSlash(pathname)
 
     const encoded = path.includes('%')
     const decoded = encoded ? decodePath(path) : path
 
-    const sameLength = statics[decoded.length]
-    if (sameLength?.has(decoded)) {
-      return { data: sameLength.get(decoded) as T, params: undefined }
+    // `&` reads a length that no static path has as 0.
+    if (staticEnds[decoded.length]! & endBit(decoded) && statics.has(decoded)) {
+      return { data: statics.get(decoded) as T, params: undefined }
     }
 
     if (root === undefined) {
@@ -414,10 +416,14 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
         node.literalNode = child = { ...EMPTY_NODE }
       } else {
         // The only literal child asked for again moves to a map too, which is rare.
-        node.literals ??= new Map<string, Node<T>>().set(node.literal!, node.literalNode)
-        node.literal = undefined
-        child = node.literals.get(segment) ?? { ...EMPTY_NODE }
-        node.literals.set(segment, child)
+        if (node.literal !== undefined) {
+          node.literals = new Map<string, Node<T>>().set(node.literal, node.literalNode)
+          node.literalEnds = endBit(node.literal)
+          node.literal = undefined
+        }
+        child = node.literals!.get(segment) ?? { ...EMPTY_NODE }
+        node.literals!.set(segment, child)
+        node.literalEnds |= endBit(segment)
       }
     }
 
@@ -537,6 +543,18 @@ function matchesPattern(expected: Pattern, segment: string): boolean {
   return typeof expected === 'string' ? segment === expected : matchesParam(expected, segment)
 }
 
+/**
+ * A bit for the last char of a text. A map is asked only for a text whose bit
+ * one of its keys has, as V8, from Node 26 on, takes 160 to 300 ns to look up a
+ * text it has not seen before, such as an id. `% 42` gives each lowercase
+ * letter its own bit, as `<<` counts modulo 32, and keeps most digits off them,
+ * so that `/orders/123` does not look like a path ending in `s`. `| 0` is for an
+ * empty text, as the V8 of Node 28 is slow to take `NaN % 42`.
+ */
+function endBit(text: string): number {
+  return 1 << ((text.charCodeAt(text.length - 1) | 0) % 42)
+}
+
 function trimTrailingSlash(path: string): string {
   return path.endsWith('/') ? path.slice(0, -1) : path
 }
@@ -595,7 +613,9 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
       ? segment === node.literal
         ? node.literalNode
         : undefined
-      : node.literals?.get(segment)
+      : node.literals !== undefined && node.literalEnds & endBit(segment)
+        ? node.literals.get(segment)
+        : undefined
   if (child !== undefined) {
     const route = find(child, segments, index + 1)
     if (route !== undefined) {
