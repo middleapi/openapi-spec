@@ -63,7 +63,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Drops a bare `{ type: "object" }` branch from an `anyOf` in a schema that holds a `readOnly` or `writeOnly` property.
 - Its Zod and Valibot plugins require a discriminator's tag even when it has a `default`.
 - Types each event of a `text/event-stream` as the array of events that a 3.2 `itemSchema` becomes.
-- Does not compile an array in a query with `style: deepObject`, as oRPC writes each one, from 3.1 too.
+- Does not compile an array in a query with `style: deepObject`, as oRPC writes each one, from 3.1 too. Rename the parameter from `v` to `v[]` and give it `style: form`, which oRPC also reads.
 
 ### `@hey-api/openapi-python` 0.0.24
 
@@ -173,6 +173,7 @@ We tried 7.29.
 - `java` does not compile an `anyOf` with a map in a branch, such as `extra` in the 400 response of a Litestar API.
 - `java` with `native` or `jersey3` rejects null in a tuple with a nullable member.
 - `java` does not compile a parameter that is a `$ref` to a string with two patterns, such as a named `z.string().regex(/a/).regex(/b/)`, and `go` and `rust` no `$ref` to one at all. Written inline it compiles.
+- `typescript-fetch` and `python` cannot send an array in a query with `style: deepObject`, as oRPC writes each one, from 3.1 too: the first sends `v=a,b`, and the second takes only a list of lists. Rename the parameter from `v` to `v[]` and give it `style: form`, which oRPC also reads.
 - `java` with `native` does not compile a named string or a record in a query with `style: deepObject`, as oRPC 1.x writes them, from 3.1 too.
 - `go` and `java` with `native` do not compile a union of only strings, such as `z.union([z.ipv4(), z.ipv6()])`, as a whole JSON body. From 3.1 they do.
 - `go`, `java` and `typescript-fetch` do not compile a `multipart/form-data` response, as oRPC 2.0 writes an object with a file, from 3.1 too. Pass `--global-property skipFormModel=false`.
