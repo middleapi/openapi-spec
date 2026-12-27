@@ -2602,10 +2602,7 @@ function finishSchema(
         }
       }
     }
-    out.allOf = [
-      ...(Array.isArray(out.allOf) ? out.allOf : []),
-      convertSchemaRef(input.$ref, ctx, input),
-    ]
+    addAllOf(out, convertSchemaRef(input.$ref, ctx, input))
   }
   if (schema.const !== undefined) {
     out.enum = [clone(schema.const)]
