@@ -2556,6 +2556,10 @@ function isPlainScalar(branch: unknown, ctx: Context): boolean {
 
 // Whether `typescript-fetch` compiles a `oneOf` with this branch beside others,
 // unlike with a date, a set, or an array of unions, such as of the union itself.
+//
+// The Rust client does not compile one with an array of anything, maps, dates, UUIDs
+// or files. But without the `oneOf`, `typescript-fetch` reads the array beside an
+// object as `{}`, and the Java client does not compile a union with a map.
 function isSafeBranch(branch: unknown, ctx: Context): boolean {
   const target = throughRef(branch, ctx)
   if (!isRecord(target) || !ONE_OF_TYPES.has(target.type as string)) {

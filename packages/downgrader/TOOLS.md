@@ -230,6 +230,7 @@ We tried 7.29.
 - Does not compile a nullable file or a union with a file, such as `z.file().nullable()` or `z.union([z.file(), z.url()])`. From 3.1 it does, but the file is a string. `z.file().optional()` compiles.
 - Does not compile a union with a list or map of nullable strings, such as `z.union([z.string(), z.array(z.string().nullable())])`, from 3.1 too.
 - Does not compile an array item or map value that is a nullable named union with a `discriminator`, which oRPC does not write. From 3.1 it does. A `type: "object"` on the union helps, but then `typescript-fetch` does not compile it.
+- Does not compile an operation whose whole response is a date, or a list or map of dates, such as oRPC's `.output(z.iso.datetime())`, unless a parameter is a date too. So it does from 3.1. An object with the date in a property compiles.
 - Does not compile two named enums that share a value, from 3.1 too. Pass `enumClassPrefix=true`.
 - Leaves out a required property of any value that is null, such as `z.unknown()`, from 3.1 too. So it does with `z.json()`, which it sends from 3.1.
 
@@ -279,7 +280,7 @@ We tried 7.29.
 **`rust`:**
 
 - Does not compile a `oneOf` with an array whose `title` has a space.
-- Does not compile a union with a list of maps, dates, UUIDs or anything, such as `z.union([z.string(), z.array(z.any())])`. From 3.1 it compiles, but the union is an empty struct that rejects every value. A `title` on the list helps, such as `z.array(z.any()).meta({ title: "Items" })`.
+- Does not compile a union with a list of maps, dates, UUIDs, files or anything, such as `z.union([z.string(), z.array(z.any())])`. From 3.1 it compiles, but the union is an empty struct that rejects every value. A `title` on the list helps, such as `z.array(z.any()).meta({ title: "Items" })`.
 - Rejects every value of a union of only strings or only numbers, such as `z.union([z.string(), z.enum(["small", "large"])])`, from 3.1 too. `z.string().meta({ examples: ["small", "large"] })` helps. `--openapi-normalizer SIMPLIFY_ANYOF_STRING_AND_ENUM_STRING=true` does not, as only the two values of the enum are left.
 - Rejects every value of a number literal or enum in an array or map, such as `z.array(z.literal(5))`, and in a property of one with a fraction, such as `z.literal(1.5)`, from 3.1 too. It reads `z.literal(5)` in a property only from 3.0.
 - Rejects null in an array or map, such as `z.array(z.string().nullable())`, from 3.1 too.
