@@ -86,7 +86,7 @@ interface Node<T> {
  * segment, or `{+` twice. Few paths have either, so this one test saves the
  * others those in `rejectParams`.
  */
-const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}[^/{]*(?:\/|$))|\{\+[^]*\{\+/
+const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?![^/]*\{))|\{\+[^]*\{\+/
 
 /**
  * Text whose escapes are UTF-8, by the table in RFC 3629, which
@@ -103,7 +103,7 @@ const ENCODED =
  * with groups for the text before it, its `+`, if any, its name, and the text
  * after it.
  */
-const PARAM = /^([^]*?)\{(\+?)([\w-]+)\}([^]*)/
+const PARAM = /^([^]*)\{(\+?)([\w-]+)\}([^]*)/
 
 /** Nodes are copies of this, which V8 makes in one step, where an object literal adds each key in turn. */
 const EMPTY_NODE: Readonly<Node<never>> = {
@@ -378,23 +378,23 @@ function toSegment(text: string, index: number): Pattern {
 }
 
 /**
- * Whether a decoded segment matches a param, with a non-empty value
+ * Whether a decoded segment matches `expected`: a param needs a non-empty value
  * between its texts. It slices nothing, as most segments it checks fail, and
  * skips an empty text, as most params have none around them.
  * `lastIndexOf` from 0 is `startsWith`, but compares many chars at once in V8,
  * which `startsWith` compares one at a time.
  */
-function matchesParam({ before, after }: RouteParam, segment: string): boolean {
+function matchesPattern(expected: Pattern, segment: string): boolean {
+  if (typeof expected === 'string') {
+    return segment === expected
+  }
+
+  const { before, after } = expected
   return (
     segment.length - after.length > before.length &&
     (!before || segment.lastIndexOf(before, 0) === 0) &&
     (!after || segment.endsWith(after))
   )
-}
-
-/** Whether a decoded segment matches `expected`. */
-function matchesPattern(expected: Pattern, segment: string): boolean {
-  return typeof expected === 'string' ? segment === expected : matchesParam(expected, segment)
 }
 
 /**
@@ -446,7 +446,7 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
   }
 
   for (const param of node.params ?? NONE) {
-    const found = matchesParam(param, segment) && find(param.node, segments, index + 1)
+    const found = matchesPattern(param, segment) && find(param.node, segments, index + 1)
     if (found) {
       return found
     }
@@ -485,7 +485,7 @@ function matchesCatchAll<T>(
   // leaves a non-empty value between them unless it takes just one.
   const [param] = patterns
   return last === index
-    ? matchesParam(param, segments[index]!)
+    ? matchesPattern(param, segments[index]!)
     : segments[last]!.endsWith(param.after) && segments[index]!.lastIndexOf(param.before, 0) === 0
 }
 
