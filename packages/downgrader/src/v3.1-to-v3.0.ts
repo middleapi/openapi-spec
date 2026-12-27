@@ -3462,12 +3462,9 @@ function finishUnions(ctx: Context): void {
   // The items of each list in a union.
   const listed = new Set<unknown>()
   for (const { schema, key } of composed) {
-    const branches = schema[key]
-    if (Array.isArray(branches)) {
-      for (const branch of branches) {
-        if (isRecord(branch) && branch.type === 'array') {
-          listed.add(branch.items)
-        }
+    for (const branch of schema[key] as unknown[]) {
+      if (isRecord(branch) && branch.type === 'array') {
+        listed.add(branch.items)
       }
     }
   }
