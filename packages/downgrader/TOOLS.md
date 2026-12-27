@@ -280,7 +280,7 @@ We tried 7.29.
 **`rust`:**
 
 - Does not compile a `oneOf` with an array whose `title` has a space.
-- Does not compile a union with a list of maps, dates, UUIDs, files or anything, such as `z.union([z.string(), z.array(z.any())])`, unless it also has a map. From 3.1, and with a map, it compiles, but the union is an empty struct that rejects every value. A `title` on the list helps, such as `z.array(z.any()).meta({ title: "Items" })`.
+- Does not compile a union with a list of maps, dates, UUIDs, files or anything, such as `z.union([z.string(), z.array(z.any())])`. From 3.1 it compiles, but the union is an empty struct that rejects every value. A `title` on the list helps, such as `z.array(z.any()).meta({ title: "Items" })`.
 - Rejects every value of a union of only strings or only numbers, such as `z.union([z.string(), z.enum(["small", "large"])])`, from 3.1 too. `z.string().meta({ examples: ["small", "large"] })` helps. `--openapi-normalizer SIMPLIFY_ANYOF_STRING_AND_ENUM_STRING=true` does not, as only the two values of the enum are left.
 - Rejects every value of a number literal or enum in an array or map, such as `z.array(z.literal(5))`, and in a property of one with a fraction, such as `z.literal(1.5)`, from 3.1 too. It reads `z.literal(5)` in a property only from 3.0.
 - Rejects null in an array or map, such as `z.array(z.string().nullable())`, from 3.1 too.

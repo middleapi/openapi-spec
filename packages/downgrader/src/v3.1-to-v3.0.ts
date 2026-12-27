@@ -2403,7 +2403,7 @@ function scalarOneOf(out: Record<string, unknown>, ctx: Context, isNearList = fa
   // Rust and Swift clients lose or reject every other value.
   if (
     !(types.has('integer') && types.has('number')) &&
-    !(types.has('object') && !areSafeBranches(oneOf, ctx))
+    !(types.has('object') && !oneOf.every((member) => isSafeBranch(member, ctx)))
   ) {
     delete out.anyOf
     Object.assign(out, { ...notes, ...out, oneOf })
@@ -2457,7 +2457,7 @@ function namedOneOf(
     const branches = anyOf ?? oneOf
     if (
       !Array.isArray(branches) ||
-      !areSafeBranches(branches, ctx) ||
+      !branches.every((branch) => isSafeBranch(branch, ctx)) ||
       !branches.some((branch) => isPlainScalar(branch, ctx))
     ) {
       schemas.delete(input)
@@ -2554,41 +2554,12 @@ function isPlainScalar(branch: unknown, ctx: Context): boolean {
   )
 }
 
-// Whether a union of these different types can be a `oneOf`. The Rust client does
-// not compile one with an array of anything, maps, dates, UUIDs or files, unless it
-// has a `title`. Beside a map, the other clients read the `anyOf` too.
-function areSafeBranches(branches: unknown[], ctx: Context): boolean {
-  return (
-    branches.every((branch) => isSafeBranch(branch, ctx)) &&
-    !(branches.some((branch) => isMap(branch, ctx)) && branches.some(hasLooseItems))
-  )
-
-  function hasLooseItems(branch: unknown): boolean {
-    // Each safe branch is an object.
-    const target = throughRef(branch, ctx) as Record<string, unknown>
-    const items = throughRef(target.items, ctx)
-    return (
-      target.title === undefined &&
-      isRecord(items) &&
-      (isEmptyRecord(items) ||
-        isMap(items, ctx) ||
-        /^(?:binary$|date|uuid$)/.test(String(items.format)))
-    )
-  }
-}
-
-function isMap(schema: unknown, ctx: Context): boolean {
-  const target = throughRef(schema, ctx)
-  return (
-    isRecord(target) &&
-    target.type === 'object' &&
-    target.properties === undefined &&
-    target.allOf === undefined
-  )
-}
-
 // Whether `typescript-fetch` compiles a `oneOf` with this branch beside others,
 // unlike with a date, a set, or an array of unions, such as of the union itself.
+//
+// The Rust client does not compile one with an array of anything, maps, dates, UUIDs
+// or files. But without the `oneOf`, `typescript-fetch` reads the array beside an
+// object as `{}`, and the Java client does not compile a union with a map.
 function isSafeBranch(branch: unknown, ctx: Context): boolean {
   const target = throughRef(branch, ctx)
   if (!isRecord(target) || !ONE_OF_TYPES.has(target.type as string)) {
@@ -3559,7 +3530,7 @@ function joinNamed(named: Map<object, Record<string, unknown>>, ctx: Context): S
   // `z.union([Value, z.array(Value)])`, or a date, the clients read more as it is.
   const canBeOneOf = (branches: unknown[], schema: Record<string, unknown>): boolean => {
     const types = branches.filter((branch) => !isNullBranch(branch, schema))
-    return areSafeBranches(types, ctx) && areDisjoint(types, ctx)
+    return types.every((branch) => isSafeBranch(branch, ctx)) && areDisjoint(types, ctx)
   }
   const places = composed.filter(({ schema, input }) => {
     const branches = schema.anyOf ?? schema.oneOf
