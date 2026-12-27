@@ -5859,12 +5859,31 @@ describe('downgradeSchemaV31ToV30', () => {
         // An `anyOf` that could not become a `oneOf` keeps it too.
         [{ anyOf: [text, cat] }, { anyOf: [ref, dog] }],
         [value, { anyOf: [ref, { type: 'array', items: ref }] }],
+        [{ type: ['boolean', 'number'] }, { anyOf: [ref, { type: 'string', format: 'date' }] }],
       ]) {
         expect(JSON.stringify(convertUse(kept, use))).toContain(JSON.stringify(ref))
       }
+      // Any type at all is no union, also where an empty `allOf` was beside it.
+      const others = ['array', 'boolean', 'null', 'object'].map((type) => ({ type }))
+      expect(convertUse(value, { oneOf: [ref, ...others], allOf: [{}] })).toEqual({})
+      // A named union with a union of its own in a property joins too.
+      const nested = { type: 'object', properties: { a: { type: ['number', 'string'] } } }
+      expect(convertUse({ anyOf: [text, nested] }, { anyOf: [ref, number] })).toHaveProperty(
+        'oneOf.length',
+        3,
+      )
       // And in a union that the named one holds, which would grow without end.
       const self = { anyOf: [text, { type: 'object', properties: { a: { oneOf: [ref, dog] } } }] }
       expect(convertUse(self, { anyOf: [ref, number] })).toEqual({ anyOf: [ref, number] })
+      // And in a union with a `discriminator`, whose `mapping` may name it.
+      const tagged = {
+        oneOf: [ref, { $ref: '#/components/schemas/Cat' }],
+        discriminator: { propertyName: 'claws', mapping: { v: ref.$ref } },
+      }
+      expect(
+        convert({ components: { schemas: { Value: value, Cat: cat, Use: tagged } } } as any)
+          .components!.schemas!.Use,
+      ).toHaveProperty('oneOf.0', ref)
       // And where another `$ref` points into the union.
       const first = { $ref: '#/components/schemas/Use/anyOf/1' }
       expect(

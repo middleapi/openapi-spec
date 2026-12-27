@@ -3525,6 +3525,7 @@ function joinNamed(named: Map<object, Record<string, unknown>>, ctx: Context): S
       Array.isArray(branches) &&
       !isNullBranch(branches[1], schema) &&
       !branchTargets.has(input) &&
+      schema.discriminator === undefined &&
       branches.some(unionOf) &&
       (schema.oneOf !== undefined || canBeOneOf(join(branches), schema))
     )
@@ -3632,8 +3633,8 @@ function finishUnions(ctx: Context): void {
       const branches = schema[key]
       // A pair with null can take the branches of a union in it only now.
       if (
-        joined.has(schema) ||
-        (Array.isArray(branches) && branches.some((branch) => joined.has(branch)))
+        Array.isArray(branches) &&
+        (joined.has(schema) || branches.some((branch) => joined.has(branch)))
       ) {
         finish(schema, input, key)
       }
