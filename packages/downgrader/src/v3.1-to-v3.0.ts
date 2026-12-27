@@ -2442,6 +2442,7 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
       union !== undefined &&
       allOf.length === 1 &&
       isAnnotatedOnly(schema, 'allOf') &&
+      !refTargets.has(input) &&
       !branchTargets.has(input)
     ) {
       copies.set(schema, union)

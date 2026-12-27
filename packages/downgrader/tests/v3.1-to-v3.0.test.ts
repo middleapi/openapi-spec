@@ -5647,17 +5647,19 @@ describe('downgradeSchemaV31ToV30', () => {
         { anyOf: [text, { type: 'object', properties: { owner: { description: 'd', allOf } } }] },
         { description: 'd', allOf },
       ])
-      const schemas = convert({
-        components: {
-          schemas: {
-            Owner: { anyOf: [pet, text] },
-            Described: use,
-            Use: { $ref: '#/components/schemas/Described', description: 'e' },
+      for (const described of [use, { description: 'd', allOf }]) {
+        const schemas = convert({
+          components: {
+            schemas: {
+              Owner: { anyOf: [pet, text] },
+              Described: described,
+              Use: { $ref: '#/components/schemas/Described', description: 'e' },
+            },
           },
-        },
-      }).components?.schemas
-      expect(schemas?.Owner).toEqual({ anyOf: [pet, text] })
-      expect(schemas?.Described).toEqual({ description: 'd', allOf })
+        }).components?.schemas
+        expect(schemas?.Owner).toEqual({ anyOf: [pet, text] })
+        expect(schemas?.Described).toEqual({ description: 'd', allOf })
+      }
     })
 
     it('keeps an anyOf for the $refs of its own conversion only', () => {
