@@ -218,8 +218,8 @@ function rejectParams(path: string): void {
 
 /**
  * Creates a test of whether a request path can match a route under `prefix`,
- * such as one of a lazy router, to know when to load it. Segments after the
- * prefix, or from its catch-all param on, are not checked.
+ * such as one of a lazy router, to know when to load it. Nothing after the
+ * prefix, or after the start of its catch-all param, is checked.
  *
  * @throws {TypeError} if `prefix` has more than one param in a segment, more
  *   than one catch-all param, or a param name other than ASCII letters,
@@ -229,9 +229,9 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   if (UNUSUAL_BRACE.test(prefix)) {
     rejectParams(prefix)
   }
-  // The prefix's first segments that read the same decoded, none of them a param
-  // or empty, so a path without a `%` has to start with them.
-  const text = /^(?:\/[^/%{]+(?![^/]))*/.exec(prefix)![0]
+  // The prefix up to its first `{` or `%`, but for a slash at the end, which a
+  // path may lack. A path without a `%` has to start with it.
+  const text = /^([^%{]*[^%/{])?/.exec(prefix)![0]
   const head = split(prefix).map(toSegment)
 
   // oRPC tests each pending lazy router's prefix on every request, so the cheap
