@@ -2415,8 +2415,9 @@ function exclusiveType(branch: unknown, ctx: Context): unknown {
 // The same for a union that a `$ref` points to, as Zod writes a named one, which
 // OpenAPI Generator writes as an empty class in TypeScript, Rust and Swift. It
 // stays where the `oneOf` makes a client that does not compile: in NSwag when an
-// `allOf` holds a `$ref` to it, as a `$ref` with siblings becomes, or when it has
-// no plain branch to go first, and in `typescript-fetch` when a branch is not safe.
+// `allOf` holds a `$ref` to it, or when it has no plain branch to go first, and in
+// `typescript-fetch` when a branch is not safe. A `$ref` with only a description or
+// the like, which is an `allOf` by now, gets a copy of the `oneOf` instead.
 function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context): void {
   for (const [input, { anyOf }] of schemas) {
     if (
@@ -2430,9 +2431,25 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
   if (schemas.size === 0) {
     return
   }
-  // The members of each `allOf`, and what their `$ref`s lead to, which joins the
-  // set while it is read.
-  const members = new Set(composed.flatMap(({ schema }) => schema.allOf))
+  // `members` gets what the `$ref`s in it lead to while it is read.
+  const copies = new Map<Record<string, unknown>, Record<string, unknown>>()
+  const members = new Set<unknown>()
+  for (const { schema, input } of composed) {
+    const allOf = Array.isArray(schema.allOf) ? schema.allOf : []
+    const ref = getRef(allOf[0])
+    const union = ref === undefined ? undefined : schemas.get(resolvePointer(ref, ctx) as object)
+    if (
+      union !== undefined &&
+      allOf.length === 1 &&
+      isAnnotatedOnly(schema, 'allOf') &&
+      !refTargets.has(input) &&
+      !branchTargets.has(input)
+    ) {
+      copies.set(schema, union)
+    } else {
+      allOf.forEach((member) => members.add(member))
+    }
+  }
   for (const member of members) {
     const ref = isRecord(member) ? getRef(member) : undefined
     if (ref !== undefined) {
@@ -2447,6 +2464,11 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
       const oneOf = schema.oneOf as unknown[]
       const first = oneOf.findIndex((branch) => isPlainScalar(branch, ctx))
       oneOf.unshift(...oneOf.splice(first, 1))
+    }
+  }
+  for (const [schema, union] of copies) {
+    if (exclusiveUnions.has(union)) {
+      copyTarget(schema, union)
     }
   }
 }
@@ -3359,6 +3381,17 @@ function settle(schema: Record<string, unknown>): void {
   }
 }
 
+// Puts a copy of `target` in place of the `allOf` that holds a `$ref` to it.
+function copyTarget(schema: Record<string, unknown>, target: Record<string, unknown>): void {
+  delete schema.allOf
+  Object.assign(schema, { ...(clone(target) as object), ...schema })
+  // The two may not fit together, as in one schema of the input.
+  if (schema.readOnly === true) {
+    delete schema.writeOnly
+  }
+  settle(schema)
+}
+
 // OpenAPI Generator reads a component that only adds to a `$ref` to a string,
 // number, boolean or array, such as a described id of another id, as anything. So
 // it becomes a copy of that. Two enums with the same values break its Go client.
@@ -3381,13 +3414,7 @@ function copyTargets(inputs: unknown, ctx: Context): void {
       target.enum === undefined &&
       hasOnly(schema, (key) => key === 'allOf' || isAnnotation(key) || target[key] === undefined)
     ) {
-      delete schema.allOf
-      Object.assign(schema, { ...(clone(target) as object), ...schema })
-      // The two may not fit together, as in one schema of the input.
-      if (schema.readOnly === true) {
-        delete schema.writeOnly
-      }
-      settle(schema)
+      copyTarget(schema, target)
     }
   }
 }

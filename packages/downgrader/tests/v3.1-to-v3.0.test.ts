@@ -1292,14 +1292,14 @@ describe('downgradeSchemaV31ToV30', () => {
         oneOf: [numbers, onlyNull],
       })
       // NSwag gives a property a type it never defines when an `allOf` holds a
-      // `$ref` to the `oneOf`, as a `$ref` with siblings becomes.
+      // `$ref` to the `oneOf`.
       const schemas = convert({
         components: {
           schemas: {
             Referenced: { type: ['string', 'number'] },
             Named: { type: ['string', 'number'] },
             Holder: {
-              properties: { a: { $ref: '#/components/schemas/Referenced', description: 'd' } },
+              properties: { a: { $ref: '#/components/schemas/Referenced', minLength: 1 } },
             },
           },
         },
@@ -5528,9 +5528,8 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(key({ anyOf: [{ type: 'number' }, { type: 'string', enum: ['a'] }] })).toBe('oneOf')
       expect(key(union, { anyOf: [ref, { type: 'null' }] })).toBe('oneOf')
       // NSwag gives such a `$ref` a type it never defines.
-      expect(key(union, { items: { ...ref, description: 'd' } })).toBe('anyOf')
-      expect(key(union, { description: 'd', anyOf: [ref, { not: {} }] })).toBe('anyOf')
-      expect(key({ ...union, nullable: true } as any, { ...ref, description: 'd' })).toBe('anyOf')
+      expect(key(union, { items: { ...ref, minLength: 1 } })).toBe('anyOf')
+      expect(key(union, { allOf: [ref, { minLength: 1 }] })).toBe('anyOf')
       const alias = { $ref: '#/components/schemas/Alias', description: 'd' }
       expect(key(union, alias, { Alias: ref })).toBe('anyOf')
       const literal: OpenAPIV3_1.SchemaObject = { type: 'string', enum: ['a'] }
@@ -5591,6 +5590,59 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(schemas?.Owner).toEqual({ oneOf: [text, list, pet] })
       expect(schemas?.Limit).toEqual({ oneOf: [limit, all] })
       expect(schemas?.Id).toEqual({ oneOf: [limit, text] })
+    })
+
+    it('copies such a oneOf to where a $ref to it has a description', () => {
+      const pet: OpenAPIV3_1.SchemaObject = { type: 'object', properties: { name: {} } }
+      const text: OpenAPIV3_1.SchemaObject = { type: 'string' }
+      const ref = { $ref: '#/components/schemas/Owner' }
+      const use = { ...ref, description: 'd' }
+      const convertUses = (
+        owner: OpenAPIV3_1.SchemaObject,
+        uses: Record<string, OpenAPIV3_1.SchemaObject>,
+      ): unknown[] => {
+        const { Owner, Uses } = convert({
+          components: { schemas: { Owner: owner, Uses: { properties: uses } } },
+        }).components!.schemas! as any
+        return [Owner, ...Object.values(Uses.properties)]
+      }
+      const oneOf = [text, pet]
+      const owner = { description: 'o', anyOf: [pet, text] }
+      expect(convertUses(owner, { a: use, b: ref, c: { type: 'array', items: use } })).toEqual([
+        { description: 'o', oneOf },
+        { description: 'd', oneOf },
+        ref,
+        { type: 'array', items: { description: 'd', oneOf } },
+      ])
+      expect(convertUses(owner, { a: { description: 'd', anyOf: [ref, { not: {} }] } })).toEqual([
+        { description: 'o', oneOf },
+        { description: 'd', oneOf },
+      ])
+      const read = { title: 'Owner', readOnly: true, anyOf: [pet, text] }
+      expect(convertUses(read, { a: { ...ref, writeOnly: true } })).toEqual([
+        { title: 'Owner', readOnly: true, oneOf },
+        { title: 'Owner', readOnly: true, oneOf },
+      ])
+      // The `anyOf` stays where the `$ref` does.
+      const allOf = [ref]
+      const lists: OpenAPIV3_1.SchemaObject = { anyOf: [pet, { type: 'array', items: {} }] }
+      expect(convertUses(lists, { a: use })).toEqual([lists, { description: 'd', allOf }])
+      expect(convertUses(owner, { a: use, b: { ...ref, minLength: 1 } })).toEqual([
+        owner,
+        { description: 'd', allOf },
+        { minLength: 1, allOf },
+      ])
+      const schemas = convert({
+        components: {
+          schemas: {
+            Owner: { anyOf: [pet, text] },
+            Described: use,
+            Use: { $ref: '#/components/schemas/Described', description: 'e' },
+          },
+        },
+      }).components?.schemas
+      expect(schemas?.Owner).toEqual({ anyOf: [pet, text] })
+      expect(schemas?.Described).toEqual({ description: 'd', allOf })
     })
 
     it('keeps an anyOf for the $refs of its own conversion only', () => {
