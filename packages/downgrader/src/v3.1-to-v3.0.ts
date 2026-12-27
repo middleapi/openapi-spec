@@ -3511,13 +3511,22 @@ function joinNamed(named: Map<object, Record<string, unknown>>, ctx: Context): S
     const ref = getRef(branch)
     return ref === undefined ? undefined : unions.get(resolvePointer(ref, ctx))
   }
+  const join = (branches: unknown[]): unknown[] =>
+    branches.flatMap((branch) => unionOf(branch) ?? [branch])
+  // An `anyOf` that stays one gains little. Beside an array of the union, as in
+  // `z.union([Value, z.array(Value)])`, or a date, the clients read more as it is.
+  const canBeOneOf = (branches: unknown[], schema: Record<string, unknown>): boolean => {
+    const types = branches.filter((branch) => !isNullBranch(branch, schema))
+    return types.every((branch) => isSafeBranch(branch, ctx)) && areDisjoint(types, ctx)
+  }
   const places = composed.filter(({ schema, input }) => {
     const branches = schema.anyOf ?? schema.oneOf
     return (
       Array.isArray(branches) &&
       !isNullBranch(branches[1], schema) &&
       !branchTargets.has(input) &&
-      branches.some(unionOf)
+      branches.some(unionOf) &&
+      (schema.oneOf !== undefined || canBeOneOf(join(branches), schema))
     )
   })
   // Not one that holds such a place itself, which could then grow without end.
@@ -3529,7 +3538,7 @@ function joinNamed(named: Map<object, Record<string, unknown>>, ctx: Context): S
   }
   for (const { schema } of places) {
     const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
-    schema[key] = (schema[key] as unknown[]).flatMap((branch) => unionOf(branch) ?? [branch])
+    schema[key] = join(schema[key] as unknown[])
   }
   return schemas
 }

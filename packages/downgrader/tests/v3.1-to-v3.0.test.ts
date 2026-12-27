@@ -3313,7 +3313,7 @@ describe('downgradeSchemaV31ToV30', () => {
       MaybeId: { anyOf: [id, onlyNull] },
       IdOrText: {
         type: 'object',
-        properties: { a: { oneOf: [text, { type: 'integer' }, onlyNull] } },
+        properties: { a: { oneOf: [{ anyOf: [id, text] }, onlyNull] } },
       },
       Any: { anyOf: [missing, text, onlyNull] },
       Texts: {
@@ -5834,11 +5834,8 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(convertUse(value, { oneOf: [cat, { ...ref, description: 'd' }] })).toEqual({
         oneOf: [cat, text, number],
       })
-      expect(convertUse({ anyOf: [text, cat] }, { anyOf: [ref, dog] })).toEqual({
-        anyOf: [text, cat, dog],
-      })
-      expect(convertUse({ anyOf: [text, cat, { type: 'null' }] }, { anyOf: [ref, dog] })).toEqual({
-        anyOf: [text, cat, dog, onlyNull],
+      expect(convertUse({ anyOf: [text, cat] }, { oneOf: [ref, dog] })).toEqual({
+        oneOf: [text, cat, dog],
       })
       // Null comes last, and an integer is a number.
       const primitive = { type: ['boolean', 'integer', 'null', 'number', 'string'] }
@@ -5859,11 +5856,14 @@ describe('downgradeSchemaV31ToV30', () => {
         [{ type: ['integer', 'string'], oneOf: [cat, text] }, { oneOf: [ref, dog] }],
         [{ oneOf: [text, { type: ['number', 'null'] }] }, { oneOf: [ref, cat] }],
         [{ oneOf: [text, { type: 'null' }, { type: 'null' }] }, { oneOf: [ref, cat] }],
+        // An `anyOf` that could not become a `oneOf` keeps it too.
+        [{ anyOf: [text, cat] }, { anyOf: [ref, dog] }],
+        [value, { anyOf: [ref, { type: 'array', items: ref }] }],
       ]) {
         expect(JSON.stringify(convertUse(kept, use))).toContain(JSON.stringify(ref))
       }
       // And in a union that the named one holds, which would grow without end.
-      const self = { anyOf: [text, { type: 'object', properties: { a: { anyOf: [ref, dog] } } }] }
+      const self = { anyOf: [text, { type: 'object', properties: { a: { oneOf: [ref, dog] } } }] }
       expect(convertUse(self, { anyOf: [ref, number] })).toEqual({ anyOf: [ref, number] })
       // And where another `$ref` points into the union.
       const first = { $ref: '#/components/schemas/Use/anyOf/1' }
