@@ -195,7 +195,7 @@ We tried 7.29.
 - `python` matches a property's `pattern` only from the start of the text, so it rejects `a@b` for `z.string().includes("@")`, from 3.1 too. `z.string().regex(/.*@/)` helps.
 - `python` throws on a list or map of a union of types when it is a branch of another union, such as `z.union([z.string(), z.array(z.union([z.string(), z.number()]))])`, from 3.1 too. It also throws on a tuple of several types as such a branch, but reads that one from 3.1.
 - `python` reads a list of objects of several kinds when it is a branch of another union, such as `z.union([z.string(), z.array(z.discriminatedUnion("type", [Text, Image]))])`, but sends keys of its own wrapper class, such as `"oneof_schema_1_validator"`, for each object, from 3.1 too.
-- `rust` and `go` do not compile an array item or map value that is a described `$ref` to an array or map, such as `z.array(Tags.describe("a"))`, where `Tags` is a named array. `kotlin` does not compile the map value. In 3.1, only the map value fails.
+- `rust` and `go` do not compile an array item or map value that is a described `$ref` to an array or map, such as `z.array(Tags.describe("a"))`, where `Tags` is a named array. `kotlin` does not compile the map value. `java` compiles neither an array nor a map of a described `$ref` to a named `z.int()`. In 3.1, only the map value fails.
 - `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response, nor an array or map of it, nor an array of it in a query.
 - `php` throws on an array or map of a described `$ref` to an object or enum, such as `z.array(User.describe("a"))`, from 3.1 only on the map. `rust-server` writes no code for such an array.
 
@@ -272,6 +272,7 @@ We tried 7.29.
 
 - Does not compile a `oneOf` with an array whose `title` has a space.
 - Does not compile a union with a list of maps, dates, UUIDs or anything, such as `z.union([z.string(), z.array(z.any())])`. From 3.1 it compiles, but the union is an empty struct that rejects every value. A `title` on the list helps, such as `z.array(z.any()).meta({ title: "Items" })`.
+- Rejects every value of a union of only strings or only numbers, such as `z.union([z.string(), z.enum(["small", "large"])])`, from 3.1 too. `z.string().meta({ examples: ["small", "large"] })` helps. `--openapi-normalizer SIMPLIFY_ANYOF_STRING_AND_ENUM_STRING=true` does not, as only the two values of the enum are left.
 - Rejects every value of a number literal or enum in an array or map, such as `z.array(z.literal(5))`, and in a property of one with a fraction, such as `z.literal(1.5)`, from 3.1 too. It reads `z.literal(5)` in a property only from 3.0.
 - Rejects null in an array or map, such as `z.array(z.string().nullable())`, from 3.1 too.
 
