@@ -162,7 +162,7 @@ We tried 7.29.
 - Rejects every number: `spring`, `kotlin-spring`, `go-gin-server`, `go-echo-server`, `haskell-http-client`, `python-fastapi`, `kotlin`. `typescript-node` and `php` read each as `{}`.
 - Does not compile: `dart`, `csharp` with `httpclient` or `restsharp`, `cpp-restsdk`, `cpp-pistache-server`, `typescript-redux-query`, `dart-dio` with `json_serializable`, `scala-sttp4`, `kotlin` with Gson and `generateOneOfAnyOfWrappers`, and `java` with `useOneOfInterfaces`.
 
-**Null in an array item or map value** that is a nullable `$ref` is left out of a map's type in `swift5`, and up to 7.27 out of the types of the TypeScript clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map. `python` and `go` also throw on null there in a nullable union of types, such as `z.array(z.union([z.string(), z.number()]).nullable())` or Pydantic's `list[str | float | None]`, which they read from 3.1. Writing that `oneOf` as an `anyOf` helps, but costs `typescript-fetch` the type. `java` rejects null as an array item there, also when the `$ref` is to a nullable union, and so it does from 3.1. `go` reads null in an array or map of a nullable `$ref` to an object or enum, but fails to send it. From 3.1 it sends it.
+**Null in an array item or map value** that is a nullable `$ref` is left out of a map's type in `swift5`, and up to 7.27 out of the types of the TypeScript clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map. `python` and `go` also throw on null there in a nullable union of types, such as `z.array(z.union([z.string(), z.number()]).nullable())` or Pydantic's `list[str | float | None]`, which they read from 3.1. Writing that `oneOf` as an `anyOf` helps, but costs `typescript-fetch` the type. `java` rejects null as an array item there, also when the `$ref` is to a nullable union, and so it does from 3.1. `go` reads null in an array or map of a nullable `$ref` to an object, an enum, or a union without a `discriminator`, but fails to send it. From 3.1 it sends it.
 
 **`format: byte`**, such as `z.base64()`:
 
@@ -201,7 +201,7 @@ We tried 7.29.
 - Does not compile a union with an `enum` in a branch.
 - Does not compile a union of two arrays or two maps, such as `z.union([z.array(z.string()), z.array(z.number())])`, from 3.1 too.
 - Does not compile a union of two strings, such as `z.union([z.ipv4(), z.ipv6()])` or `z.union([z.file(), z.url()])`, from 3.1 too.
-- Throws on every value of an array item or map value that is a nullable named tagged union, such as `z.array(Pet.nullable())`, where `Pet` is a named `z.discriminatedUnion()`. With a `discriminator`, which oRPC does not write, it does not compile. From 3.1 it reads the first and compiles both.
+- Reads an array item or map value that is a nullable named tagged union, such as `z.array(Pet.nullable())`, where `Pet` is a named `z.discriminatedUnion()`, as one class with the fields of every branch, so it rejects all tags but one. With a `discriminator`, which oRPC does not write, it does not compile. From 3.1 it reads the first and compiles both.
 - Does not compile a nullable union as the `.catchall()` of an object with properties. From 3.1 it does.
 - Does not compile `z.float32()`, from 3.1 too, as it writes the limits as a `decimal`.
 - Sends the C# names of an enum in an array or map, such as `Cat` for `"cat"` or `NUMBER_1` for `1`, and throws on a value that is no C# name, such as `"a-b"`. So it does from 3.1.
