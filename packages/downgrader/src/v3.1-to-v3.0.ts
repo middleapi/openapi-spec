@@ -1490,7 +1490,7 @@ function dropBranches(
     const isNull = isNullBranch(branch, out)
     const group = isNull ? nulls : others
     // oRPC 1.x writes a file with several media types as an `anyOf` of strings,
-    // which all become the same. A `oneOf` rejects a value that two branches
+    // which all become the same binary string. A `oneOf` rejects a value that two branches
     // match. Comparing only neighbors keeps the cost linear, and `distinct` finds
     // plain ones further apart.
     if (key === 'oneOf' || !isSameBranch(group.at(-1), branch)) {
@@ -2176,8 +2176,9 @@ function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void 
     }
   }
   if (result.length > 1) {
-    // As Zod writes `'a' | 'b' | number`, and utoipa the unit variants of a Rust
-    // enum beside its other variants. `scalarOneOf` can make a `oneOf` of it.
+    // The union has other types too, as Zod writes `'a' | 'b' | number`, and utoipa
+    // the unit variants of a Rust enum beside its other variants. `scalarOneOf`
+    // can turn it into a `oneOf`.
     out[key] = result
   } else {
     delete out[key]
