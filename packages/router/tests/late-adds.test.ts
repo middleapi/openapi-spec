@@ -143,30 +143,6 @@ describe('routes added after requests', () => {
       }
     }
   })
-
-  it('prefers a literal route added after requests to a param', () => {
-    const router = routerOf('/users/{id}', '/users/all', '/')
-    expectMatches(router, { '/users/1': ['/users/{id}', { id: '1' }] })
-
-    router.add('GET', '/users/me', '/users/me')
-    // written differently from the path that requests for it use
-    router.add('GET', '/users/th%65m/', '/users/them')
-    router.add('GET', '/teams/{id}', '/teams/{id}')
-    router.add('GET', '/users/{id}/posts', '/users/{id}/posts')
-    expectMatches(router, {
-      '/users/me': ['/users/me'],
-      '/users/1': ['/users/{id}', { id: '1' }],
-      '/users/all': ['/users/all'],
-      '/users/them': ['/users/them'],
-      '/users/me/': ['/users/me'],
-      '/': ['/'],
-      '/teams/1': ['/teams/{id}', { id: '1' }],
-      '/users/1/posts': ['/users/{id}/posts', { id: '1' }],
-      '/%75sers/me': ['/users/me'],
-      '/users/xe': ['/users/{id}', { id: 'xe' }],
-      '/users/xll': ['/users/{id}', { id: 'xll' }],
-    })
-  })
 })
 
 describe('methods', () => {

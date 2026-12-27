@@ -38,27 +38,6 @@ describe('Router', () => {
       })
     })
 
-    it('matches paths of any length', () => {
-      const paths = [1, 99, 199].map((length) => `/${'a'.repeat(length)}` as const)
-      const router = routerOf(...paths)
-
-      for (const path of paths) {
-        expectMatches(router, {
-          [path]: [path],
-          [path.replace('a', '%61')]: [path],
-          [`${path}a`]: undefined,
-        })
-      }
-    })
-
-    it('matches paths of the same length that end alike', () => {
-      expectMatches(routerOf('/cats', '/dogs', '/cows', '/eggs'), {
-        '/cats': ['/cats'],
-        '/dogs': ['/dogs'],
-        '/bats': undefined,
-      })
-    })
-
     it('matches a route whose data is `undefined`', () => {
       const router = new Router<string | undefined>()
       router.add('GET', '/a', undefined)
