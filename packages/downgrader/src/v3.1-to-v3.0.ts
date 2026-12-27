@@ -805,8 +805,9 @@ function convertAdditional(value: unknown, ctx: Context): unknown {
 
 // 3.0 lacks `patternProperties`. Each value matches the schema of a pattern, or
 // `additionalProperties`, which is anything when it is missing, unless a pattern
-// matches every name: `.*`, as TypeBox writes a record, or the empty one, which
-// ArkType writes beside others, and which then holds for each value.
+// matches every name: `[\s\S]*`, as TypeBox writes a record, `.*`, as it did
+// before 1.4.13, or the empty one, which ArkType writes beside others, and which
+// then holds for each value.
 function convertPatternProperties(
   patternProperties: Record<string, unknown>,
   additional: unknown,
@@ -828,7 +829,7 @@ function convertPatternProperties(
 }
 
 // `.` matches no line break, so a name that holds one had no schema to match.
-const MATCHES_ALL = /^(?:\^?(?:\.\*|\(\.\*\))\$?)?$/
+const MATCHES_ALL = /^(?:\^?(?:\.\*|\(\.\*\)|\[\\s\\S\]\*)\$?)?$/
 
 function loosened(out: object): object {
   LOOSE.add(out)
