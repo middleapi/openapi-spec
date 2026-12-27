@@ -2353,12 +2353,27 @@ function scalarOneOf(out: Record<string, unknown>, ctx: Context): void {
       members.push(branch)
     }
   }
+  // A plain object, such as Pydantic's `dict`, gets the `additionalProperties: true`
+  // that it has anyway. Without it the Java client also reads a string as one, which
+  // then matches two branches. Not beside a list, since the Rust client does not
+  // compile a `oneOf` with a list of anything.
+  const hasList = members.some(
+    (member) => (throughRef(member, ctx) as Record<string, unknown> | undefined)?.type === 'array',
+  )
   // Effect writes null twice for a nullish value, which the `oneOf` takes
   // once, since null would match both.
   const oneOf: unknown[] = []
   const types = new Set<unknown>()
   let nullable = false
-  for (const member of members) {
+  for (let member of members) {
+    if (
+      !hasList &&
+      isRecord(member) &&
+      isAnnotatedOnly(member, 'type') &&
+      member.type === 'object'
+    ) {
+      member = { ...member, additionalProperties: true }
+    }
     if (isNullBranch(member, out)) {
       if (nullable) {
         continue
@@ -2378,7 +2393,7 @@ function scalarOneOf(out: Record<string, unknown>, ctx: Context): void {
   // Rust and Swift clients lose or reject every other value.
   if (
     !(types.has('integer') && types.has('number')) &&
-    !(types.has('object') && !members.every((member) => isSafeBranch(member, ctx)))
+    !(types.has('object') && !oneOf.every((member) => isSafeBranch(member, ctx)))
   ) {
     delete out.anyOf
     Object.assign(out, { ...notes, ...out, oneOf })
