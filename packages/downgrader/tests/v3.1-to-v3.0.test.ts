@@ -4319,6 +4319,15 @@ describe('downgradeSchemaV31ToV30', () => {
         anyOf: [ref, string],
       },
     )
+    // Two described ones, which differ until each gives way to its bare `$ref`.
+    expect(
+      downgradeSchemaV31ToV30({
+        anyOf: [
+          { ...ref, description: 'a' },
+          { ...ref, description: 'b' },
+        ],
+      }),
+    ).toEqual(ref)
     // A file named `string`.
     const file = { anyOf: [string, number, { $ref: 'string' }] }
     expect(downgradeSchemaV31ToV30(file)).toEqual(file)
