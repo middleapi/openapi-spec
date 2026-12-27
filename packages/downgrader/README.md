@@ -177,7 +177,7 @@ Schema Objects inside the document convert as in [Schema](#schema-downgradeschem
 
 #### Limitations
 
-- **Repeated targets:** a target that replaces several `$ref`s is the same object at each of them, so a Path Item referenced twice repeats its `operationId`s, and a YAML dump writes an alias. Where a target refers back to itself, that inner reference becomes `{}`, or is removed where `{}` is not valid.
+- **Repeated targets:** a target that replaces several `$ref`s is the same object at each of them, so a Path Item referenced twice repeats its `operationId`s, and a YAML dump writes an alias, unless js-yaml gets `noRefs: true` or `yaml` gets `aliasDuplicateObjects: false`. Where a target refers back to itself, that inner reference becomes `{}`, or is removed where `{}` is not valid.
 - **Left as written:** Links and discriminator `mapping` values that point into a removed part, and Links that name a webhook operation by `operationId`.
 - **Files in a form:** an empty schema for a `multipart` part is a file in 3.1, but libraries write a part of any value the same way, so it stays empty. Name the `contentType` of the file in `encoding` to have it become a [binary string](#schema-downgradeschemav31tov30).
 - **Mutual TLS:** a requirement that uses only mutual TLS becomes `{}`, so 3.0 tools read its operation as needing no security. One that pairs it with another scheme asks for that scheme alone.
