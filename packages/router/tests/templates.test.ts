@@ -103,7 +103,6 @@ describe('params with text around them in a segment', () => {
 
     expectMatches(router, {
       '/f/me.json': ['/f/me.json'],
-      // braces keep a literal out of the static paths, so it ranks in the tree
       '/f/{}.json': ['/f/{}.json'],
       '/f/you.json': ['/f/{name}.json', { name: 'you' }],
       '/f/you.xn': ['/f/{a}n', { a: 'you.x' }],

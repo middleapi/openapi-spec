@@ -45,7 +45,6 @@ describe('priority', () => {
       '/r/a': ['/r/a'],
       '/r/b': ['/r/{id}', { id: 'b' }],
       '/r/b/1': ['/r/b/{x}', { x: '1' }],
-      // `b` beats `{id}` in the tree, not only among static paths
       '/r/b/e': ['/r/b/{x}', { x: 'e' }],
       '/r/c/d': ['/r/c/d'],
       '/r/c/e': ['/r/{id}/e', { id: 'c' }],
@@ -120,6 +119,8 @@ describe('duplicates', () => {
     router.add('GET', '/b/%7B%7D', 'second')
     router.add('GET', '/g/{+p}/{a}', 'first')
     router.add('GET', '/g/{+q}/{b}', 'second')
+    router.add('GET', '/', 'first')
+    router.add('GET', '/', 'second')
 
     expectMatches(router, {
       '/a/1': ['first', { x: '1' }],
@@ -130,6 +131,7 @@ describe('duplicates', () => {
       '/st%61tic': ['first'],
       '/b/{}': ['first'],
       '/g/1/2': ['first', { p: '1', a: '2' }],
+      '/': ['first'],
     })
   })
 
@@ -143,6 +145,7 @@ describe('duplicates', () => {
       '/{a}/%7B+b%7D',
       '/d/%7Bx%7D.json',
       '/d/{x}.json',
+      '/e/{+x}/%7By%7D',
     )
 
     expectMatches(router, {
@@ -156,6 +159,8 @@ describe('duplicates', () => {
       '/d/{x}.json': ['/d/%7Bx%7D.json'],
       '/d/%7Bx%7D.json': ['/d/%7Bx%7D.json'],
       '/d/1.json': ['/d/{x}.json', { x: '1' }],
+      '/e/1/{y}': ['/e/{+x}/%7By%7D', { x: '1' }],
+      '/e/1/2': ['/{a}/{+b}', { a: 'e', b: '1/2' }],
     })
   })
 })
