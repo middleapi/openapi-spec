@@ -4571,6 +4571,8 @@ describe('downgradeSchemaV31ToV30', () => {
         ShortId: { allOf: [refTo('Id')], maxLength: 9 },
         Ids: { type: ['array', 'null'], items: refTo('Id') },
         PetIds: { ...refTo('Ids'), title: 'Pets' },
+        Secret: { type: 'string', writeOnly: true },
+        ShownSecret: { ...refTo('Secret'), readOnly: true, default: 7 },
       }
       const copied = convert({ components: { schemas } }).components?.schemas as any
       expect(copied).toEqual({
@@ -4579,6 +4581,9 @@ describe('downgradeSchemaV31ToV30', () => {
         ShortId: { type: 'string', minLength: 1, maxLength: 9, description: 'An id' },
         Ids: { type: 'array', nullable: true, items: refTo('Id') },
         PetIds: { type: 'array', nullable: true, items: refTo('Id'), title: 'Pets' },
+        Secret: schemas.Secret,
+        // 3.0 forbids both `readOnly` and `writeOnly`, and a `default` of another type.
+        ShownSecret: { type: 'string', readOnly: true },
       })
       expect(copied.PetIds.items).not.toBe(copied.Ids.items)
     })

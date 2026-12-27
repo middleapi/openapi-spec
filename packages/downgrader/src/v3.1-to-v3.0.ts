@@ -3323,6 +3323,11 @@ function copyTargets(ctx: Context): void {
     ) {
       delete schema.allOf
       Object.assign(schema, { ...(clone(target) as object), ...schema })
+      // The two may not fit together, as in one schema of the input.
+      if (schema.readOnly === true) {
+        delete schema.writeOnly
+      }
+      settle(schema)
     }
   }
 }
