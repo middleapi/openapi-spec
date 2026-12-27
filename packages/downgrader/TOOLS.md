@@ -205,6 +205,7 @@ We tried 7.29.
 - Sends the C# names of an enum in an array or map, such as `Cat` for `"cat"` or `NUMBER_1` for `1`, and throws on a value that is no C# name, such as `"a-b"`. So it does from 3.1.
 - Throws on null in an array or map of numbers, booleans, dates or an enum, such as `z.array(z.number().nullable())`, from 3.1 too.
 - Leaves out the properties that an object does not name, as `z.looseObject()` allows, from 3.1 too.
+- With `httpclient`, `restsharp` or `unityWebRequest`, reads a whole number as null in a union with a number, such as `1` for `z.union([z.string(), z.number()])`, from 3.1 too, and in a tuple such as `z.tuple([z.string(), z.number()])`, which it reads from 3.1. The default library reads both.
 
 **`dart`:**
 
