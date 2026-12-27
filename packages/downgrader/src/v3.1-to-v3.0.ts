@@ -1193,7 +1193,8 @@ function repeatsType(schema: Record<string, unknown>, ctx: Context): boolean {
 // `nullable` instead.
 function convertType(out: Record<string, unknown>, type: 'null' | string[]): void {
   const nullable = hasType(type, 'null')
-  const rest = [type].flat().filter((item) => typeof item === 'string' && item !== 'null')
+  const rest =
+    type === 'null' ? [] : type.filter((item) => typeof item === 'string' && item !== 'null')
   if (rest.length === 1) {
     if (nullable) {
       out.nullable = true
