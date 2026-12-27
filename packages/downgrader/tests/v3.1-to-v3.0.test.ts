@@ -956,6 +956,11 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgradeSchemaV31ToV30({ anyOf: [text, list({ anyOf: [free, text] })] })).toEqual({
         oneOf: [text, list({ anyOf: [free, text] })],
       })
+      // A union joins the one around it, so it stays beside a list there too.
+      expect(key([{ anyOf: [free, text] }, list({})])).toBe('anyOf')
+      // A nullable list is no union.
+      const nullableList = { anyOf: [list({ anyOf: [free, text] }), none] }
+      expect(downgradeSchemaV31ToV30(nullableList)).toHaveProperty('items.oneOf')
       // Clients do not compile a `oneOf` with one of these.
       const union: Schema = { anyOf: [ref, text] }
       const branches: Schema[] = [
@@ -8421,6 +8426,7 @@ describe('unusual input', () => {
           O: { anyOf: null, oneOf: [{ anyOf: [{ type: 'string' }, {}] }, { type: 'null' }] },
           T: { type: [] },
           P: { anyOf: [{ $ref: '#/x-none/a' }, { type: 'null' }] },
+          L: { anyOf: [null, { type: 'array' }] },
         },
         requestBodies: {
           B: { content: { 'text/plain': null } },
@@ -8446,6 +8452,7 @@ describe('unusual input', () => {
       O: { anyOf: null, oneOf: [{ anyOf: [{ type: 'string' }, {}] }, onlyNull] },
       T: {},
       P: { anyOf: [{ $ref: '#/x-none/a' }, onlyNull] },
+      L: { anyOf: [null, { type: 'array', items: {} }] },
     })
     expect(out.components?.requestBodies).toEqual({
       B: { content: { 'text/plain': null } },
