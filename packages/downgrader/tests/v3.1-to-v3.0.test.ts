@@ -7968,12 +7968,27 @@ describe('unusual input', () => {
     expect(Object.getPrototypeOf(out.example)).toBe(Object.prototype)
   })
 
-  it('merges a nullable type beside an enumerable key on Object.prototype', () => {
+  it('ignores an enumerable key on Object.prototype', () => {
     const prototype = Object.prototype as Record<string, unknown>
+    const text = { type: 'string', minLength: 1 } as const
+    const content = { 'application/xml': { schema: text } }
     prototype.polluted = 'yes'
     try {
-      const out = downgradeSchemaV31ToV30({ anyOf: [{ type: 'string' }, { type: 'null' }] })
-      expect(JSON.stringify(out)).toBe('{"type":"string","nullable":true}')
+      const out = convert({
+        components: {
+          requestBodies: { Body: { content } },
+          schemas: {
+            Nullable: { anyOf: [text, { type: 'null' }] },
+            Repeated: { anyOf: [{ ...text }, { ...text }] },
+          },
+        },
+      })
+      expect(JSON.stringify(out.components)).toBe(
+        JSON.stringify({
+          requestBodies: { Body: { content } },
+          schemas: { Nullable: { ...text, nullable: true }, Repeated: text },
+        }),
+      )
     } finally {
       delete prototype.polluted
     }
