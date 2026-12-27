@@ -5753,6 +5753,12 @@ describe('downgradeSchemaV31ToV30', () => {
         Owner: { oneOf: [...oneOf, onlyNull] },
         list: { type: 'array', items: { anyOf: [ref, onlyNull] } },
       })
+      // Its `not` would reject the null branch beside it.
+      const forbidden: OpenAPIV3_1.SchemaObject = { ...authored, not: { enum: [null] } }
+      expect(convertUses(forbidden, { list: { type: 'array', items: nullable } })).toHaveProperty(
+        'list.items',
+        { anyOf: pair.oneOf },
+      )
       // The pair stays where the union does, or has more than annotations beside it.
       const lists: OpenAPIV3_1.SchemaObject = { anyOf: [pet, list] }
       expect(convertUses(lists, { list: { type: 'array', items: nullable } })).toEqual({
@@ -5790,6 +5796,11 @@ describe('downgradeSchemaV31ToV30', () => {
         list: { type: 'array', items: pair },
         described: { description: 'd', oneOf: [text, tree(pair)] },
       })
+      const described = { allOf: [ref], description: 'd' }
+      const parent = {
+        oneOf: [text, { type: 'object', properties: { a: described, b: described } }],
+      }
+      expect(convertUses(parent as OpenAPIV3_1.SchemaObject, {})).toEqual({ Owner: parent })
       // One in another union does not keep that union from a copy.
       const schemas = {
         Owner: owner,
