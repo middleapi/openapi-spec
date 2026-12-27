@@ -224,7 +224,7 @@ export function hasType(type: unknown, name: string): boolean {
 // Reads `$ref` before `isRecord`, as most values hold none.
 export function getRef(value: unknown): string | undefined {
   const ref = (value as { $ref?: unknown } | null | undefined)?.$ref
-  return typeof ref === 'string' && isRecord(value) ? ref : undefined
+  return typeof ref === 'string' ? ref : undefined
 }
 
 /** The target of a local JSON Pointer `$ref` in `root`, looked up afresh each time. */
