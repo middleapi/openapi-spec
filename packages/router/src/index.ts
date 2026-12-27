@@ -114,6 +114,9 @@ const EMPTY_NODE: Readonly<Node<never>> = {
   pending: undefined,
 }
 
+/** Stands in for a list that a node lacks. */
+const NONE: readonly never[] = []
+
 /**
  * Matches request paths against OpenAPI path templates, the way oRPC routes
  * them:
@@ -419,10 +422,15 @@ function split(path: string, limit = Infinity): string[] {
   return segments
 }
 
+/** Percent-decodes text, or gives it as written if an escape in it is malformed. */
 function decode(text: string): string {
   return text.includes('%') && ENCODED.test(text) ? decodeURIComponent(text) : text
 }
 
+/**
+ * Finds the route for the segments from `index` on: by a literal if one leads to
+ * a route, else by a param, else by a catch-all param.
+ */
 function find<T>(node: Node<T>, segments: readonly string[], index: number): Route<T> | undefined {
   if (index === segments.length) {
     return node.route
@@ -434,27 +442,28 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
 
   const segment = segments[index]!
   const at = node.literals?.indexOf(segment) ?? -1
-  let route = at === -1 ? undefined : find(node.literalNodes![at]!, segments, index + 1)
+  const route = at === -1 ? undefined : find(node.literalNodes![at]!, segments, index + 1)
+  if (route) {
+    return route
+  }
 
-  if (!route && node.params) {
-    for (const param of node.params) {
-      if (!route && matchesParam(param, segment)) {
-        route = find(param.node, segments, index + 1)
-      }
+  for (const param of node.params ?? NONE) {
+    const found = matchesParam(param, segment) && find(param.node, segments, index + 1)
+    if (found) {
+      return found
     }
   }
 
-  if (!route && node.catchAlls) {
-    for (const catchAll of node.catchAlls) {
-      if (!route && matchesCatchAll(catchAll, segments, index)) {
-        route = catchAll
-      }
+  for (const catchAll of node.catchAlls ?? NONE) {
+    if (matchesCatchAll(catchAll, segments, index)) {
+      return catchAll
     }
   }
 
-  return route
+  return undefined
 }
 
+/** Whether the segments from `index` on match a route whose catch-all param starts there. */
 function matchesCatchAll<T>(
   { patterns }: CatchAll<T>,
   segments: readonly string[],
@@ -482,6 +491,7 @@ function matchesCatchAll<T>(
     : segments[last]!.endsWith(param.after) && segments[index]!.lastIndexOf(param.before, 0) === 0
 }
 
+/** Reads the value of each param of a route that matched. */
 function toParams<T>(route: Route<T>, segments: readonly string[]): Record<string, string> {
   let params: Record<string, string> = {}
 
