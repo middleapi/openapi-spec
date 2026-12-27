@@ -144,7 +144,7 @@ describe('routes added after requests', () => {
     }
   })
 
-  it('tells static routes from params of the same length and last char', () => {
+  it('prefers a literal route added after requests to a param', () => {
     const router = routerOf('/users/{id}', '/users/all', '/')
     expectMatches(router, { '/users/1': ['/users/{id}', { id: '1' }] })
 
@@ -163,7 +163,6 @@ describe('routes added after requests', () => {
       '/teams/1': ['/teams/{id}', { id: '1' }],
       '/users/1/posts': ['/users/{id}/posts', { id: '1' }],
       '/%75sers/me': ['/users/me'],
-      // the same length and last char as `/users/me` and `/users/all`
       '/users/xe': ['/users/{id}', { id: 'xe' }],
       '/users/xll': ['/users/{id}', { id: 'xll' }],
     })
