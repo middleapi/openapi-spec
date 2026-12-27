@@ -1449,7 +1449,7 @@ function unionRejectsNull(schema: Record<string, unknown>, ctx: Context): boolea
 // value matches only itself, since comparing objects in full would cost an
 // object that a dereferenced document shares once for each path to it.
 function isSameBranch(a: unknown, b: unknown): boolean {
-  if (!isRecord(a) || !isRecord(b)) {
+  if (a === b || !isRecord(a) || !isRecord(b)) {
     return a === b
   }
   const names = Object.keys(a)
