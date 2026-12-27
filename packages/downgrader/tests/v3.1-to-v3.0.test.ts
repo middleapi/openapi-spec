@@ -4563,6 +4563,44 @@ describe('downgradeSchemaV31ToV30', () => {
   })
 
   describe('$ref', () => {
+    it('copies a string, number, boolean or array into a component that only adds to a $ref to it', () => {
+      const refTo = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+      const schemas: Record<string, OpenAPIV3_1.SchemaObject> = {
+        Id: { type: 'string', minLength: 1, description: 'An id' },
+        PetId: { ...refTo('Id'), description: 'The id of a pet' },
+        ShortId: { allOf: [refTo('Id')], maxLength: 9 },
+        Ids: { type: ['array', 'null'], items: refTo('Id') },
+        PetIds: { ...refTo('Ids'), title: 'Pets' },
+      }
+      const copied = convert({ components: { schemas } }).components?.schemas as any
+      expect(copied).toEqual({
+        Id: schemas.Id,
+        PetId: { type: 'string', minLength: 1, description: 'The id of a pet' },
+        ShortId: { type: 'string', minLength: 1, maxLength: 9, description: 'An id' },
+        Ids: { type: 'array', nullable: true, items: refTo('Id') },
+        PetIds: { type: 'array', nullable: true, items: refTo('Id'), title: 'Pets' },
+      })
+      expect(copied.PetIds.items).not.toBe(copied.Ids.items)
+    })
+
+    it('keeps the $ref of such a component to an object, an enum, or a schema with the same keyword', () => {
+      const refTo = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+      const schemas: Record<string, OpenAPIV3_1.SchemaObject> = {
+        Pet: { type: 'object', properties: { name: { type: 'string' } } },
+        Cat: { ...refTo('Pet'), description: 'A cat' },
+        Kind: { type: 'string', enum: ['cat', 'dog'] },
+        PetKind: { ...refTo('Kind'), description: 'The kind of a pet' },
+        Name: { type: 'string', maxLength: 9 },
+        ShortName: { ...refTo('Name'), maxLength: 5 },
+      }
+      expect(convert({ components: { schemas } }).components?.schemas).toEqual({
+        ...schemas,
+        Cat: { allOf: [refTo('Pet')], description: 'A cat' },
+        PetKind: { allOf: [refTo('Kind')], description: 'The kind of a pet' },
+        ShortName: { allOf: [refTo('Name')], maxLength: 5 },
+      })
+    })
+
     it('puts a $ref after the allOf beside it, whose members other $refs may point to', () => {
       const id = { required: ['id'] }
       const name = { required: ['name'] }
