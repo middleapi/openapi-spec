@@ -1465,27 +1465,16 @@ function isSameBranch(a: unknown, b: unknown): boolean {
   )
 }
 
-// oRPC 1.x and Zod write an optional value as a union with `{ not: {} }`, which
-// matches nothing, so it goes, and code generators read the value alone. A
-// union of only such branches, as oRPC 1.x writes an empty output, keeps one.
-// oRPC 1.x also writes a file with several media types as an `anyOf` of strings
-// with one media type each, which all become the same binary string. A branch
-// equal to the one before it matches the same values, so it goes too, except in
-// a `oneOf`, which rejects a value that two branches match. Comparing only
-// neighbors, as oRPC writes them, keeps the cost linear, and `distinct` finds
-// plain ones further apart. An integer beside a number, as Pydantic writes
-// `int | float`, is one of its values, so it goes as well: code generators write
-// a class for the union. A lone branch, as Valibot also writes a union of one,
-// takes the place of the union. A `$ref`, whose siblings 3.0 ignores, moves to an
-// `allOf` beside them. NSwag and oapi-codegen then read a file upload, and
-// `mergeNullable` a nullable one as a pair. Returns whether several branches are
-// left.
+// Drops the branches that add no value to a union, and the union itself where
+// one branch is left or any value matches. Returns whether several are left.
 function dropBranches(
   out: Record<string, unknown>,
   key: 'anyOf' | 'oneOf',
   isSelf: (ref: string | undefined) => boolean,
 ): boolean {
   const branches = key === 'anyOf' ? joinUnions(out) : (out[key] as unknown[])
+  // An integer beside a number, as Pydantic writes `int | float`, is one of its
+  // values. Code generators write a class for the union.
   const hasNumber = key === 'anyOf' && branches.some((branch) => isPlain(branch, 'number'))
   // Null goes last. Before the others, mock servers and documentation answer with
   // it, and the `unknown` of Hey API's Zod schemas matches first. It is a copy,
@@ -1494,11 +1483,16 @@ function dropBranches(
   const others: unknown[] = []
   const nulls: unknown[] = []
   for (const branch of branches) {
+    // oRPC 1.x and Zod write an optional value as a union with `{ not: {} }`.
     if (matchesNothing(branch) || (hasNumber && isPlain(branch, 'integer'))) {
       continue
     }
     const isNull = isNullBranch(branch, out)
     const group = isNull ? nulls : others
+    // oRPC 1.x writes a file with several media types as an `anyOf` of strings,
+    // which all become the same. A `oneOf` rejects a value that two branches
+    // match. Comparing only neighbors keeps the cost linear, and `distinct` finds
+    // plain ones further apart.
     if (key === 'oneOf' || !isSameBranch(group.at(-1), branch)) {
       group.push(isNull ? { ...branch, enum: [null] } : branch)
     }
@@ -1506,6 +1500,7 @@ function dropBranches(
   const staysUnion = others.length > 1 || out.discriminator !== undefined
   const bare = staysUnion ? others.map(bareRef) : others
   const matching = [...(staysUnion && key === 'anyOf' ? distinct(bare) : bare), ...nulls]
+  // oRPC 1.x writes an empty output as a union of only `{ not: {} }`, which stays.
   const kept = matching.length === 0 ? branches.slice(0, 1) : matching
   if (takesAnyValue(kept, out, isSelf)) {
     delete out[key]
@@ -1515,6 +1510,10 @@ function dropBranches(
   if (kept.length > 1) {
     return true
   }
+  // A lone branch, as Valibot also writes a union of one, takes the place of the
+  // union. A `$ref`, whose siblings 3.0 ignores, moves to an `allOf` beside them.
+  // NSwag and oapi-codegen then read a file upload, and `mergeNullable` a nullable
+  // one as a pair.
   const [branch] = kept
   if (isRecord(branch) && getRef(branch) !== undefined && canJoin(out, branch, key)) {
     delete out[key]
@@ -1783,18 +1782,10 @@ function joinChecks(schema: Record<string, unknown>): void {
   }
 }
 
-// Zod writes a nullable object, array, or integer as an `anyOf` of it and
-// `{ type: "null" }`. Code generators read that pair in 3.0 as a union or an
-// empty class, so the branch takes its place with `nullable: true`, as 3.0
-// writes it, when the schema around it has none of its keywords with another
-// value. An annotation there, as Zod writes for a description after
-// `.nullable()`, describes the pair as a whole, so it wins. An `enum` takes null
-// as one more value, which 3.0 needs beside `nullable`. A branch that stays, such
-// as a `$ref`, makes the pair a `oneOf` when it rejects null, as null then
-// matches one branch only. NSwag reads that `oneOf` as nullable, and the `anyOf`
-// as an empty class. typia and Litestar write the pair as a `oneOf`, which means
-// the same when the other branch takes `nullable`, and oapi-codegen reads it as
-// a union.
+// Writes a pair of a schema and null without the union where 3.0 can, since code
+// generators read the pair as a union or an empty class. Zod writes a nullable
+// object, array, or integer as an `anyOf` of the two, and typia and Litestar as
+// a `oneOf`, which means the same when the schema takes `nullable`.
 function mergeNullable(
   out: Record<string, unknown>,
   ctx: Context,
@@ -1817,6 +1808,10 @@ function mergeNullable(
     Object.assign(out, { ...other, ...out })
     return
   }
+  // The branch takes the place of the pair with `nullable: true`, when the schema
+  // around it has none of its keywords with another value. An annotation there, as
+  // Zod writes for a description after `.nullable()`, describes the pair as a
+  // whole, so it wins.
   if (
     typeof other.type === 'string' &&
     // Zod writes a nullable nullish value as a nullable branch beside null.
@@ -1845,6 +1840,7 @@ function mergeNullable(
   ) {
     delete out[key]
     Object.assign(out, { ...other, ...out, nullable: true })
+    // 3.0 needs null in an `enum` too, not only `nullable`.
     if (Array.isArray(other.enum) && !other.enum.includes(null)) {
       out.enum = [...other.enum, null]
     }
@@ -1855,11 +1851,12 @@ function mergeNullable(
       )
     }
   } else if (out.oneOf === undefined) {
-    // A `$ref` kept as written rejects null when its target does, with or
-    // without a `type`, an inline union when each of its branches does, and an
-    // `allOf` when any of its members does, such as the `$ref` with siblings
-    // that Zod writes for a described reference, or either side of an
-    // intersection.
+    // The pair becomes a `oneOf` when the branch rejects null, as null then matches
+    // one branch only. NSwag reads that as nullable, and the `anyOf` as an empty
+    // class. A `$ref` rejects null when its target does, with or without a `type`,
+    // an inline union when each of its branches does, and an `allOf` when any of
+    // its members does, such as the `$ref` with siblings that Zod writes for a
+    // described reference, or either side of an intersection.
     const ref = getRef(other)
     // A pair a `$ref` points to stays, since NSwag gives each `$ref` to a `oneOf`
     // with null a type it never defines.
@@ -2131,15 +2128,11 @@ function hasEnum(schema: unknown): boolean {
   return isRecord(schema) && Array.isArray(schema.enum)
 }
 
-// Zod, Valibot, TypeBox and GrowthBook write a union of literals as an `anyOf`
-// of `const`s, GitHub as a `oneOf`, and ArkType and TypeBox a nullable one
-// with null beside them. Code generators read the union of one-value enums
-// this becomes as a string or as a union of one-value types, so the enums of
-// each type become one, which they read as an enum. With no other branch left,
-// it takes the place of the union. In a union with other types too, as Zod
-// writes `'a' | 'b' | number`, and utoipa the unit variants of a Rust enum
-// beside its other variants, `scalarOneOf` can then make a `oneOf` of scalars.
-// A `oneOf` rejects a value that two branches share.
+// Makes one enum of those of each type in a union, since code generators read
+// one-value enums as a string or as a union of one-value types. Zod, Valibot,
+// TypeBox and GrowthBook write a union of literals as an `anyOf` of `const`s,
+// GitHub as a `oneOf`, and ArkType and TypeBox a nullable one with null beside
+// them.
 function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void {
   const branches = out[key] as unknown[]
   const hasNotes = branches.some(
@@ -2177,11 +2170,14 @@ function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void 
         group.seen.add(valueKey)
         group.enum.push(value)
       } else if (key === 'oneOf') {
+        // It rejects a value that two branches share.
         return
       }
     }
   }
   if (result.length > 1) {
+    // As Zod writes `'a' | 'b' | number`, and utoipa the unit variants of a Rust
+    // enum beside its other variants. `scalarOneOf` can make a `oneOf` of it.
     out[key] = result
   } else {
     delete out[key]
@@ -2251,19 +2247,17 @@ function enumNotes(
 
 const ONE_OF_TYPES = new Set(['array', 'boolean', 'integer', 'number', 'string'])
 
-// Zod writes a union of scalars as a `type` list, which becomes an `anyOf`,
-// ArkType, Valibot and Pydantic as an `anyOf` of them, also with an array, as
-// for `string | string[]`, and Effect a number as an `anyOf` of it and the
-// strings it writes for NaN and the infinities. No value has two of these types
-// but an integer, which is a number too, so a `oneOf` of branches of different
-// types, which only a null branch lets null match, means the same. NSwag reads
-// it as the first branch and the OpenAPI Generator TypeScript client as a
-// union, but the `anyOf` as an empty class. NSwag reads an `enum` beside the
-// `anyOf` only. One object among them, as in `string | Pet`, joins where that
-// compiles. OpenAPI Generator writes the `anyOf` as the object alone, so its
-// TypeScript, Rust and Swift clients lose or reject every other value.
+// Writes an `anyOf` of different types as a `oneOf`. No value has two of these
+// types but an integer, which is a number too, and only a null branch lets null
+// match, so it means the same. NSwag reads the `oneOf` as its first branch and
+// the OpenAPI Generator TypeScript client as a union, but the `anyOf` as an empty
+// class. Zod writes a union of scalars as a `type` list, which becomes an
+// `anyOf`, ArkType, Valibot and Pydantic as an `anyOf`, also with an array, as for
+// `string | string[]`, and Effect a number as an `anyOf` of it and the strings it
+// writes for NaN and the infinities.
 function scalarOneOf(out: Record<string, unknown>, ctx: Context): void {
   const branches = out.anyOf
+  // NSwag reads an `enum` beside an `anyOf` only.
   if (!Array.isArray(branches) || out.oneOf !== undefined || out.enum !== undefined) {
     return
   }
@@ -2310,6 +2304,9 @@ function scalarOneOf(out: Record<string, unknown>, ctx: Context): void {
   }
   if (
     !(types.has('integer') && types.has('number')) &&
+    // An object among them, as in `string | Pet`, where that compiles. OpenAPI
+    // Generator writes the `anyOf` as the object alone, so its TypeScript, Rust
+    // and Swift clients lose or reject every other value.
     !(types.has('object') && !members.every((member) => isSafeBranch(member, ctx)))
   ) {
     delete out.anyOf
