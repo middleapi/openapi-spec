@@ -1299,7 +1299,7 @@ function canJoin(
   )
 }
 
-// A value read before `isRecord`, whose check costs more, as `getRef` does.
+// A value read before `isRecord`, whose check costs more.
 type Unchecked = Record<string, unknown> | null | undefined
 
 // Only null matches the branch, as `{ type: "null" }` becomes, and its other
