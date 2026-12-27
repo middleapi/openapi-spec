@@ -2609,6 +2609,9 @@ describe('downgradeSchemaV31ToV30', () => {
         anyOf: [{ type: 'number' }, { type: 'string', format: 'uuid', const: nil }],
       }),
     ).toStrictEqual({ oneOf: [{ type: 'number' }, { type: 'string', enum: [nil] }] })
+    expect(
+      downgradeSchemaV31ToV30({ type: 'string', contentEncoding: 'base64', const: 'YQ==' }),
+    ).toStrictEqual({ type: 'string', enum: ['YQ=='] })
     expect(downgradeSchemaV31ToV30({ type: 'integer', format: 'int64', const: 1 })).toStrictEqual({
       type: 'integer',
       format: 'int64',
