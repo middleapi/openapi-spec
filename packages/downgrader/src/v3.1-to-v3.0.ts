@@ -3458,7 +3458,10 @@ function convertOnce(root: unknown, convert: Convert): unknown {
       delete schema.allOf
       schema.anyOf = anyOf
     }
-    copyTargets(resolvePointer('#/components/schemas', ctx), outCtx)
+    // A lone schema has no components.
+    if (schemaRoot === undefined) {
+      copyTargets(resolvePointer('#/components/schemas', ctx), outCtx)
+    }
     return out
   } finally {
     // Cleared even when conversion throws, so nothing keeps the input alive.
