@@ -1285,6 +1285,12 @@ describe('downgradeSchemaV31ToV30', () => {
       for (const schema of kept) {
         expect(downgradeSchemaV31ToV30(schema)).toHaveProperty('anyOf')
       }
+      const numbers: OpenAPIV3_1.SchemaObject = {
+        anyOf: [{ type: 'integer' }, { type: 'number', minimum: 1 }, { type: 'string' }],
+      }
+      expect(downgradeSchemaV31ToV30({ oneOf: [numbers, { type: 'null' }] })).toEqual({
+        oneOf: [numbers, onlyNull],
+      })
       // NSwag gives a property a type it never defines when an `allOf` holds a
       // `$ref` to the `oneOf`, as a `$ref` with siblings becomes.
       const schemas = convert({
@@ -4293,17 +4299,17 @@ describe('downgradeSchemaV31ToV30', () => {
   it('names a type or a $ref once in an anyOf, as a tuple of a string and a union of a number and a string', () => {
     const number = { type: 'number' } as const
     const string = { type: 'string' } as const
-    // Pydantic's `tuple[str, float | str]`.
+    // Pydantic's `tuple[str, float | str]`. JSON holds the type in two objects.
     expect(
       downgradeSchemaV31ToV30({
         type: 'array',
-        prefixItems: [string, { anyOf: [number, string] }],
+        prefixItems: [string, { anyOf: [number, { ...string }] }],
       }),
     ).toEqual({ type: 'array', items: {} })
     expect(
       downgradeSchemaV31ToV30({
         type: 'array',
-        prefixItems: [string, { anyOf: [number, string] }],
+        prefixItems: [string, { anyOf: [number, { ...string }] }],
         maxItems: 2,
       }),
     ).toEqual({ type: 'array', maxItems: 2, items: { oneOf: [string, number] } })
@@ -4485,12 +4491,16 @@ describe('downgradeSchemaV31ToV30', () => {
           schemas: {
             A: { anyOf: [{ type: 'string' }, never] },
             B: { $ref: '#/components/schemas/A/anyOf/0' },
+            Outer: { anyOf: [{ minLength: 1, anyOf: [never, { type: 'string' }] }, ref] },
+            Inner: { $ref: '#/components/schemas/Outer/anyOf/0/anyOf/1' },
           },
         },
       }).components?.schemas,
     ).toEqual({
       A: { anyOf: [{ type: 'string' }, never] },
       B: { $ref: '#/components/schemas/A/anyOf/0' },
+      Outer: { anyOf: [{ minLength: 1, anyOf: [never, { type: 'string' }] }, ref] },
+      Inner: { $ref: '#/components/schemas/Outer/anyOf/0/anyOf/1' },
     })
   })
 
@@ -4716,6 +4726,7 @@ describe('downgradeSchemaV31ToV30', () => {
       for (const kind of kinds) {
         expect(mapped([cat, dog, other], kind)).toBeUndefined()
       }
+      expect(mapped([cat, other], { const: 'cat' })).toBeUndefined()
       // Without a `mapping`, a tag names its schema.
       expect(mapped([other], { type: 'string' })).toEqual({ propertyName })
       expect(mapped([other, other], { enum: ['Other', 'cow'] })).toEqual({ propertyName })
