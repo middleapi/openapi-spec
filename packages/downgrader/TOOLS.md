@@ -147,7 +147,7 @@ Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 - Reads the null branch as a boolean, so it fails on a nullable union with another boolean. `ignore_not_implemented` skips the operation instead.
 - Reads `format: byte`, such as `z.base64()`, as bytes. It writes an unset optional one as null, and fails on a union with one.
 - Fails on a `$ref` with a sibling `default` or validation keyword to a schema with a `multipleOf`.
-- Fails on `default: null` for a nullable object, such as `z.record(z.string(), z.string()).nullable().default(null)`, or a nullable `$ref`, as Pydantic writes `Optional[User] = None`. From 3.1 it reads one. `ignore_not_implemented` keeps the type and skips only the default.
+- Fails on `default: null` for a nullable object, such as `z.record(z.string(), z.string()).nullable().default(null)`, or a nullable `$ref`, as Pydantic writes `Optional[User] = None` outside FastAPI, which leaves the default out. From 3.1 it reads one. `ignore_not_implemented` keeps the type and skips only the default.
 - Fails on an `anyOf` with two branches of the same type, such as `z.union([Cat, Dog])` or `z.url().or(z.literal(""))`, from 3.1 too. It reads the `oneOf` of a `z.discriminatedUnion()`.
 - In 3.1, it fails on a `type` list with two types besides `"null"`.
 - Fails on a parameter or URL-encoded form field that is a nullable `$ref` to an array or object. From 3.1 it reads one.
@@ -219,7 +219,7 @@ We tried 7.29.
 **`go`:**
 
 - Does not compile a `default` on a nullable enum, such as `z.enum(["a"]).nullable().default("a")`, or on an object with properties, which fails from 3.1 too. `z.record(z.enum(["a"]), z.string()).default({})` becomes such an object only in 3.0.
-- Does not compile `default: null` on an inline union, such as `z.union([z.string(), z.int()]).nullable().default(null)` or Pydantic's `str | int | None = None`. From 3.1 it does.
+- Does not compile `default: null` on an inline union, such as `z.union([z.string(), z.int()]).nullable().default(null)` or Pydantic's `str | int | None = None` outside FastAPI, which leaves the default out. From 3.1 it does.
 - Does not compile a nullable file or a union with a file, such as `z.file().nullable()` or `z.union([z.file(), z.url()])`. From 3.1 it does, but the file is a string. `z.file().optional()` compiles.
 - Does not compile a union with a list or map of nullable strings, such as `z.union([z.string(), z.array(z.string().nullable())])`, from 3.1 too.
 - Does not compile an array item or map value that is a nullable named union with a `discriminator`, which oRPC does not write. From 3.1 it does. A `type: "object"` on the union helps, but then `typescript-fetch` does not compile it.
