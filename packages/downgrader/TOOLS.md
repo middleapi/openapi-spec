@@ -117,7 +117,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 
 Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 
-- Writes a type it never defines for an `allOf` that holds a `$ref` to a `oneOf`, as a described `$ref` becomes, and for a `$ref` in a property, array item or map value to a component that is a `oneOf`, unless the first branch is a plain scalar. 3.1 has both problems too. Writing the `oneOf` of each component as an `anyOf` avoids them: NSwag then writes an empty class, and 55 of 67 real clients that failed compile.
+- Writes a type it never defines for an `allOf` that holds a `$ref` to a `oneOf`, as a described `$ref` often becomes, and for a `$ref` in a property, array item or map value to a component that is a `oneOf`, unless the first branch is a plain scalar. 3.1 has both problems too. Writing the `oneOf` of each component as an `anyOf` avoids them: NSwag then writes an empty class, and 55 of 67 real clients that failed compile.
 - Writes an `allOf` of a `$ref` to an enum and a list of some of its values as a class that derives from the enum, which does not compile. So it does from 3.1.
 - Reads a `oneOf` as its first branch, so the C# client throws on a value of another branch, such as of a `z.discriminatedUnion()`, and reads the `1.5` of a `boolean | number` as `true`. With a string first, as in `z.union([z.string(), z.number()])`, it reads a number as text.
 - Does not compile a boolean `const` with a `default`, such as `z.literal(true).default(true)`, or a number one that is not whole. From 3.1 it does.
