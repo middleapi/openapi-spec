@@ -1523,11 +1523,9 @@ function dropBranches(
 function distinct(branches: unknown[]): unknown[] {
   const seen = new Set<unknown>()
   return branches.filter((branch) => {
-    const only =
-      isRecord(branch) && Object.keys(branch).length === 1
-        ? (branch.$ref ?? branch.type)
-        : undefined
-    return only === undefined || seen.size < seen.add(only).size
+    const keys = isRecord(branch) ? Object.keys(branch).join() : ''
+    const key = keys === 'type' || keys === '$ref' ? JSON.stringify(branch) : branch
+    return seen.size < seen.add(key).size
   })
 }
 

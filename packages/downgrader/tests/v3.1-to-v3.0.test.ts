@@ -4268,6 +4268,9 @@ describe('downgradeSchemaV31ToV30', () => {
         anyOf: [ref, string],
       },
     )
+    // A file named `string`.
+    const file = { anyOf: [string, number, { $ref: 'string' }] }
+    expect(downgradeSchemaV31ToV30(file)).toEqual(file)
     // Not a branch with other keywords, and not in a `oneOf`.
     const long = { type: 'string', minLength: 9 } as const
     const others = { anyOf: [string, number, long] }
