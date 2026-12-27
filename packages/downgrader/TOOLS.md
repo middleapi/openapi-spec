@@ -480,6 +480,10 @@ These notes are from their documentation in December 2026. We have not run them.
 - Cloudflare reads 3.1 by the rules of 3.0, so give it 3.0. It takes no `anyOf` in a parameter, such as `z.url().or(z.literal(""))`, while `z.string().or(z.number())` becomes a `oneOf`.
 - Cloudflare also rejects a document with a `pattern` that looks ahead, such as those of `z.iso.duration()`, `z.hostname()`, and `z.emoji()`.
 
+### Connexion 3.4 (3.0 only)
+
+- Answers 500 to every value of a query or path parameter whose schema, or its array item, has no `type` of its own, such as `z.union([z.string(), z.number()])`, a nullable `$ref`, or a `$ref` with a `default`. Without an `id` on the enum, `z.enum(["a"]).nullable()` and `.default("a")` work. In JSON bodies it reads all of these right.
+
 ### Kong (`openapi2kong` of go-apiops 0.5)
 
 - Hands each schema as it is to the `request-validator` plugin, set to draft 4, which has no `nullable`. So a nullable schema rejects null. From 3.1 null passes, but `const` and exclusive bounds are not checked.
@@ -530,7 +534,7 @@ These notes are from their documentation in December 2026. We have not run them.
 
 - `google-adk` also reads the `true` of an exclusive bound as 1, so `z.number().positive()` asks for a number over 1. In a response, it stops at the whole document: `Unsupported response <class 'dict'>`. From 3.1 it reads all of this right, but gives Gemini no `const`, such as the tag of a `z.discriminatedUnion()`.
 - LangChain's `openapi_spec_to_openai_fn` for Python (`langchain-classic` 1.1) reads that `true` as 1 as well, and leaves `nullable` in the schemas. It stops at a parameter that is a union or a nullable `$ref`, and from 3.1 also at a `type` list.
-- Semantic Kernel needs 3.0. At a `type` list in 3.1, such as `z.string().nullable()`, the Python one stops, and the .NET one gives the model no type. The Python one also stops at a body that is only `multipart/form-data`, in both.
+- Semantic Kernel needs 3.0. At a `type` list in 3.1, such as `z.string().nullable()`, the Python one stops, and the .NET one gives the model no type, nor the value of a `const`, such as a tag. The Python one also stops at a body that is only `multipart/form-data`, in both.
 
 ### Gemini API (`google-genai` 3.12)
 
