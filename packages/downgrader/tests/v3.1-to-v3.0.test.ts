@@ -4766,6 +4766,8 @@ describe('downgradeSchemaV31ToV30', () => {
         PetIds: { ...refTo('Ids'), title: 'Pets' },
         Secret: { type: 'string', writeOnly: true },
         ShownSecret: { ...refTo('Secret'), readOnly: true, default: 7 },
+        // This comes before what it narrows, which narrows another one.
+        LongestId: { ...refTo('LongId'), type: 'string', minLength: 3 },
         // Zod repeats all of the type that `Id.min(2)` narrows.
         LongId: { ...refTo('Id'), type: 'string', minLength: 2, description: 'A long id' },
         Price: { type: 'number', exclusiveMinimum: 0, maximum: 99 },
@@ -4781,6 +4783,7 @@ describe('downgradeSchemaV31ToV30', () => {
         Secret: schemas.Secret,
         // 3.0 forbids both `readOnly` and `writeOnly`, and a `default` of another type.
         ShownSecret: { type: 'string', readOnly: true },
+        LongestId: { type: 'string', minLength: 3, description: 'A long id' },
         LongId: { type: 'string', minLength: 2, description: 'A long id' },
         Price: { type: 'number', minimum: 0, exclusiveMinimum: true, maximum: 99 },
         LowPrice: { type: 'number', minimum: 1, exclusiveMinimum: true, maximum: 9 },
@@ -4811,6 +4814,7 @@ describe('downgradeSchemaV31ToV30', () => {
         MaxShare: { ...refTo('Share'), maximum: 50 },
         Note: { type: ['string', 'null'] },
         FullNote: { ...refTo('Note'), type: 'string' },
+        Loop: { ...refTo('Loop'), description: 'Itself' },
       }
       expect(convert({ components: { schemas } }).components?.schemas).toEqual({
         ...schemas,
@@ -4825,6 +4829,7 @@ describe('downgradeSchemaV31ToV30', () => {
         MaxShare: { allOf: [refTo('Share')], maximum: 50 },
         Note: { type: 'string', nullable: true },
         FullNote: { type: 'string', allOf: [refTo('Note')] },
+        Loop: { allOf: [refTo('Loop')], description: 'Itself' },
       })
     })
 

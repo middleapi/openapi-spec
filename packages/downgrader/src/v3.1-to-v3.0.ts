@@ -3471,35 +3471,49 @@ function copyTarget(schema: Record<string, unknown>, target: Record<string, unkn
 // enums with the same values break the Go client.
 function copyTargets(inputs: unknown, ctx: Context): void {
   const schemas = resolvePointer('#/components/schemas', ctx)
+  const left = new Set<unknown>()
   for (const [name, schema] of isRecord(schemas) ? Object.entries(schemas) : []) {
     if (
-      !isRecord(schema) ||
-      !Array.isArray(schema.allOf) ||
-      schema.allOf.length !== 1 ||
-      branchTargets.has((inputs as Record<string, object>)[name]!)
+      isRecord(schema) &&
+      Array.isArray(schema.allOf) &&
+      schema.allOf.length === 1 &&
+      !branchTargets.has((inputs as Record<string, object>)[name]!)
     ) {
-      continue
-    }
-    const target = throughRef(schema.allOf[0], ctx)
-    if (
-      isRecord(target) &&
-      typeof target.type === 'string' &&
-      target.type !== 'object' &&
-      target.enum === undefined &&
-      // Both must take null for the two together to do so.
-      (schema.type === undefined || schema.nullable === target.nullable) &&
-      hasOnly(
-        schema,
-        (key) =>
-          isAnnotation(key) ||
-          target[key] === undefined ||
-          repeats(target, schema, key) ||
-          narrows(schema, target, key),
-      )
-    ) {
-      copyTarget(schema, target)
+      left.add(schema)
     }
   }
+  for (let target of left) {
+    // Such a component may add to another one. The last of them comes first.
+    const chain: Record<string, unknown>[] = []
+    while (isRecord(target) && left.delete(target)) {
+      chain.unshift(target)
+      target = throughRef((target.allOf as unknown[])[0], ctx)
+    }
+    for (const schema of chain) {
+      if (isRecord(target) && canCopy(schema, target)) {
+        copyTarget(schema, target)
+      }
+      target = schema
+    }
+  }
+}
+
+function canCopy(schema: Record<string, unknown>, target: Record<string, unknown>): boolean {
+  return (
+    typeof target.type === 'string' &&
+    target.type !== 'object' &&
+    target.enum === undefined &&
+    // Both must take null for the two together to do so.
+    (schema.type === undefined || schema.nullable === target.nullable) &&
+    hasOnly(
+      schema,
+      (key) =>
+        isAnnotation(key) ||
+        target[key] === undefined ||
+        repeats(target, schema, key) ||
+        narrows(schema, target, key),
+    )
+  )
 }
 
 // Whether a limit of `schema` rejects all that the same one of `target` rejects.
