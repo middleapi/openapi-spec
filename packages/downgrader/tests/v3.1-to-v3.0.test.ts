@@ -1317,6 +1317,17 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
+    it('drops an empty union, as Discord writes an enum with no known values', () => {
+      expect(downgradeSchemaV31ToV30({ type: 'integer', oneOf: [], format: 'int32' })).toEqual({
+        type: 'integer',
+        format: 'int32',
+      })
+      expect(downgradeSchemaV31ToV30({ type: ['string', 'null'], anyOf: [] })).toEqual({
+        type: 'string',
+        nullable: true,
+      })
+    })
+
     it('drops an integer beside a number in an anyOf, as Pydantic writes int | float', () => {
       const integer = { type: 'integer' } as const
       const number = { type: 'number' } as const
