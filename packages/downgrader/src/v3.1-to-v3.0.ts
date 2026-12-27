@@ -362,10 +362,12 @@ const PLAIN_KEYWORDS = new Set([
   'multipleOf',
   'pattern',
   'properties',
+  'readOnly',
   'required',
   'title',
   'type',
   'uniqueItems',
+  'writeOnly',
   'xml',
 ])
 
