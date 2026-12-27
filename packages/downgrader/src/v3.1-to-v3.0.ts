@@ -3312,6 +3312,88 @@ function copyTargets(inputs: unknown, ctx: Context): void {
   }
 }
 
+// Finishes the unions and `allOf`s once the whole input is converted, since only
+// then is it known which of them a `$ref` points to, or into.
+function finishUnions(ctx: Context): void {
+  // Unions that a `$ref` points to.
+  const named = new Map<object, Record<string, unknown>>()
+  // Each `allOf` that holds a union.
+  const late = new Set<unknown>()
+  for (const { schema, input, key } of composed) {
+    if (key === 'allOf') {
+      // Inner schemas come first, so a union reads the branch this becomes. One
+      // that holds a union waits for the `type` and the null of that.
+      if (
+        (schema.allOf as unknown[] | undefined)?.some(
+          (member) => isUnion(member) || late.has(member),
+        )
+      ) {
+        late.add(schema)
+      } else if (!branchTargets.has(input)) {
+        joinChecks(schema)
+      }
+      continue
+    }
+    const isSelf = (ref: string | undefined): boolean =>
+      ref !== undefined &&
+      resolvePointer(ref, ctx) === input &&
+      hasOnly(
+        input as Record<string, unknown>,
+        (name) => name === key || IDENTIFIER_KEYWORDS.has(name) || isAnnotation(name),
+      )
+    if (!branchTargets.has(input) && dropBranches(schema, key, isSelf)) {
+      const isTarget = refTargets.has(input)
+      // Only two enums can merge, which most unions lack. Null alone is none.
+      const enums = (schema[key] as unknown[]).filter(hasEnum)
+      if (schema.enum === undefined && enums.length > 1 && !isNullBranch(enums[1], schema)) {
+        mergeEnums(schema, key)
+      }
+      typeChecks(schema, key)
+      const branches = schema[key]
+      // Null comes last, so it is second in a pair. Effect writes it twice for a
+      // nullish value, once for `undefined`, but a `oneOf` then rejects null.
+      if (
+        Array.isArray(branches) &&
+        isNullBranch(branches[1], schema) &&
+        (key === 'anyOf' || branches.length === 2)
+      ) {
+        mergeNullable(schema, ctx, key, isTarget)
+      }
+      if (isTarget) {
+        named.set(input, schema)
+      } else {
+        scalarOneOf(schema, ctx)
+      }
+    }
+  }
+  // Unions are done only here, after those around them took their branches.
+  for (const { schema, input, key } of composed) {
+    if (key !== 'allOf') {
+      const isBranchTarget = branchTargets.has(input)
+      const isTarget = refTargets.has(input)
+      // Most unions are of `$ref`s or objects, and share no scalar type.
+      const first = (schema[key] as unknown[] | undefined)?.[0]
+      if (isRecord(first) && first.type !== undefined && first.type !== 'object') {
+        typeUnion(schema, key, isBranchTarget)
+      }
+      const branches = schema.anyOf ?? schema.oneOf
+      // Most unions have no null, which comes last.
+      if (Array.isArray(branches) && isNullBranch(branches.at(-1), schema)) {
+        const [inner] = branches
+        // A cycle of objects, where the union holds itself, stays.
+        if (!isBranchTarget && branches.length === 2 && isUnion(inner) && inner !== schema) {
+          dropOuterNull(schema, ctx, isTarget)
+          joinNullable(schema, ctx, isTarget)
+        }
+        nullableObjects(schema, ctx)
+      }
+    } else if (late.has(schema) && !branchTargets.has(input)) {
+      joinChecks(schema)
+    }
+  }
+  namedOneOf(named, ctx)
+}
+
 function convertOnce(root: unknown, convert: Convert): unknown {
   hasOneWay = false
   try {
@@ -3323,83 +3405,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         refTargets.add(pair)
       }
     }
-    // Unions that a `$ref` points to.
-    const named = new Map<object, Record<string, unknown>>()
-    // Each `allOf` that holds a union.
-    const late = new Set<unknown>()
-    for (const { schema, input, key } of composed) {
-      if (key === 'allOf') {
-        // Inner schemas come first, so a union reads the branch this becomes. One
-        // that holds a union waits for the `type` and the null of that.
-        if (
-          (schema.allOf as unknown[] | undefined)?.some(
-            (member) => isUnion(member) || late.has(member),
-          )
-        ) {
-          late.add(schema)
-        } else if (!branchTargets.has(input)) {
-          joinChecks(schema)
-        }
-        continue
-      }
-      const isSelf = (ref: string | undefined): boolean =>
-        ref !== undefined &&
-        resolvePointer(ref, ctx) === input &&
-        hasOnly(
-          input as Record<string, unknown>,
-          (name) => name === key || IDENTIFIER_KEYWORDS.has(name) || isAnnotation(name),
-        )
-      if (!branchTargets.has(input) && dropBranches(schema, key, isSelf)) {
-        const isTarget = refTargets.has(input)
-        // Only two enums can merge, which most unions lack. Null alone is none.
-        const enums = (schema[key] as unknown[]).filter(hasEnum)
-        if (schema.enum === undefined && enums.length > 1 && !isNullBranch(enums[1], schema)) {
-          mergeEnums(schema, key)
-        }
-        typeChecks(schema, key)
-        const branches = schema[key]
-        // Null comes last, so it is second in a pair. Effect writes it twice for a
-        // nullish value, once for `undefined`, but a `oneOf` then rejects null.
-        if (
-          Array.isArray(branches) &&
-          isNullBranch(branches[1], schema) &&
-          (key === 'anyOf' || branches.length === 2)
-        ) {
-          mergeNullable(schema, ctx, key, isTarget)
-        }
-        if (isTarget) {
-          named.set(input, schema)
-        } else {
-          scalarOneOf(schema, ctx)
-        }
-      }
-    }
-    // Unions are done only here, after those around them took their branches.
-    for (const { schema, input, key } of composed) {
-      if (key !== 'allOf') {
-        const isBranchTarget = branchTargets.has(input)
-        const isTarget = refTargets.has(input)
-        // Most unions are of `$ref`s or objects, and share no scalar type.
-        const first = (schema[key] as unknown[] | undefined)?.[0]
-        if (isRecord(first) && first.type !== undefined && first.type !== 'object') {
-          typeUnion(schema, key, isBranchTarget)
-        }
-        const branches = schema.anyOf ?? schema.oneOf
-        // Most unions have no null, which comes last.
-        if (Array.isArray(branches) && isNullBranch(branches.at(-1), schema)) {
-          const [inner] = branches
-          // A cycle of objects, where the union holds itself, stays.
-          if (!isBranchTarget && branches.length === 2 && isUnion(inner) && inner !== schema) {
-            dropOuterNull(schema, ctx, isTarget)
-            joinNullable(schema, ctx, isTarget)
-          }
-          nullableObjects(schema, ctx)
-        }
-      } else if (late.has(schema) && !branchTargets.has(input)) {
-        joinChecks(schema)
-      }
-    }
-    namedOneOf(named, ctx)
+    finishUnions(ctx)
     // OpenAPI Generator writes an enum of only null as code that does not compile
     // in Java, C#, and Rust, and its TypeScript client stops at one, so a property
     // or component that only null matches rules out both booleans instead. Its
