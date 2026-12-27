@@ -3718,8 +3718,9 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     const copies = finishUnions(ctx)
     // OpenAPI Generator writes an enum of only null as code that does not compile
     // in Java, C#, and Rust, and its TypeScript client stops at one, so a property
-    // or component that only null matches rules out both booleans instead. Its
-    // `example` keeps mock servers and documentation from answering with one.
+    // or component that only null matches rules out both booleans instead. As
+    // `not: { type: 'boolean' }`, Ajv would reject null when it coerces, as in Fastify.
+    // Its `example` keeps mock servers and documentation from answering with one.
     for (const schema of maybeOnlyNull) {
       if (isOnlyNull(schema.enum) && schema.nullable === true && schema.not === undefined) {
         delete schema.enum

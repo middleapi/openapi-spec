@@ -193,7 +193,7 @@ We tried 7.29.
 - `php` reads a value of a union other than of objects, such as `z.union([z.string(), z.number()])`, as an empty object, and `dart` does not compile a union without an object, both from 3.1 too. So `php` also loses the values of a tuple of several types, such as `z.tuple([z.string(), z.number()])`, which it reads from 3.1.
 - `csharp` does not compile a `date` or `date-time` with a `pattern`, as Zod writes `z.iso.date()` and `z.iso.datetime()`, `php` rejects every value of one, and `ruby` throws on one, from 3.1 too.
 - `csharp`, `php`, `python`, `kotlin` and `dart` fail on an array or map of arrays of an enum, such as `z.record(z.string(), z.array(z.enum(["a"])))`, and `kotlin` and `dart` on a map of an enum. With an `id` on the enum, `csharp`, `php` and `kotlin` read it.
-- `php` and `python` reject null in an array or map of an inline nullable enum, such as `z.array(z.enum(["a"]).nullable())`, from 3.1 too.
+- `php` and `python` reject null in an array or map of an inline nullable enum, such as `z.array(z.enum(["a"]).nullable())`, from 3.1 too. `--inline-schema-options RESOLVE_INLINE_ENUMS=true` helps with an array in `python`.
 - `python` matches a property's `pattern` only from the start of the text, so it rejects `a@b` for `z.string().includes("@")`, from 3.1 too. `z.string().regex(/.*@/)` helps.
 - `python` throws on a list or map of a union of types when it is a branch of another union, such as `z.union([z.string(), z.array(z.union([z.string(), z.number()]))])`, from 3.1 too. It also throws on a tuple of several types as such a branch, but reads that one from 3.1.
 - `python` reads a list of objects of several kinds when it is a branch of another union, such as `z.union([z.string(), z.array(z.discriminatedUnion("type", [Text, Image]))])`, but sends keys of its own wrapper class, such as `"oneof_schema_1_validator"`, for each object, from 3.1 too.
@@ -203,7 +203,7 @@ We tried 7.29.
 
 **`csharp`:**
 
-- Does not compile a union with an `enum` in a branch.
+- Does not compile a union with an `enum` in a branch, such as `z.union([z.literal("all"), z.number()])`. An `id` on the enum helps, or `--inline-schema-options RESOLVE_INLINE_ENUMS=true`. But with that option it does not compile a schema that is only null (`z.null()`), and neither do `java` and `python`.
 - Does not compile a union of two arrays or two maps, such as `z.union([z.array(z.string()), z.array(z.number())])`, from 3.1 too.
 - Does not compile a union of two strings, such as `z.union([z.ipv4(), z.ipv6()])` or `z.union([z.file(), z.url()])`, from 3.1 too.
 - Reads an array item or map value that is a nullable named tagged union, such as `z.array(Pet.nullable())`, where `Pet` is a named `z.discriminatedUnion()`, as one class with the fields of every branch, so it rejects all tags but one. With a `discriminator`, which oRPC does not write, it does not compile. From 3.1 it reads the first and compiles both.
@@ -283,7 +283,7 @@ We tried 7.29.
 - Does not compile a `oneOf` with an array whose `title` has a space.
 - Does not compile a union with a list of maps, dates, UUIDs, files or anything, such as `z.union([z.string(), z.array(z.any())])`. From 3.1 it compiles, but the union is an empty struct that rejects every value. A `title` on the list helps, such as `z.array(z.any()).meta({ title: "Items" })`.
 - Rejects every value of a union of only strings or only numbers, such as `z.union([z.string(), z.enum(["small", "large"])])`, from 3.1 too. `z.string().meta({ examples: ["small", "large"] })` helps. `--openapi-normalizer SIMPLIFY_ANYOF_STRING_AND_ENUM_STRING=true` does not, as only the two values of the enum are left.
-- Rejects every value of a number literal or enum in an array or map, such as `z.array(z.literal(5))`, and in a property of one with a fraction, such as `z.literal(1.5)`, from 3.1 too. It reads `z.literal(5)` in a property only from 3.0.
+- Rejects every value of a number literal or enum in an array or map, such as `z.array(z.literal(5))`, and in a property of one with a fraction, such as `z.literal(1.5)`, from 3.1 too. It reads `z.literal(5)` in a property only from 3.0. `--inline-schema-options RESOLVE_INLINE_ENUMS=true` helps with the array and the map.
 - Rejects null in an array or map, such as `z.array(z.string().nullable())`, from 3.1 too.
 
 **`spring` and `kotlin-spring`:**
