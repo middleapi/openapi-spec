@@ -3387,6 +3387,7 @@ describe('downgradeSchemaV31ToV30', () => {
     const nullablePet = { type: ['object', 'null'] } as OpenAPIV3_1.SchemaObject
     const text = { type: 'string' } as const
     const nested = { oneOf: [ref('Pet'), ref('Dog')] }
+    const integers = { oneOf: [text, { type: 'integer' as const }] }
     expect(
       convert({
         components: {
@@ -3408,7 +3409,9 @@ describe('downgradeSchemaV31ToV30', () => {
             InnerPairs: { anyOf: [{ anyOf: [ref('Pet'), none] }, text, none] },
             OneOf: { oneOf: [ref('Pet'), ref('Dog'), none] },
             InnerOneOf: { anyOf: [nested, none] },
-            NotNullable: { anyOf: [ref('Pet'), ref('Dog')] },
+            NotNullable: { anyOf: [ref('Pet'), ref('Dog'), inline] },
+            // One `oneOf` of the three would reject whole numbers.
+            Numbers: { oneOf: [integers, { type: 'number' }] },
             Typed: { type: 'object', anyOf: [ref('Pet'), ref('Dog'), none] },
             WithText: { anyOf: [ref('Pet'), text, none] },
             WithLoose: { anyOf: [ref('Pet'), ref('Loose'), none] },
@@ -3430,7 +3433,8 @@ describe('downgradeSchemaV31ToV30', () => {
       InnerPairs: { anyOf: [ref('Pet'), text, onlyNull] },
       OneOf: { oneOf: [ref('Pet'), ref('Dog'), onlyNull] },
       InnerOneOf: { anyOf: [nested, onlyNull] },
-      NotNullable: { anyOf: [ref('Pet'), ref('Dog')] },
+      NotNullable: { anyOf: [ref('Pet'), ref('Dog'), inline] },
+      Numbers: { oneOf: [integers, { type: 'number' }] },
       Typed: { type: 'object', anyOf: [ref('Pet'), ref('Dog'), onlyNull] },
       WithText: { anyOf: [ref('Pet'), text, onlyNull] },
       WithLoose: { anyOf: [ref('Pet'), ref('Loose'), onlyNull] },
@@ -7962,6 +7966,17 @@ describe('unusual input', () => {
     expect(Object.getPrototypeOf(out.properties)).toBe(Object.prototype)
     expect(Object.getOwnPropertyDescriptor(out.example, '__proto__')?.value).toBe(1)
     expect(Object.getPrototypeOf(out.example)).toBe(Object.prototype)
+  })
+
+  it('merges a nullable type beside an enumerable key on Object.prototype', () => {
+    const prototype = Object.prototype as Record<string, unknown>
+    prototype.polluted = 'yes'
+    try {
+      const out = downgradeSchemaV31ToV30({ anyOf: [{ type: 'string' }, { type: 'null' }] })
+      expect(JSON.stringify(out)).toBe('{"type":"string","nullable":true}')
+    } finally {
+      delete prototype.polluted
+    }
   })
 
   it('takes a key that a frozen Object.prototype has', () => {
