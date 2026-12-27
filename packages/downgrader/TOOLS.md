@@ -174,6 +174,7 @@ We tried 7.29.
 **Several clients:**
 
 - `python`, and `java` with `native`, throw on every typed oRPC error, as they find both branches to match: only the value of `defined` tells them apart. The oRPC option `errorResponseBodySchema: (errors, status, defaultSchema) => ({ anyOf: defaultSchema().oneOf })` helps in `python`, and `--openapi-normalizer SIMPLIFY_BOOLEAN_ENUM=false` in `java`.
+- `typescript-fetch` reads a union told apart only by `true` or `false` as the first branch whose required fields are there, so `{ ok: false, error }` can lose an optional `error`. From 3.1 it reads the right one. `--openapi-normalizer SIMPLIFY_BOOLEAN_ENUM=false` helps.
 - `java` and `go` do not compile a `default` beside a union, such as `z.union([z.string(), z.number()]).default("a")` or `z.url().or(z.literal("")).default("")`.
 - `python-flask`, `python-aiohttp` and `scala-http4s` stop at a nullable string enum written inline, and `scala-http4s` also at a body or parameter that is only null.
 - `kotlin`, `go`, `rust`, and up to 7.28 `java` read an integer with no `format`, such as `z.int()`, as 32-bit, and so does Kiota. `go` then does not compile one in a parameter, as its limits need 64 bits. `z.int().meta({ format: "int64" })` helps, but Hey API's Zod schemas read that as a `bigint`.
