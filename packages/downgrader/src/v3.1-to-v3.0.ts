@@ -1512,9 +1512,7 @@ function dropBranches(
     unwrap(out, key)
   }
   // The one branch may hold an `allOf` that still waits for the union in it.
-  if (Array.isArray(out.allOf)) {
-    joinChecks(out)
-  }
+  joinChecks(out)
   return false
 }
 
@@ -3322,9 +3320,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         if (schema.enum === undefined && enums.length > 1 && !isNullBranch(enums[1], schema)) {
           mergeEnums(schema, key)
         }
-        if (schema.type !== undefined) {
-          typeChecks(schema, key)
-        }
+        typeChecks(schema, key)
         const branches = schema[key]
         // Null comes last, so it is second in a pair. Effect writes it twice for a
         // nullish value, once for `undefined`, but a `oneOf` then rejects null.
@@ -3335,12 +3331,10 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         ) {
           mergeNullable(schema, ctx, key, isTarget)
         }
-        if (!isTarget) {
-          if (schema.anyOf !== undefined) {
-            scalarOneOf(schema, ctx)
-          }
-        } else {
+        if (isTarget) {
           named.set(input, schema)
+        } else {
+          scalarOneOf(schema, ctx)
         }
       }
     }
@@ -3369,9 +3363,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         joinChecks(schema)
       }
     }
-    if (named.size > 0) {
-      namedOneOf(named, ctx)
-    }
+    namedOneOf(named, ctx)
     // OpenAPI Generator writes an enum of only null as code that does not compile
     // in Java, C#, and Rust, and its TypeScript client stops at one, so a property
     // or component that only null matches rules out both booleans instead. Its
