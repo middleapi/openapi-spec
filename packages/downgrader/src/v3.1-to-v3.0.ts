@@ -1517,7 +1517,7 @@ function dropBranches(
   }
   const staysUnion = others.length > 1 || out.discriminator !== undefined
   const bare = staysUnion ? others.map(bareRef) : others
-  const matching = [...(key === 'anyOf' ? distinct(bare) : bare), ...nulls]
+  const matching = [...(staysUnion && key === 'anyOf' ? distinct(bare) : bare), ...nulls]
   const kept = matching.length === 0 ? branches.slice(0, 1) : matching
   if (takesAnyValue(kept, out, isSelf)) {
     delete out[key]
