@@ -158,8 +158,8 @@ We tried 7.29.
 
 **A nullable `$ref` to an enum**, as an array item or map value, becomes a class for the `oneOf`. We tried it with a number enum.
 
-- Rejects every number: `spring`, `go-gin-server`, `go-echo-server`, `haskell-http-client`, `python-fastapi`. `typescript-node` reads each as `{}`, and `go` rejects null.
-- Does not compile: `csharp` with `httpclient` or `restsharp`, `cpp-restsdk`, `cpp-pistache-server`, `typescript-redux-query`, `dart-dio` with `json_serializable`, `scala-sttp4`, `kotlin` with Gson and `generateOneOfAnyOfWrappers`, and `java` with `useOneOfInterfaces`.
+- Rejects every number: `spring`, `go-gin-server`, `go-echo-server`, `haskell-http-client`, `python-fastapi`, `kotlin`. `typescript-node` and `php` read each as `{}`, and `go` rejects null.
+- Does not compile: `dart`, `csharp` with `httpclient` or `restsharp`, `cpp-restsdk`, `cpp-pistache-server`, `typescript-redux-query`, `dart-dio` with `json_serializable`, `scala-sttp4`, `kotlin` with Gson and `generateOneOfAnyOfWrappers`, and `java` with `useOneOfInterfaces`.
 
 **Null in an array item or map value** that is a nullable `$ref` is left out of a map's type in `swift5`, and up to 7.27 out of the types of the TypeScript clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map. `python` and `go` also throw on null there in a nullable union of types, such as `z.array(z.union([z.string(), z.number()]).nullable())` or Pydantic's `list[str | float | None]`, which they read from 3.1. Writing that `oneOf` as an `anyOf` helps, but costs `typescript-fetch` the type. `java` rejects null as an array item there, also when the `$ref` is to a nullable union, and so it does from 3.1. `go` reads null in a nullable `$ref` in both, but fails to send it.
 
@@ -188,11 +188,12 @@ We tried 7.29.
 - Most clients name the model of a union after its `title`. With a space in it, as in the `Pet Food` that Pydantic gives a property `pet_food: PetFood | str`, it replaces a component `PetFood`, from 3.1 too, and `typescript-fetch` does not compile. Another `title` helps.
 - `php` reads a value of a union other than of objects, such as `z.union([z.string(), z.number()])`, as an empty object, and `dart` does not compile a union without an object, both from 3.1 too.
 - `csharp` does not compile a `date` or `date-time` with a `pattern`, as Zod writes `z.iso.date()` and `z.iso.datetime()`, `php` rejects every value of one, and `ruby` throws on one, from 3.1 too.
-- `csharp`, `php`, `python` and `dart` fail on an array or map of arrays of an enum, such as `z.record(z.string(), z.array(z.enum(["a"])))`. With an `id` on the enum, `csharp` and `php` read it.
+- `csharp`, `php`, `python`, `kotlin` and `dart` fail on an array or map of arrays of an enum, such as `z.record(z.string(), z.array(z.enum(["a"])))`, and `kotlin` and `dart` on a map of an enum. With an `id` on the enum, `csharp`, `php` and `kotlin` read it.
+- `php` and `python` reject null in an array or map of an inline nullable enum, such as `z.array(z.enum(["a"]).nullable())`, from 3.1 too.
 - `python` throws on a list or map of a union of types when it is a branch of another union, such as `z.union([z.string(), z.array(z.union([z.string(), z.number()]))])`, from 3.1 too. It also throws on a tuple of several types as such a branch, but reads that one from 3.1.
 - `rust` and `go` do not compile an array item or map value that is a described `$ref` to an array or map, such as `z.array(Tags.describe("a"))`, where `Tags` is a named array. `kotlin` does not compile the map value. In 3.1, only the map value fails.
 - `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response, nor an array or map of it, nor an array of it in a query.
-- `php` throws on an array whose items are a `$ref` with siblings, and `rust-server` writes no code for one.
+- `php` throws on an array or map of a described `$ref` to an object or enum, such as `z.array(User.describe("a"))`, from 3.1 only on the map. `rust-server` writes no code for such an array.
 
 **`csharp`:**
 
@@ -208,6 +209,9 @@ We tried 7.29.
 **`dart`:**
 
 - Does not compile a `default` on an inline enum or literal, such as `z.enum(["a"]).default("a")`, or on a named string, from 3.1 too. An `id` on the enum helps.
+- Throws on a value of a union of objects, such as a `z.discriminatedUnion()`, that lacks a property another branch requires, from 3.1 too.
+- Throws on null in an array or map of strings, numbers or booleans, such as `z.array(z.string().nullable())`, and leaves it out of an array of objects, from 3.1 too.
+- Does not compile an array of dates or of a named map, from 3.1 too.
 
 **`go`:**
 
@@ -230,16 +234,17 @@ We tried 7.29.
 **`kotlin`:**
 
 - Sends a number with no `format`, such as `z.number()`, as a string, which `z.number().meta({ format: "double" })` helps, and it rejects every value of a union, such as `z.union([z.string(), z.number()])`. So it does from 3.1. With `serializationLibrary=kotlinx_serialization` and `generateOneOfAnyOfWrappers=true` it reads unions, but then does not compile one with a URL, a UUID or a number with no `format`, nor any `z.looseObject()`.
+- Rejects every value of an enum of numbers, which `z.literal(5)` becomes too. In 3.1 it does so for one with `type: "integer"`, and does not compile Zod's literal.
 - Throws on every value of an object with a file, as Pydantic's `bytes` becomes, in a JSON body, from 3.1 too.
 
 **`php`:**
 
 - Reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one.
-- Rejects null in an array or map of a nullable enum, such as `z.array(z.enum(["a"]).nullable())`, from 3.1 too.
 
 **`ruby`:**
 
 - Reads null in an array or map of strings, numbers or booleans, such as `z.array(z.string().nullable())`, as `""`, `0` or `false`, from 3.1 too.
+- Throws on an array or map of a named array or map, such as `z.array(Tags)`, where `Tags` is a named array, from 3.1 too.
 - Rejects a whole number in a union with a number, such as `1` for `z.union([z.string(), z.number()])`, and a list or map of any value in a union, such as `z.union([z.string(), z.array(z.unknown())])`, from 3.1 too.
 - Reads an object with a property that the schema does not name as null, where the schema is a nullable `$ref` in an array or a map. From 3.1 it leaves out only that property, but rejects `z.literal(true)`, which it reads from 3.0.
 
