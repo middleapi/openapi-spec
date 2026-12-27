@@ -66,7 +66,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 
 - Its Zod and Valibot plugins read the null branch as any value, so a nullable `$ref` or union accepts everything.
 - Its transformers plugin skips a union with the null branch, so dates in a nullable `$ref` stay strings.
-- Drops a bare `{ type: "object" }` branch from an `anyOf` in a schema that holds a `readOnly` or `writeOnly` property.
+- Drops a bare `{ type: "object" }` branch from an `anyOf` in a schema that holds a `readOnly` or `writeOnly` property, from 3.1 too.
 - Its Zod and Valibot plugins require a discriminator's tag even when it has a `default`.
 - Types each event of a `text/event-stream` as the array of events that a 3.2 `itemSchema` becomes.
 - Does not compile an array in a query with `style: deepObject`, as oRPC writes each one, from 3.1 too. Rename the parameter from `v` to `v[]` and give it `style: form`, which oRPC also reads.
@@ -91,11 +91,11 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Skips a branch that is an `allOf` with a `$ref`, or another union. So a nullable tagged union of objects, as Zod and Pydantic write one, comes out as an enum with only null. The C# client throws on any other value there. From 3.1 it reads such a union as `UntypedNode`.
 - Reads a string, a number and null as the first of the two types alone, so it drops values of the other: numbers for `z.union([z.string(), z.number()]).nullable()`, and strings for Pydantic's `Decimal | None`, which names the number first. From 3.1 it reads both, and from ours too without the null or with one more type.
 - Reads a property that several objects of a union share, such as a tag, with one of their enums, so it drops the tag of a value from the others. Python, C#, Java and TypeScript do this for an `anyOf`, TypeScript also for a `oneOf`, and Python for a `oneOf` inside another union.
-- Reads an array of a union of scalars, such as FastAPI's `loc`, as an array of the first type by name, so it throws on the others. From 3.1 it reads the first branch's type instead.
-- Reads an array of `format: byte` strings, such as `z.array(z.base64())`, as one byte array.
+- Reads an array of a union of scalars, such as FastAPI's `loc`, right in C#, but in TypeScript as an array of the first type by name, so that client throws on the others. From 3.1 both read only the first branch's type.
+- Reads an array of `format: byte` strings, such as `z.array(z.base64())`, as one byte array in TypeScript, and throws on it in C#.
 - Reads an object in a `oneOf` as nothing unless a `discriminator` names it, so C#, Java and Python lose the object of `z.union([z.object({ a: z.string() }), z.string()])`. TypeScript reads it, and from 3.1 all do. Writing that `oneOf` as an `anyOf` helps, but OpenAPI Generator's TypeScript, Rust and Swift clients need the `oneOf`.
 - Reads a nullable enum of numbers or booleans, such as `z.literal([1, 2]).nullable()`, as one of strings, so the C# client throws on `1`. From 3.1 it reads the number.
-- The TypeScript generator stops at a union with a `$ref` to an enum, from 3.1 too.
+- The TypeScript generator stops at a union with a `$ref` to an enum, from 3.1 too. The C# client throws on the number of a union of such a `$ref` and a number, but not from 3.1.
 
 ### Kubb
 
@@ -117,9 +117,9 @@ In these, a nullable `$ref` or union also takes any boolean:
 Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 
 - Writes a type it never defines for an `allOf` that holds a `$ref` to a `oneOf`, as a described `$ref` becomes, and for a `$ref` in a property, array item or map value to a component that is a `oneOf`, unless the first branch is a plain scalar. 3.1 has both problems too. Writing the `oneOf` of each component as an `anyOf` avoids them: NSwag then writes an empty class, and 55 of 67 real clients that failed compile.
-- Writes an `allOf` that holds an inline scalar or enum, as a described `$ref` into `$defs` becomes, as a class that derives from `string`, which does not compile. So it does in 3.1.
+- Writes an `allOf` of a `$ref` to an enum and a list of some of its values as a class that derives from the enum, which does not compile. So it does from 3.1.
 - Reads a `oneOf` as its first branch, so the C# client throws on a value of another branch, such as of a `z.discriminatedUnion()`, and reads the `1.5` of a `boolean | number` as `true`. With a string first, as in `z.union([z.string(), z.number()])`, it reads a number as text.
-- Does not compile a boolean `const` with a `default`, such as `z.literal(true).default(true)`, or a number one that is not whole.
+- Does not compile a boolean `const` with a `default`, such as `z.literal(true).default(true)`, or a number one that is not whole. From 3.1 it does.
 - Stops at a document with a bound over 7.9e28, as `z.float32()` and `z.float64()` write. `z.number().meta({ format: "float" })` has none.
 - Its C# client does not compile a form field that is a `$ref` to a file, as ASP.NET writes an `IFormFile`, unless another field holds its file inline.
 - Its C# client sends `false`, `0` or the first `enum` value for an optional boolean, number, enum or `const` left unset, unless `GenerateOptionalPropertiesAsNullable` is on. So it does from 3.1.
@@ -133,7 +133,6 @@ Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 - Reads a number with no `format`, such as `z.number()`, as `float32`, so `1.23456789` becomes `1.2345679`. So it does from 3.1. `z.number().meta({ format: "double" })` keeps it whole.
 - Rejects a string `const` with a `format`, as ArkType writes for `string.uuid`.
 - Names a Go type for each inline string enum and `const`, such as `DomainKind` for `Domain`'s `kind`, or `H41` for the second branch of `H4`. It fails when another schema has that name.
-- Stops on the null branch beside a `discriminator` with a `mapping`, as typia writes a nullable tagged union.
 - Cannot send null for an optional property that is a nullable `$ref` or union, such as `.nullable().optional()`, as it drops it.
 - Up to 2.8, it also stops on a nullable number, integer or boolean enum in a parameter or an inline object, and cannot read a parameter that is a nullable `$ref`.
 
