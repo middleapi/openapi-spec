@@ -131,7 +131,6 @@ Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 ### oapi-codegen 2.9
 
 - Reads a number with no `format`, such as `z.number()`, as `float32`, so `1.23456789` becomes `1.2345679`. So it does from 3.1. `z.number().meta({ format: "double" })` keeps it whole.
-- Rejects a string `const` with a `format`, as ArkType writes for `string.uuid`.
 - Names a Go type for each inline string enum and `const`, such as `DomainKind` for `Domain`'s `kind`, or `H41` for the second branch of `H4`. It fails when another schema has that name.
 - Cannot send null for an optional property that is a nullable `$ref` or union, such as `.nullable().optional()`, as it drops it.
 - Up to 2.8, it also stops on a nullable number, integer or boolean enum in a parameter or an inline object, and cannot read a parameter that is a nullable `$ref`.
@@ -194,7 +193,6 @@ We tried 7.29.
 - `rust` and `go` do not compile an array item or map value that is a described `$ref` to an array or map, such as `z.array(Tags.describe("a"))`, where `Tags` is a named array. `kotlin` does not compile the map value. In 3.1, only the map value fails.
 - `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response, nor an array or map of it, nor an array of it in a query.
 - `php` throws on an array whose items are a `$ref` with siblings, and `rust-server` writes no code for one.
-- `csharp` breaks on a string `const` with a `format`, and `typescript-fetch` on one with `format: date`.
 
 **`csharp`:**
 
@@ -299,7 +297,7 @@ We tried 7.29.
 ### Orval 8.56
 
 - Its Zod client calls `.nullable().regex()` for a nullable string with two patterns, such as `z.string().regex(/a/).regex(/b/).nullable()`, so the file it writes throws on import.
-- Does not compile a component that is a record of literals of two types, such as `z.record(z.string(), z.literal(["a", 1]))`, or of a nullable `$ref` to an enum, such as `z.record(z.string(), Color.nullable())`. Elsewhere, or from 3.1, it does.
+- Does not compile a record of literals of two types, such as `z.record(z.string(), z.literal(["a", 1]))`, or of a nullable `$ref` to an enum, such as `z.record(z.string(), Color.nullable())`. From 3.1 it does.
 - Does not compile a form field that is a nullable `$ref` to an array or object, such as `z.object({ tags: Tags.nullable() })` with a named `Tags`. From 3.1 it does.
 
 ### progenitor 0.17 (3.0 only)

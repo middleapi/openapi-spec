@@ -2602,6 +2602,12 @@ function finishSchema(
   }
   if (schema.const !== undefined) {
     out.enum = [clone(schema.const)]
+    // A `format` says nothing more about a single string, but oapi-codegen stops
+    // at an `enum` with one, as ArkType 2 writes for the nil UUID in a union, and
+    // OpenAPI Generator's C# and TypeScript clients do not compile.
+    if (typeof schema.const === 'string') {
+      delete out.format
+    }
   }
   if (Array.isArray(schema.enum) && schema.enum.length === 0) {
     addAllOf(out, { not: {} })
