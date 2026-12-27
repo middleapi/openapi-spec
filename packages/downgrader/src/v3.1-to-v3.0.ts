@@ -580,12 +580,7 @@ function withoutUndefined(value: Record<string, unknown>): Record<string, unknow
 // Whether each key of `value` that holds a value passes `test`, since a key
 // holding `undefined` counts as missing.
 function hasOnly(value: Record<string, unknown>, test: (key: string) => boolean): boolean {
-  for (const key in value) {
-    if (Object.hasOwn(value, key) && value[key] !== undefined && !test(key)) {
-      return false
-    }
-  }
-  return true
+  return Object.keys(value).every((key) => value[key] === undefined || test(key))
 }
 
 // Whether `value` holds nothing but `names` and annotations.
@@ -1454,28 +1449,20 @@ function unionRejectsNull(schema: Record<string, unknown>, ctx: Context): boolea
 // value matches only itself, since comparing objects in full would cost an
 // object that a dereferenced document shares once for each path to it.
 function isSameBranch(a: unknown, b: unknown): boolean {
-  if (a === b) {
-    return true
+  if (a === b || !isRecord(a) || !isRecord(b)) {
+    return a === b
   }
-  if (!isRecord(a) || !isRecord(b)) {
-    return false
-  }
-  for (const name in a) {
-    if (
-      (!Object.hasOwn(b, name) && Object.hasOwn(a, name)) ||
-      // Each `{ type: "null" }` becomes its own `enum: [null]`, as Effect
-      // writes null twice for a nullish union.
-      (a[name] !== b[name] && !(isOnlyNull(a[name]) && isOnlyNull(b[name])))
-    ) {
-      return false
-    }
-  }
-  for (const name in b) {
-    if (!Object.hasOwn(a, name) && Object.hasOwn(b, name)) {
-      return false
-    }
-  }
-  return true
+  const names = Object.keys(a)
+  return (
+    names.length === Object.keys(b).length &&
+    names.every(
+      (name) =>
+        Object.hasOwn(b, name) &&
+        // Each `{ type: "null" }` becomes its own `enum: [null]`, as Effect
+        // writes null twice for a nullish union.
+        (a[name] === b[name] || (isOnlyNull(a[name]) && isOnlyNull(b[name]))),
+    )
+  )
 }
 
 // oRPC 1.x and Zod write an optional value as a union with `{ not: {} }`, which
@@ -2725,19 +2712,8 @@ function revisitSchema(out: object, schema: object, ctx: Context): void {
   }
 }
 
-// Spelled out, not through `hasOnly`, since it runs for every `$ref`.
 function isBareRef(value: Record<string, unknown>, ctx: Context): boolean {
-  for (const key in value) {
-    if (
-      key !== '$ref' &&
-      Object.hasOwn(value, key) &&
-      value[key] !== undefined &&
-      !isRemovedBesideRef(value, key, ctx)
-    ) {
-      return false
-    }
-  }
-  return true
+  return hasOnly(value, (key) => key === '$ref' || isRemovedBesideRef(value, key, ctx))
 }
 
 // Apart from `readNullPair`, since it runs for every schema.
