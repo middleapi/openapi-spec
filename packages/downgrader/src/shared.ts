@@ -221,7 +221,7 @@ export function hasType(type: unknown, name: string): boolean {
   )
 }
 
-// Reads `$ref` before `isRecord`, as most values hold none.
+// Only an object of a document has a `$ref`, so this needs no `isRecord`.
 export function getRef(value: unknown): string | undefined {
   const ref = (value as { $ref?: unknown } | null | undefined)?.$ref
   return typeof ref === 'string' ? ref : undefined
