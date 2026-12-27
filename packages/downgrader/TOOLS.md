@@ -65,6 +65,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 ### Hey API
 
 - Its Zod and Valibot plugins read the null branch as any value, so a nullable `$ref` or union accepts everything.
+- Its Zod plugin does not check the first of several patterns, as in `z.string().regex(/a/).regex(/b/)`. From 3.1 it accepts any value there.
 - Its transformers plugin skips a union with the null branch, so dates in a nullable `$ref` stay strings.
 - Drops a bare `{ type: "object" }` branch from an `anyOf` in a schema that holds a `readOnly` or `writeOnly` property, from 3.1 too.
 - Its Zod and Valibot plugins require a discriminator's tag even when it has a `default`.
@@ -353,7 +354,7 @@ We tried 7.29.
 
 ### Orval 8.57
 
-- Its Zod client calls `.nullable().regex()` for a nullable string with two patterns, such as `z.string().regex(/a/).regex(/b/).nullable()`, so the file it writes throws on import.
+- The file that its Zod client writes throws on import for a string with three patterns, and for a nullable one with two, such as `z.string().regex(/a/).regex(/b/).nullable()`. From 3.1 it does not. One pattern that checks all of them works.
 - Does not compile a record of literals of two types, such as `z.record(z.string(), z.literal(["a", 1]))`, or of a nullable `$ref` to an enum, such as `z.record(z.string(), Color.nullable())`. From 3.1 it does.
 - Does not compile a form field that is a nullable `$ref` to an array or object, such as `z.object({ tags: Tags.nullable() })` with a named `Tags`. From 3.1 it does.
 - Its `fetch` client sends a nullable array in a query, such as FastAPI's `tags: list[str] | None`, as `tags=a,b`, not `tags=a&tags=b`. From 3.1 it repeats the name, unless null is in a `type` list.
