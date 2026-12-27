@@ -108,6 +108,7 @@ describe('Router', () => {
     it('ignores one trailing slash in routes and requests', () => {
       expectMatches(routerOf('/', '/ping', '/echo/', '/a/{x}', '/b/{x}/', '/c/{+x}/'), {
         '/': ['/'],
+        '//': ['/'],
         '/ping/': ['/ping'],
         '/p%69ng/': ['/ping'],
         '/echo': ['/echo/'],
@@ -118,7 +119,7 @@ describe('Router', () => {
         '/c/1/2': ['/c/{+x}/', { x: '1/2' }],
         // a second slash is an empty segment
         '/ping//': undefined,
-        '//': undefined,
+        '///': undefined,
         '/a/1//': undefined,
         '/b/1//': undefined,
         // an encoded slash is not a trailing slash
@@ -134,8 +135,8 @@ describe('Router', () => {
         '/a/c': undefined,
       })
 
-      // the root path has no segments, not one empty segment
-      expectMatches(routerOf('//', '/{id}'), { '/': undefined, '//': ['//'] })
+      // `/` has one empty segment, and `//` the same one and a trailing slash
+      expectMatches(routerOf('//', '/{id}', '/'), { '/': ['//'], '//': ['//'] })
     })
 
     it('matches empty segments before, between, and after params', () => {

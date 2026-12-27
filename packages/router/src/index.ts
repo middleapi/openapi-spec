@@ -162,13 +162,7 @@ export class Router<T> {
       root = { ...EMPTY_NODE }
       this.methods.set(method, root)
     }
-    const route = { path, data, params: undefined }
-    // `expand` would give `/` an empty segment, which a request for it lacks.
-    if (path === '/') {
-      root.route ??= route
-    } else {
-      ;(root.pending ??= []).push(route, 1)
-    }
+    ;(root.pending ??= []).push({ path, data, params: undefined }, 1)
   }
 
   /**
@@ -232,7 +226,8 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   // The prefix up to its first `{` or `%`, but for a slash at the end, which a
   // path may lack. A path without a `%` has to start with it.
   const text = /^([^%{]*[^%/{])?/.exec(prefix)![0]
-  const head = split(prefix).map(toSegment)
+  // Every path is under `/`, though it has an empty segment.
+  const head = prefix === '/' ? [] : split(prefix).map(toSegment)
 
   // oRPC tests each pending lazy router's prefix on every request, so the cheap
   // checks come first.
@@ -394,21 +389,22 @@ function matchesPattern(expected: Pattern, segment: string): boolean {
 }
 
 /**
- * Splits a path into at most `limit` segments, with none for a trailing slash.
+ * Splits a path into segments, no more than `limit` once it has one. A trailing
+ * slash adds none, but `/` has one, which is empty.
  * A loop is faster than `path.split('/')`, which V8 makes cheap only for strings
  * it has interned, unlike request paths.
  */
 function split(path: string, limit = Infinity): string[] {
   const segments: string[] = []
   let start = 1
-  while (start < path.length && segments.length < limit) {
+  do {
     // Where the next segment starts, past the end if this is the last.
     const next = path.indexOf('/', start) + 1 || path.length + 1
     // On its own line, as V8 then inlines the `push`.
     const segment = path.slice(start, next - 1)
     segments.push(segment)
     start = next
-  }
+  } while (start < path.length && segments.length < limit)
 
   return segments
 }
