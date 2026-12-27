@@ -7705,6 +7705,26 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('shares no list of null, which a YAML dump would write as an alias', () => {
+    const maybe = { $ref: '#/components/schemas/MaybePet' }
+    const { schemas } = downgradeSpecV31ToV30({
+      openapi: '3.1.0',
+      info: { title: 'T', version: '1' },
+      components: {
+        schemas: {
+          Pet: { type: 'object' },
+          MaybePet: { anyOf: [{ $ref: '#/components/schemas/Pet' }, { type: 'null' }] },
+          Owner: { type: 'object', properties: { first: maybe, second: { ...maybe } } },
+        },
+      },
+    }).components as Record<string, any>
+    const { first, second } = schemas.Owner.properties
+    const lists = [schemas.MaybePet, first, second].map((schema) => schema.oneOf[1].enum)
+
+    expect(lists).toStrictEqual([[null], [null], [null]])
+    expect(new Set(lists).size).toBe(3)
+  })
+
   it('converts a shared object once, and keeps a cycle as a cycle', () => {
     const shared = { type: ['string', 'null'] } as OpenAPIV3_1.SchemaObject
     const node: Record<string, any> = { type: 'object', properties: { a: shared, b: shared } }
