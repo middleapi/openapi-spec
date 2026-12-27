@@ -61,11 +61,13 @@ interface ParamChild<T> extends RouteParam {
 
 interface Node<T> {
   /**
-   * The text of each literal child, followed by the child. A list, not a map,
-   * as few nodes have more than 50, and V8, from Node 26 on, takes 160 to 300 ns
-   * to look up a text in a map that it has not seen before, such as an id.
+   * The texts of the literal children. Lists, not a map, as few nodes have more
+   * than 50, and V8, from Node 26 on, takes 160 to 300 ns to look up a text in a
+   * map that it has not seen before, such as an id.
    */
-  literals: (string | Node<T>)[] | undefined
+  literals: string[] | undefined
+  /** The literal children, in the order of `literals`. */
+  literalNodes: Node<T>[] | undefined
   /** The children for params, those with more text around them first. */
   params: ParamChild<T>[] | undefined
   /** The routes whose catch-all param starts here, most specific first. */
@@ -105,6 +107,7 @@ const PARAM = /\{(\+?)([\w-]+)\}/
 /** Nodes are copies of this, which V8 makes in one step, where an object literal adds each key in turn. */
 const EMPTY_NODE: Readonly<Node<never>> = {
   literals: undefined,
+  literalNodes: undefined,
   params: undefined,
   catchAlls: undefined,
   route: undefined,
@@ -274,10 +277,14 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
       segment = toSegment(text, index)
       if (typeof segment === 'string') {
         const literals = (node.literals ??= [])
+        const nodes = (node.literalNodes ??= [])
         const at = literals.indexOf(segment)
-        child = at === -1 ? { ...EMPTY_NODE } : (literals[at + 1] as Node<T>)
+        child = nodes[at] ?? { ...EMPTY_NODE }
         if (at === -1) {
-          literals.push(segment, child)
+          // The text goes last, so that running out of stack in `push` leaves no
+          // text without its node.
+          nodes[literals.length] = child
+          literals.push(segment)
         }
       } else if (!segment.catchAll) {
         // A catch-all param leads to no child.
@@ -400,8 +407,10 @@ function split(path: string, encoded: boolean, limit = Infinity): string[] {
       end = path.length
     }
 
-    const segment = path.slice(start, end)
-    segments.push(encoded ? decode(segment) : segment)
+    const text = path.slice(start, end)
+    // On its own line, as V8 then inlines the `push`.
+    const segment = encoded ? decode(text) : text
+    segments.push(segment)
     start = end + 1
   }
 
@@ -423,7 +432,7 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
 
   const segment = segments[index]!
   const at = node.literals?.indexOf(segment) ?? -1
-  let route = at === -1 ? undefined : find(node.literals![at + 1] as Node<T>, segments, index + 1)
+  let route = at === -1 ? undefined : find(node.literalNodes![at]!, segments, index + 1)
 
   if (node.params) {
     for (const param of node.params) {
@@ -433,7 +442,15 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
     }
   }
 
-  return route ?? node.catchAlls?.find((entry) => matchesCatchAll(entry, segments, index))
+  if (node.catchAlls) {
+    for (const catchAll of node.catchAlls) {
+      if (!route && matchesCatchAll(catchAll, segments, index)) {
+        route = catchAll
+      }
+    }
+  }
+
+  return route
 }
 
 function matchesCatchAll<T>(
