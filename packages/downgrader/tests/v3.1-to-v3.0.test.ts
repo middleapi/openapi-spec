@@ -168,20 +168,56 @@ describe('downgradeSpecV31ToV30', () => {
   })
 
   it('strips Reference Objects down to $ref', () => {
-    const out = convert({
-      paths: {
-        '/a': {
-          get: {
-            parameters: [{ $ref: '#/components/parameters/P', summary: 's', description: 'd' }],
-            responses: { 200: { $ref: '#/components/responses/R', description: 'd' } },
+    const ref = (section: string, notes = {}) => ({ $ref: `#/components/${section}/A`, ...notes })
+    // Each kind of object that holds or names one.
+    const holders = (notes = {}) => {
+      const examples = { a: ref('examples', notes) }
+      const headers = { a: ref('headers', notes) }
+      const links = { a: ref('links', notes) }
+      const content = { 'a/b': { examples, encoding: { a: { headers } } } }
+      const parameter = { in: 'query', name: 'a', examples }
+      return {
+        paths: {
+          '/a': {
+            parameters: [ref('parameters', notes)],
+            post: {
+              parameters: [ref('parameters', notes), parameter],
+              requestBody: ref('requestBodies', notes),
+              responses: {
+                200: { description: '', content, headers, links },
+                400: ref('responses', notes),
+              },
+              callbacks: { a: ref('callbacks', notes) },
+            },
           },
         },
-      },
+        components: {
+          callbacks: { B: ref('callbacks', notes) },
+          examples: { B: ref('examples', notes) },
+          headers: { B: ref('headers', notes) },
+          links: { B: ref('links', notes) },
+          parameters: { B: ref('parameters', notes) },
+          requestBodies: { B: ref('requestBodies', notes) },
+          responses: { B: ref('responses', notes) },
+          securitySchemes: { B: ref('securitySchemes', notes) },
+        },
+      } as any
+    }
+    expect(convert(holders({ summary: 's', description: 'd' }))).toStrictEqual({
+      openapi: '3.0.4',
+      info,
+      ...holders(),
     })
-    expect(out.paths['/a']?.get).toEqual({
-      parameters: [{ $ref: '#/components/parameters/P' }],
-      responses: { 200: { $ref: '#/components/responses/R' } },
+  })
+
+  it('converts the callbacks in components', () => {
+    const callback = (schema: object) => ({
+      '{$url}': { post: { requestBody: { content: { 'a/b': { schema } } }, responses } },
     })
+    expect(
+      convert({ components: { callbacks: { A: callback({ type: ['string', 'null'] }) } } } as any)
+        .components,
+    ).toEqual({ callbacks: { A: callback({ type: 'string', nullable: true }) } })
   })
 
   it('gives an operation without responses a default one', () => {
@@ -827,7 +863,7 @@ describe('downgradeSchemaV31ToV30', () => {
 
     it('moves each keyword of a list of types into the branch of its type', () => {
       const array = { items: { type: 'string' }, minItems: 1, maxItems: 2, uniqueItems: true }
-      const number = { maximum: 9, multipleOf: 2 }
+      const number = { multipleOf: 2 }
       const string = { minLength: 1, maxLength: 2, pattern: 'a' }
       expect(
         downgradeSchemaV31ToV30({
@@ -835,12 +871,20 @@ describe('downgradeSchemaV31ToV30', () => {
           ...array,
           ...number,
           exclusiveMinimum: 1,
+          exclusiveMaximum: 9,
           ...string,
         } as never),
       ).toEqual({
         oneOf: [
           { type: 'array', ...array },
-          { type: 'number', ...number, minimum: 1, exclusiveMinimum: true },
+          {
+            type: 'number',
+            ...number,
+            minimum: 1,
+            exclusiveMinimum: true,
+            maximum: 9,
+            exclusiveMaximum: true,
+          },
           { type: 'string', ...string },
           { type: 'boolean' },
         ],
@@ -1698,6 +1742,7 @@ describe('downgradeSchemaV31ToV30', () => {
           { description: 'd', example: 'a', allOf: [ref] },
         ],
         [{ allOf: [{ readOnly: true }, ref, object] }, { readOnly: true, allOf: [ref, object] }],
+        [{ allOf: [{ writeOnly: true }, ref, object] }, { writeOnly: true, allOf: [ref, object] }],
         // So do limits, without which NSwag's C# client does not compile.
         [
           { allOf: [ref, { maxLength: 9, description: 'd' }, { maxLength: 8 }] },
