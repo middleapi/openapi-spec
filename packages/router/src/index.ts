@@ -227,26 +227,12 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   if (UNUSUAL_BRACE.test(prefix)) {
     rejectParams(prefix)
   }
-  // `text` is the prefix's first segments, up to one that is not literal, is
-  // empty, or has `/` or `%` once decoded, so a path that starts with it has
-  // nothing there to decode. `rest` is those after it, none for most prefixes,
-  // and `head` is all of them.
-  let text = ''
-  const rest: Pattern[] = []
-  const head: Pattern[] = []
-
-  // A loop, unlike a new callback, adds no function for a cold start to compile.
-  for (const segment of split(prefix, false).map(toSegment)) {
-    if (typeof segment !== 'string' && segment.catchAll) {
-      break
-    }
-    head.push(segment)
-    if (typeof segment === 'string' && rest.length === 0 && /^[^/%]+$/.test(segment)) {
-      text += '/' + segment
-    } else {
-      rest.push(segment)
-    }
-  }
+  // The prefix's first segments that read the same decoded, none of them a param
+  // or empty, so a path that starts with them has nothing there to decode.
+  const text = /^(?:\/[^/%{]+(?![^/]))*/.exec(prefix)![0]
+  const head = split(prefix, false).map(toSegment)
+  // Those after `text`, none for most prefixes.
+  const rest = split(prefix.slice(text.length), false).map(toSegment)
 
   // oRPC tests each pending lazy router's prefix on every request, so the cheap
   // checks come first.
@@ -258,7 +244,7 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
 
     // The char after the text rules out most paths.
     if ((pathname[text.length] ?? '/') === '/' && startsWith(pathname, text)) {
-      return rest.length === 0 || matchesHead(rest, pathname, text.length + 1)
+      return matchesHead(rest, pathname, text.length + 1)
     }
 
     // Else only a path with a `%` where the text would be can decode to it.
@@ -270,25 +256,16 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   }
 }
 
-/**
- * Whether the segments of `pathname` from `start` on match those in `head`.
- * Kept out of the prefix matcher, so a cold start compiles it only when
- * comparing text is not enough.
- */
+/** Whether the segments of `pathname` from `start` on match those in `head`. */
 function matchesHead(head: readonly Pattern[], pathname: string, start: number): boolean {
   for (const expected of head) {
-    // At the end, or at a trailing slash, the path has no more segments.
-    if (start >= pathname.length) {
-      return false
-    }
-
-    // The first char rules out most literals without slicing the path.
-    if (
-      typeof expected === 'string' &&
-      pathname[start] !== (expected[0] ?? '/') &&
-      pathname[start] !== '%'
-    ) {
-      return false
+    if (typeof expected === 'string') {
+      // The first char rules out most literals without slicing the path.
+      if (pathname[start] !== (expected[0] ?? '/') && pathname[start] !== '%') {
+        return false
+      }
+    } else if (expected.catchAll) {
+      return true
     }
 
     let end = pathname.indexOf('/', start)
@@ -297,11 +274,12 @@ function matchesHead(head: readonly Pattern[], pathname: string, start: number):
     }
 
     // A param without text around it takes any segment that is not empty, so
-    // only the others slice and decode it.
+    // only the others slice and decode it. Past the end of the path, `end` is
+    // before `start`.
     if (
       typeof expected === 'string' || expected.key
         ? !matchesPattern(expected, decode(pathname.slice(start, end)))
-        : end === start
+        : end <= start
     ) {
       return false
     }
