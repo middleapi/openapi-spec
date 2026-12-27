@@ -464,6 +464,10 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 - Fails with `RecursionError` on a described `$ref` to a union that holds a list of itself, such as `z.json()`, also when 3.1 writes it as an `allOf`. Load the document with `Config(spec_validator_cls=None)`.
 
+### Redocly CLI 2.99
+
+- `lint` warns that a `oneOf` of a boolean and null overlaps (`no-illogical-composition-keywords`), such as `z.union([z.string(), z.boolean()]).nullable()`. It compares only the types, and the null branch matches no boolean, so turn the rule off or lint the 3.1 document.
+
 ### Spectator 3.0 (Laravel)
 
 - Rejects null for a nullable union of objects, such as `z.union([A, B]).nullable()`, because it adds null to the branches but not to the `type` beside them. From 3.1 it takes null, but throws on tuples.
@@ -501,7 +505,7 @@ These notes are from their documentation in December 2026. We have not run them.
 
 - Rejects null for every nullable schema, also in 3.1. In 3.0, a property that is the null branch alone, such as `z.null()`, rejects every value, where 3.1 takes any. Otherwise 3.0 is better: from 3.1, a union or an empty schema takes only objects.
 
-### WireMock.Net.OpenApiParser 2.38
+### WireMock.Net.OpenApiParser 2.39
 
 - Throws on an `example` of null, unless the `type` is a string. A property that is only null (`z.null()`) has one in 3.0.
 
