@@ -158,7 +158,7 @@ We tried 7.29.
 
 **A nullable `$ref` to an enum**, as an array item or map value, becomes a class for the `oneOf`. We tried it with a number enum.
 
-- Rejects every number: `spring`, `go-gin-server`, `go-echo-server`, `haskell-http-client`, `python-fastapi`, `kotlin`. `typescript-node` and `php` read each as `{}`, and `go` rejects null.
+- Rejects every number: `spring`, `kotlin-spring`, `go-gin-server`, `go-echo-server`, `haskell-http-client`, `python-fastapi`, `kotlin`. `typescript-node` and `php` read each as `{}`, and `go` rejects null.
 - Does not compile: `dart`, `csharp` with `httpclient` or `restsharp`, `cpp-restsdk`, `cpp-pistache-server`, `typescript-redux-query`, `dart-dio` with `json_serializable`, `scala-sttp4`, `kotlin` with Gson and `generateOneOfAnyOfWrappers`, and `java` with `useOneOfInterfaces`.
 
 **Null in an array item or map value** that is a nullable `$ref` is left out of a map's type in `swift5`, and up to 7.27 out of the types of the TypeScript clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map. `python` and `go` also throw on null there in a nullable union of types, such as `z.array(z.union([z.string(), z.number()]).nullable())` or Pydantic's `list[str | float | None]`, which they read from 3.1. Writing that `oneOf` as an `anyOf` helps, but costs `typescript-fetch` the type. `java` rejects null as an array item there, also when the `$ref` is to a nullable union, and so it does from 3.1. `go` reads null in a nullable `$ref` in both, but fails to send it.
@@ -259,10 +259,13 @@ We tried 7.29.
 - Does not compile a union with a list of maps, dates, UUIDs or anything, such as `z.union([z.string(), z.array(z.any())])`. From 3.1 it compiles, but the union is an empty struct that rejects every value. A `title` on the list helps, such as `z.array(z.any()).meta({ title: "Items" })`.
 - Rejects every value of a number literal in a property, such as `z.literal(5)`, and null in an array or map, such as `z.array(z.string().nullable())`, from 3.1 too.
 
-**`spring`:**
+**`spring` and `kotlin-spring`:**
 
-- Reads no union of types, such as `z.union([z.string(), z.number()])`, from 3.1 too, and unions of objects only with a `discriminator`.
-- Throws on every array or map of a nullable `$ref` to an object, such as `z.array(User.nullable())`, and does not compile one of a union with a `discriminator`. From 3.1 it reads both. Without an `id` on the object, it reads the array. `useOneOfInterfaces=false` helps too, but then it reads no union with a `discriminator`.
+- Read no union of types, such as `z.union([z.string(), z.number()])`, from 3.1 too, and a union of objects only with a `discriminator`, with which `kotlin-spring` does not compile it.
+- Throw on every array or map of a nullable `$ref` to an object, such as `z.array(User.nullable())`, which they read from 3.1. Without an `id` on the object, they read it. An array of a nullable union with a `discriminator` does not compile, which it does from 3.1 in `spring`.
+- `useDeductionForOneOfInterfaces=true` makes them read such an array or map, and a `oneOf` of objects without a `discriminator`, as a `z.discriminatedUnion()` is. But if an array or map holds a nullable `$ref` to an enum, they then throw on that enum everywhere.
+- Throw on every tuple of several types, such as `z.tuple([z.string(), z.number()])`, which they read from 3.1.
+- `kotlin-spring` leaves out the properties that the schema names when it sends an object that allows others, such as a `z.looseObject()`, from 3.1 too.
 
 **`swift6`:**
 
