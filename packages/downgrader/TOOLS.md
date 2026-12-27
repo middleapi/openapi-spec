@@ -68,6 +68,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Its transformers plugin skips a union with the null branch, so dates in a nullable `$ref` stay strings.
 - Drops a bare `{ type: "object" }` branch from an `anyOf` in a schema that holds a `readOnly` or `writeOnly` property, from 3.1 too.
 - Its Zod and Valibot plugins require a discriminator's tag even when it has a `default`.
+- Its Zod and Valibot plugins read a file as a string, so an SDK that validates requests with them rejects each upload. From 3.1 too, unless the file is a whole body with the schema `{}`. Validate only responses, with `validator: { response: 'zod' }`.
 - Types each event of a `text/event-stream` as the array of events that a 3.2 `itemSchema` becomes.
 - Does not compile an array in a query with `style: deepObject`, as oRPC writes each one, from 3.1 too. Rename the parameter from `v` to `v[]` and give it `style: form`, which oRPC also reads.
 
