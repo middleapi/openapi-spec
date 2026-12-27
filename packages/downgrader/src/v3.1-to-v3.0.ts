@@ -1674,7 +1674,7 @@ function isPlain(branch: unknown, type: string, other?: string): boolean {
 }
 
 function matchesNothing(branch: unknown): boolean {
-  return isEmptyRecord((branch as Unchecked)?.not) && isRecord(branch)
+  return isEmptyRecord((branch as Unchecked)?.not)
 }
 
 // The member of a branch that is an `allOf` of one, as a described `$ref`
