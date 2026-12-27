@@ -267,7 +267,8 @@ We tried 7.29.
 
 - Does not compile a `oneOf` with an array whose `title` has a space.
 - Does not compile a union with a list of maps, dates, UUIDs or anything, such as `z.union([z.string(), z.array(z.any())])`. From 3.1 it compiles, but the union is an empty struct that rejects every value. A `title` on the list helps, such as `z.array(z.any()).meta({ title: "Items" })`.
-- Rejects every value of a number literal in a property, such as `z.literal(5)`, and null in an array or map, such as `z.array(z.string().nullable())`, from 3.1 too.
+- Rejects every value of a number literal or enum in an array or map, such as `z.array(z.literal(5))`, and in a property of one with a fraction, such as `z.literal(1.5)`, from 3.1 too. It reads `z.literal(5)` in a property only from 3.0.
+- Rejects null in an array or map, such as `z.array(z.string().nullable())`, from 3.1 too.
 
 **`spring` and `kotlin-spring`:**
 
