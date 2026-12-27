@@ -940,10 +940,22 @@ describe('downgradeSchemaV31ToV30', () => {
       const nullable = { ...pet, nullable: true } as Schema
       expect(key([ref, text, none], nullable)).toBe('anyOf')
       expect(key([{ allOf: [nullable, { minProperties: 1 }] }, text, none])).toBe('anyOf')
-      // The Java client reads a string as such an object too.
-      for (const free of [{}, { properties: {} }, { additionalProperties: false }]) {
+      // The Java client reads a string as such an object too, unless it takes any property.
+      for (const free of [{ properties: {} }, { additionalProperties: false }]) {
         expect(key([{ type: 'object', ...free }, text])).toBe('anyOf')
       }
+      const free: Schema = { type: 'object', description: 'a' }
+      expect(downgradeSchemaV31ToV30({ anyOf: [free, text] })).toEqual({
+        oneOf: [{ ...free, additionalProperties: true }, text],
+      })
+      expect(free).toEqual({ type: 'object', description: 'a' })
+      // The Rust client does not compile a `oneOf` of it and a list of anything.
+      expect(key([free, text, list({})])).toBe('anyOf')
+      expect(key([free, text, ref], list({}))).toBe('anyOf')
+      // Nor `typescript-fetch` one with a list of such a `oneOf`.
+      expect(downgradeSchemaV31ToV30({ anyOf: [text, list({ anyOf: [free, text] })] })).toEqual({
+        oneOf: [text, list({ anyOf: [free, text] })],
+      })
       // Clients do not compile a `oneOf` with one of these.
       const union: Schema = { anyOf: [ref, text] }
       const branches: Schema[] = [
@@ -1249,6 +1261,7 @@ describe('downgradeSchemaV31ToV30', () => {
         oneOf: [{ type: 'string' }, { type: 'number' }, onlyNull],
       })
       // Null gets a branch of its own, once, as Zod writes a nullable member.
+      const record = { type: 'object', additionalProperties: true }
       const nullable: OpenAPIV3_1.SchemaObject[] = [
         { type: ['string', 'null'] },
         { type: ['number', 'null'] },
@@ -1258,15 +1271,15 @@ describe('downgradeSchemaV31ToV30', () => {
       })
       expect(
         downgradeSchemaV31ToV30({ anyOf: [nullable[0]!, { type: 'object' }, { type: 'null' }] }),
-      ).toEqual({ anyOf: [{ type: 'string' }, { type: 'object' }, onlyNull] })
+      ).toEqual({ oneOf: [{ type: 'string' }, record, onlyNull] })
       expect(
         downgradeSchemaV31ToV30({ anyOf: [{ type: 'null' }, { type: 'object' }, nullable[0]!] }),
-      ).toEqual({ anyOf: [{ type: 'object' }, { type: 'string' }, onlyNull] })
+      ).toEqual({ oneOf: [record, { type: 'string' }, onlyNull] })
       const described = { type: 'null' as const, description: 'd' }
       expect(
         downgradeSchemaV31ToV30({ anyOf: [nullable[0]!, { type: 'object' }, described] }),
       ).toEqual({
-        anyOf: [{ type: 'string' }, { type: 'object' }, { ...onlyNull, description: 'd' }],
+        oneOf: [{ type: 'string' }, record, { ...onlyNull, description: 'd' }],
       })
       // Null passes the `type` of the first, but not its `not`.
       expect(
@@ -1283,7 +1296,6 @@ describe('downgradeSchemaV31ToV30', () => {
         { anyOf: [{ oneOf: [{ type: 'null' }, { type: 'null' }] }, { type: 'number' }] },
         // NSwag reads an `enum` only beside an `anyOf`.
         { type: 'string', enum: ['a'], anyOf: [{ type: 'string' }, { type: 'number' }] },
-        { anyOf: [{ type: 'string' }, { type: 'object' }] },
         {
           anyOf: [
             { anyOf: [{ type: 'string' }, { type: 'number' }], minLength: 1 },
@@ -2367,7 +2379,10 @@ describe('downgradeSchemaV31ToV30', () => {
           description: 'a',
           anyOf: [{ description: 'b', anyOf: mixed }, { type: 'null' }],
         }),
-      ).toEqual({ description: 'a', oneOf: [...mixed, onlyNull] })
+      ).toEqual({
+        description: 'a',
+        oneOf: [{ type: 'string' }, { type: 'object', additionalProperties: true }, onlyNull],
+      })
       expect(
         downgradeSchemaV31ToV30({
           anyOf: [{ description: 'b', oneOf: mixed }, { type: 'null' }],
@@ -3345,7 +3360,10 @@ describe('downgradeSchemaV31ToV30', () => {
         },
       },
     })
-    expect(named.components!.schemas!.A).toEqual({ anyOf: [id, { type: 'object' }, onlyNull] })
+    expect(named.components!.schemas!.A).toEqual({
+      title: 'Id',
+      oneOf: [...id.oneOf, { type: 'object', additionalProperties: true }, onlyNull],
+    })
     // Its `oneOf` rejects null, which only the outer branch takes.
     expect(
       downgradeSchemaV31ToV30({
@@ -4156,7 +4174,7 @@ describe('downgradeSchemaV31ToV30', () => {
       }),
     ).toEqual({
       type: 'array',
-      items: { anyOf: [{ type: 'string' }, { type: 'object' }] },
+      items: { oneOf: [{ type: 'string' }, { type: 'object', additionalProperties: true }] },
       maxItems: 2,
     })
   })
@@ -5054,7 +5072,7 @@ describe('downgradeSchemaV31ToV30', () => {
       // As Exa writes it, the `$ref` then stays bare.
       expect(downgradeSchemaV31ToV30({ discriminator, ...ref })).toStrictEqual(ref)
       expect(downgradeSchemaV31ToV30({ type: ['integer', 'object'], discriminator })).toEqual({
-        anyOf: [{ type: 'integer' }, { type: 'object' }],
+        oneOf: [{ type: 'integer' }, { type: 'object', additionalProperties: true }],
       })
       const base = { type: 'object', properties: { type: { type: 'string' } } } as const
       expect(downgradeSchemaV31ToV30({ ...base, ...ref, discriminator })).toEqual({
@@ -7059,6 +7077,12 @@ describe('downgradeSchemaV31ToV30', () => {
       ).toEqual({
         oneOf: [{ type: 'string' }, { type: 'integer' }, { type: 'object' }, onlyNull],
       })
+      // An integer beside a number is a number, which no object matches.
+      expect(
+        downgradeSchemaV31ToV30({
+          oneOf: [metadata, { type: 'integer' }, { type: 'number' }],
+        }),
+      ).toEqual({ oneOf: [{ type: 'object', additionalProperties: true }, { type: 'number' }] })
       // A value can match both when they share a value, or neither holds the
       // property to some values, or requires it, or takes only objects, or
       // both take null, or when a `$ref` dangles. Objects as values count as
@@ -7097,7 +7121,6 @@ describe('downgradeSchemaV31ToV30', () => {
           { properties: second.properties, required: ['type'] },
         ],
         [keyed({ a: 1, b: 2 }, 'x'), keyed({ b: 2, a: 1 }, 'y')],
-        [metadata, { type: 'integer' }, { type: 'number' }],
       ]
       for (const oneOf of unions) {
         expect(downgradeSchemaV31ToV30({ oneOf } as OpenAPIV3_1.SchemaObject)).toHaveProperty(
@@ -8052,7 +8075,7 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({
       properties: {
         a: { type: 'boolean', nullable: true, not: { enum: [true, false] }, example: null },
-        b: { anyOf: [...union, onlyNull] },
+        b: { oneOf: [{ type: 'object', additionalProperties: true }, union[1], onlyNull] },
       },
     })
   })
