@@ -3304,6 +3304,39 @@ function settle(schema: Record<string, unknown>): void {
   }
 }
 
+// OpenAPI Generator reads a component that only adds to a `$ref` to a string,
+// number, boolean or array, such as a described id of another id, as anything. So
+// it becomes a copy of that. Two enums with the same values break its Go client.
+function copyTargets(inputs: unknown, ctx: Context): void {
+  const schemas = resolvePointer('#/components/schemas', ctx)
+  for (const [name, schema] of isRecord(schemas) ? Object.entries(schemas) : []) {
+    if (
+      !isRecord(schema) ||
+      !Array.isArray(schema.allOf) ||
+      schema.allOf.length !== 1 ||
+      branchTargets.has((inputs as Record<string, object>)[name]!)
+    ) {
+      continue
+    }
+    const target = throughRef(schema.allOf[0], ctx)
+    if (
+      isRecord(target) &&
+      typeof target.type === 'string' &&
+      target.type !== 'object' &&
+      target.enum === undefined &&
+      hasOnly(schema, (key) => key === 'allOf' || isAnnotation(key) || target[key] === undefined)
+    ) {
+      delete schema.allOf
+      Object.assign(schema, { ...(clone(target) as object), ...schema })
+      // The two may not fit together, as in one schema of the input.
+      if (schema.readOnly === true) {
+        delete schema.writeOnly
+      }
+      settle(schema)
+    }
+  }
+}
+
 function convertOnce(root: unknown, convert: Convert): unknown {
   hasOneWay = false
   try {
@@ -3424,6 +3457,10 @@ function convertOnce(root: unknown, convert: Convert): unknown {
       delete schema.$ref
       delete schema.allOf
       schema.anyOf = anyOf
+    }
+    // A lone schema has no components.
+    if (schemaRoot === undefined) {
+      copyTargets(resolvePointer('#/components/schemas', ctx), outCtx)
     }
     return out
   } finally {
