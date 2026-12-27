@@ -81,22 +81,6 @@ interface Node<T> {
   pending: unknown[] | undefined
 }
 
-interface MethodRoutes<T> {
-  /**
-   * The tree of the routes not in `statics`, which all wait at its root until a
-   * request that no static route answers.
-   */
-  root: Node<T> | undefined
-  /**
-   * The data of each route whose segments hold no `{`, `/`, or `%` once
-   * decoded, by decoded path, kept out of the tree. Keeping the data, not a
-   * route object, makes adding these routes cheaper.
-   */
-  readonly statics: Map<string, T>
-  /** The `endBit` of each path in `statics`, by the length of the path. */
-  readonly staticEnds: number[]
-}
-
 /**
  * A `{` that does not open `{name}` or `{+name}` as the last `{` of its
  * segment, or `{+` twice. Few paths have either, so this one test saves the
@@ -152,15 +136,13 @@ const EMPTY_NODE: Readonly<Node<never>> = {
  * - Segments compare from left to right, and at each one a literal beats a
  *   param with text around it, which beats a param, which beats a catch-all
  *   param, falling back to the next one when the rest of the path does not
- *   match. Of two params with text around them, the one with more literal text
- *   wins, and with as much, an order fixed by their text decides. Catch-all
- *   params starting at the same segment compare the segments after them from
- *   the end, where one that ends with text ranks just above a param, then the
- *   text around them the same way.
+ *   match. The README has the order of two params with text around them and of
+ *   two catch-all params.
  * - A route with the same method and segments as an earlier one is ignored.
  */
 export class Router<T> {
-  private readonly methods = new Map<string, MethodRoutes<T>>()
+  /** The tree of each method's routes, which wait at its root until a request. */
+  private readonly methods = new Map<string, Node<T>>()
 
   /**
    * Adds a route for requests with exactly this `method`.
@@ -170,41 +152,20 @@ export class Router<T> {
    *   digits, `_`, and `-`, before adding anything
    */
   add(method: string, path: `/${string}`, data: T): void {
-    let key: string | undefined
-    if (path.includes('{')) {
-      if (UNUSUAL_BRACE.test(path)) {
-        rejectParams(path)
-      }
+    if (path.includes('{') && UNUSUAL_BRACE.test(path)) {
+      rejectParams(path)
+    }
+    let root = this.methods.get(method)
+    if (!root) {
+      root = { ...EMPTY_NODE }
+      this.methods.set(method, root)
+    }
+    const route = { path, data, params: undefined }
+    // `expand` would give `/` an empty segment, which a request for it lacks.
+    if (path === '/') {
+      root.route ??= route
     } else {
-      // Without `{`, every segment is literal text, and without `%`, it reads the same decoded.
-      key = trimTrailingSlash(path)
-      if (key.includes('%')) {
-        key = decodePath(key)
-        // Static paths hold no `%`, and no `/` inside a segment, once decoded.
-        // Paths with `{` wait in `pending`, so one whose decoded text has a
-        // `{` waits there too, keeping the first of two that read the same.
-        if (/[%{]/.test(key)) {
-          key = undefined
-        }
-      }
-    }
-    let routes = this.methods.get(method)
-    if (!routes) {
-      routes = {
-        root: undefined,
-        statics: new Map(),
-        staticEnds: [],
-      }
-      this.methods.set(method, routes)
-    }
-    if (key === undefined) {
-      ;((routes.root ??= { ...EMPTY_NODE }).pending ??= []).push(
-        { path, data, params: undefined },
-        1,
-      )
-    } else if (!routes.statics.has(key)) {
-      routes.staticEnds[key.length]! |= endBit(key)
-      routes.statics.set(key, data)
+      ;(root.pending ??= []).push(route, 1)
     }
   }
 
@@ -214,45 +175,17 @@ export class Router<T> {
    * even if one with another method does.
    */
   match(method: string, pathname: `/${string}`): RouterMatch<T> | undefined {
-    const routes = this.methods.get(method)
-    if (routes === undefined) {
-      return undefined
-    }
-
-    const { root, statics, staticEnds } = routes
-    const path = trimTrailingSlash(pathname)
-
-    const encoded = path.includes('%')
-    const decoded = encoded ? decodePath(path) : path
-
-    // `&` reads a length that no static path has as 0.
-    if (staticEnds[decoded.length]! & endBit(decoded) && statics.has(decoded)) {
-      return { data: statics.get(decoded) as T, params: undefined }
-    }
-
-    if (root === undefined) {
-      return undefined
-    }
-
-    const segments = split(decoded, encoded && decoded === path)
-    const found = find(root, segments, 1)
-
+    const root = this.methods.get(method)
     // `split` takes the first char for a `/`, so `*users/1`, which Node accepts
     // in a request, would match `/users/{id}`.
-    return found !== undefined && pathname[0] === '/'
-      ? { data: found.data, params: found.params && toParams(found, segments) }
-      : undefined
-  }
-}
+    if (root === undefined || pathname[0] !== '/') {
+      return undefined
+    }
 
-/**
- * Decodes a path whole, as static paths are kept, so that it splits into its
- * decoded segments. A path with `%2F` or a malformed escape stays as it is, and
- * its segments decode one at a time. A regex finds `%2F` in one pass, where
- * `includes` costs more with each `%` in the path.
- */
-function decodePath(path: string): string {
-  return /%2f/i.test(path) ? path : decode(path)
+    const segments = split(pathname, pathname.includes('%'))
+    const found = find(root, segments, 0)
+    return found && { data: found.data, params: found.params && toParams(found, segments) }
+  }
 }
 
 /**
@@ -303,7 +236,7 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   const head: Pattern[] = []
 
   // A loop, unlike a new callback, adds no function for a cold start to compile.
-  for (const segment of trimTrailingSlash(prefix).split('/').slice(1).map(toSegment)) {
+  for (const segment of split(prefix, false).map(toSegment)) {
     if (typeof segment !== 'string' && segment.catchAll) {
       break
     }
@@ -390,6 +323,9 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
   let previous: string | undefined
   let segment!: Pattern
   let child!: Node<T>
+  // The literal children, by text. They go back to the lists of the node at the
+  // end, as adding thousands to a list one by one, each looked for first, is slow.
+  const literals = new Map(node.literals?.map((text, i) => [text, node.literalNodes![i]!]))
 
   for (let p = 0; p < pending.length; p += 2) {
     const route = pending[p] as Route<T>
@@ -402,21 +338,14 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
     if (text !== previous) {
       previous = text
       segment = toSegment(text, index)
-      if (typeof segment !== 'string') {
-        // A catch-all param leads to no child.
-        if (!segment.catchAll) {
-          child = segment.key
-            ? insert((node.templates ??= []), { ...segment, node: { ...EMPTY_NODE } }).node
-            : (node.param ??= { ...EMPTY_NODE })
-        }
-      } else {
-        const literals = (node.literals ??= [])
-        const nodes = (node.literalNodes ??= [])
-        let at = literals.indexOf(segment)
-        if (at === -1) {
-          at = literals.push(segment) - 1
-        }
-        child = nodes[at] ??= { ...EMPTY_NODE }
+      if (typeof segment === 'string') {
+        child = literals.get(segment) ?? { ...EMPTY_NODE }
+        literals.set(segment, child)
+      } else if (!segment.key) {
+        child = node.param ??= { ...EMPTY_NODE }
+      } else if (!segment.catchAll) {
+        // A catch-all param, which always has a key, leads to no child.
+        child = insert((node.templates ??= []), { ...segment, node: { ...EMPTY_NODE } }).node
       }
     }
 
@@ -425,13 +354,22 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
     }
 
     if (typeof segment !== 'string' && segment.catchAll) {
-      addCatchAll(node, trimTrailingSlash(path.slice(start)).split('/'), route, segment)
+      addCatchAll(node, route, segment)
     } else if (next < path.length) {
       ;(child.pending ??= []).push(route, next)
     } else {
       // The route ends here, with or without a trailing slash.
       child.route ??= route
     }
+  }
+
+  // Both lists are made before either is set, so that a full stack, which stops
+  // only calls, leaves them in step.
+  if (literals.size > 0) {
+    const texts = [...literals.keys()]
+    const nodes = [...literals.values()]
+    node.literals = texts
+    node.literalNodes = nodes
   }
 
   // Cleared last, so that a request that runs out of stack above loses no
@@ -441,19 +379,14 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
 }
 
 /**
- * Adds a route whose catch-all param is `param`, with its segments from there
- * on. Kept out of `expand` to shrink the code V8 compiles for a cold start's
- * first request.
+ * Adds a route whose catch-all param is `param`. Kept out of `expand` to shrink
+ * the code V8 compiles for a cold start's first request.
  */
-function addCatchAll<T>(
-  node: Node<T>,
-  texts: readonly string[],
-  route: Route<T>,
-  param: RouteParam,
-): void {
+function addCatchAll<T>(node: Node<T>, route: Route<T>, param: RouteParam): void {
+  const texts = split(route.path, false)
   const patterns: [RouteParam, ...Pattern[]] = [param]
   let key = (param.after ? ':' : 'b') + param.key
-  for (let i = 1; i < texts.length; i++) {
+  for (let i = param.index + 1; i < texts.length; i++) {
     const segment = toSegment(texts[i]!, i - texts.length)
     patterns.push(segment)
     if (typeof segment === 'string') {
@@ -486,7 +419,8 @@ function insert<E extends { readonly key: string }>(sorted: E[], entry: E): E {
 
 /** Reads a segment: its decoded text if it is a literal, or its param. */
 function toSegment(text: string, index: number): Pattern {
-  if (!PARAM.test(text)) {
+  // The first check saves an app without params the time to compile the regex.
+  if (!text.includes('{') || !PARAM.test(text)) {
     return decode(text)
   }
 
@@ -537,35 +471,14 @@ function matchesPattern(expected: Pattern, segment: string): boolean {
 }
 
 /**
- * A bit for the last char of a path. `statics` is asked only for a path whose
- * bit one of its keys of that length has, as a map is slow to look up a text V8
- * has not seen before. `% 42` gives each lowercase letter its own bit, as `<<`
- * counts modulo 32, and keeps most digits off them, so that `/orders/123` does
- * not look like a path ending in `s`. `| 0` is for an empty path, as the V8 of
- * Node 28 is slow to take `NaN % 42`.
- */
-function endBit(text: string): number {
-  return 1 << ((text.charCodeAt(text.length - 1) | 0) % 42)
-}
-
-function trimTrailingSlash(path: string): string {
-  return path.endsWith('/') ? path.slice(0, -1) : path
-}
-
-/**
- * Splits a path with its trailing slash trimmed into segments, which start at
- * index 1, and decodes each if `encoded`. A loop is faster than
- * `path.split('/')`, which V8 makes cheap only for strings it has interned,
- * unlike request paths.
+ * Splits a path into segments, with none for a trailing slash, and decodes each
+ * if `encoded`. A loop is faster than `path.split('/')`, which V8 makes cheap
+ * only for strings it has interned, unlike request paths.
  */
 function split(path: string, encoded: boolean): string[] {
-  // Nothing reads index 0. It holds the path, as a push to a constant array such
-  // as `['']` first copies it, which takes Bun a fifth of a request.
-  const segments = [path]
-
-  // Every path but the root's, which is empty, starts with a slash.
+  const segments: string[] = []
   let start = 1
-  while (start <= path.length) {
+  while (start < path.length) {
     let end = path.indexOf('/', start)
     if (end === -1) {
       end = path.length
@@ -598,7 +511,6 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
   }
 
   const segment = segments[index]!
-
   const at = node.literals?.indexOf(segment) ?? -1
   if (at !== -1) {
     const route = find(node.literalNodes![at]!, segments, index + 1)

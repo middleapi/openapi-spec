@@ -21,7 +21,7 @@
   </a>
 </div>
 
-`@openapi-spec/router` matches HTTP requests against [OpenAPI](https://spec.openapis.org/) path templates such as `/planets/{id}` and `/files/{+path}`, as written, with no route syntax of its own. It is built for how [oRPC](https://orpc.dev) routes [OpenAPI procedures](https://orpc.dev/docs/openapi/routing): small, with no dependencies, and faster than [rou3](https://github.com/h3js/rou3) on the route sets oRPC builds.
+`@openapi-spec/router` matches HTTP requests against [OpenAPI](https://spec.openapis.org/) path templates such as `/planets/{id}` and `/files/{+path}`, as written, with no route syntax of its own. It is built for how [oRPC](https://orpc.dev) routes [OpenAPI procedures](https://orpc.dev/docs/openapi/routing): small, with no dependencies, and faster than [rou3](https://github.com/h3js/rou3) to start and, in real oRPC apps, on paths with params.
 
 ## Usage
 
@@ -112,11 +112,11 @@ A route with the same method and segments as an earlier one, even with other par
 
 ## Performance
 
-A route without params is a map lookup, of the decoded path if it has `%`. Other paths are split into segments once and walk a tree, so the work grows with the number of segments, not routes. The different literal texts that routes with params have at one segment are compared one at a time, as few APIs have more than 50. Params with text around them, as in `{name}.json` and `{name}.xml`, are tried one at a time too, and so are catch-all params that start at the same segment. Falling back never visits a node of the tree twice, so even a path made to cause it costs no more than trying each route once.
+A path is split into segments once and walks a tree, so the work grows with the number of segments, not routes. The different literal texts at one segment are compared one at a time, as few APIs have more than 50. Params with text around them, as in `{name}.json` and `{name}.xml`, are tried one at a time too, and so are catch-all params that start at the same segment. Falling back never visits a node of the tree twice, so even a path made to cause it costs no more than trying each route once.
 
-`add` keeps routes with params as written; the tree is built as requests reach it, one segment at a time, so a cold start pays only for the methods and paths its requests use.
+`add` keeps routes as written; the tree is built as requests reach it, one segment at a time, so a cold start pays only for the methods and paths its requests use.
 
-Radix-tree routers such as [memoirist](https://github.com/SaltyAom/memoirist) and [find-my-way](https://github.com/delvedor/find-my-way) compare the path in place, without slicing out segments, and can be faster on paths with params.
+Radix-tree routers such as [memoirist](https://github.com/SaltyAom/memoirist) and [find-my-way](https://github.com/delvedor/find-my-way) compare the path in place, without slicing out segments, and can be faster.
 
 [Benchmarks](https://github.com/middleapi/openapi-spec/tree/main/packages/router/benches) compare it with [rou3](https://github.com/h3js/rou3) on route sets like oRPC's. [CodSpeed](https://app.codspeed.io/middleapi/openapi-spec) runs them on every pull request to catch regressions.
 

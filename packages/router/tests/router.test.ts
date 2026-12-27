@@ -368,11 +368,15 @@ describe('Router', () => {
   })
 
   it('keeps literal routes when a request runs out of stack anywhere while it builds their nodes', () => {
-    // Throws right after the nth `push`, for each n, as a full stack can throw at any call.
+    // Throws right after the nth `push`, for each n until a request makes fewer,
+    // as a full stack can throw at any call.
     const { push } = Array.prototype
-    for (let n = 1; n <= 12; n++) {
+    let n = 0
+    let calls: number
+    do {
       const router = routerOf('/a/{x}', '/b/{x}', '/c/{x}')
-      let calls = 0
+      n++
+      calls = 0
       const throwing = function (this: unknown[], ...items: unknown[]): number {
         const length = push.apply(this, items)
         if (++calls === n) {
@@ -390,6 +394,27 @@ describe('Router', () => {
         '/a/1': ['/a/{x}', { x: '1' }],
         '/b/1': ['/b/{x}', { x: '1' }],
         '/c/1': ['/c/{x}', { x: '1' }],
+      })
+    } while (calls >= n)
+
+    expect(n).toBeGreaterThan(5)
+  })
+
+  it('keeps literal routes when a request runs out of stack while it writes their lists', () => {
+    for (const method of ['keys', 'values'] as const) {
+      const router = routerOf('/a/{x}', '/b/{x}')
+      const spy = vi.spyOn(Map.prototype, method).mockImplementation(() => {
+        throw new RangeError('Maximum call stack size exceeded')
+      })
+      try {
+        expect(() => router.match('GET', '/a/1')).toThrowError(RangeError)
+      } finally {
+        spy.mockRestore()
+      }
+
+      expectMatches(router, {
+        '/a/1': ['/a/{x}', { x: '1' }],
+        '/b/1': ['/b/{x}', { x: '1' }],
       })
     }
   })
