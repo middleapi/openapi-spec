@@ -2441,6 +2441,19 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({ not: { oneOf: [{ enum: [null] }, { type: 'string' }] } }),
       ).toEqual({ not: { type: 'string', nullable: true } })
+      // It stays around a pair whose enum rejects null.
+      for (const enumOnly of [
+        { enum: ['On', 'Off'] },
+        { type: 'string' as const, enum: ['On', null] },
+      ]) {
+        expect(
+          convert({
+            components: {
+              schemas: { Target: enumOnly, Owner: { not: { oneOf: [{ type: 'null' }, ref] } } },
+            },
+          }).components?.schemas?.Owner,
+        ).toEqual({ not: { oneOf: [ref, onlyNull] } })
+      }
     })
 
     it('keeps only the $ref of an anyOf with null when the target admits null, as GitHub writes it', () => {
@@ -4588,7 +4601,7 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(copied.PetIds.items).not.toBe(copied.Ids.items)
     })
 
-    it('keeps the $ref of such a component to an object or enum, beside the same keyword, or if another $ref points to it', () => {
+    it('keeps the $ref of such a component to an object, enum or union, beside the same keyword or another member, or if another $ref points to it', () => {
       const refTo = (name: string) => ({ $ref: `#/components/schemas/${name}` })
       const schemas: Record<string, OpenAPIV3_1.SchemaObject> = {
         Pet: { type: 'object', properties: { name: { type: 'string' } } },
@@ -4597,6 +4610,9 @@ describe('downgradeSchemaV31ToV30', () => {
         PetKind: { ...refTo('Kind'), description: 'The kind of a pet' },
         Name: { type: 'string', maxLength: 9 },
         ShortName: { ...refTo('Name'), maxLength: 5 },
+        LowerName: { allOf: [refTo('Name'), { pattern: '^[a-z]+$' }, { pattern: '^.{2}' }] },
+        Size: { oneOf: [{ type: 'string' }, { type: 'number' }] },
+        PetSize: { ...refTo('Size'), description: 'The size of a pet' },
         // `PetName` holds what another `$ref` points to.
         PetName: { allOf: [refTo('Name')], description: 'A name' },
         OwnerName: refTo('PetName/allOf/0'),
@@ -4606,6 +4622,8 @@ describe('downgradeSchemaV31ToV30', () => {
         Cat: { allOf: [refTo('Pet')], description: 'A cat' },
         PetKind: { allOf: [refTo('Kind')], description: 'The kind of a pet' },
         ShortName: { allOf: [refTo('Name')], maxLength: 5 },
+        LowerName: { pattern: '^[a-z]+$', allOf: [refTo('Name'), { pattern: '^.{2}' }] },
+        PetSize: { allOf: [refTo('Size')], description: 'The size of a pet' },
       })
     })
 
