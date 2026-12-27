@@ -4207,6 +4207,11 @@ describe('downgradeSchemaV31ToV30', () => {
       ],
       type: 'string',
     })
+    const step: OpenAPIV3_1.SchemaObject = { type: 'number', multipleOf: 5 }
+    expect(items(step, { type: 'number' })).toEqual({
+      anyOf: [step, { type: 'number' }],
+      type: 'number',
+    })
 
     expect(items(false, { type: 'number', minimum: 1 })).toEqual({ type: 'number', minimum: 1 })
 
