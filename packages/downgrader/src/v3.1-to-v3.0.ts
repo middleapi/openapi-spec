@@ -754,16 +754,35 @@ const WIDEST: Record<string, (...limits: number[]) => number> = {
 }
 
 // Schemas that differ only in their limits, as a latitude and a longitude do,
+// or numbers that also differ in type or format, as a time and a value do,
 // become one with the widest: many code generators write an empty class for a
 // union of them. A limit that one of them lacks is dropped.
 function joinLimits(schemas: unknown[]): unknown {
+  const types = schemas.map((schema) => isRecord(schema) && schema.type)
+  const areNumbers = types.every((type) => type === 'integer' || type === 'number')
   const others = schemas.map((schema) =>
-    omitKeys(schema, (key) => isAnnotation(key) || Object.hasOwn(WIDEST, key)),
+    omitKeys(
+      schema,
+      (key) =>
+        isAnnotation(key) ||
+        Object.hasOwn(WIDEST, key) ||
+        (areNumbers && (key === 'type' || key === 'format')),
+    ),
   )
   if (new Set(others.map(jsonKey)).size > 1) {
     return undefined
   }
   const joined = others[0] as Record<string, unknown>
+  if (areNumbers) {
+    joined.type = types.includes('number') ? 'number' : 'integer'
+    const formats = new Set(schemas.map((schema) => (schema as Record<string, unknown>).format))
+    // Many code generators read a number without a format with 32 bits.
+    const widest = joined.type === 'number' ? 'double' : 'int64'
+    const format = formats.size > 1 ? widest : [...formats][0]
+    if (format !== undefined) {
+      joined.format = format
+    }
+  }
   for (const [key, widest] of Object.entries(WIDEST)) {
     const limits = schemas.map((schema) => (schema as Record<string, unknown>)[key])
     if (limits.every((limit) => typeof limit === 'number')) {

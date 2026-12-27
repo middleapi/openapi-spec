@@ -4183,6 +4183,20 @@ describe('downgradeSchemaV31ToV30', () => {
       maximum: 3,
       exclusiveMaximum: true,
     })
+    // Numbers of another type or format become the widest too.
+    expect(items({ type: 'integer', minimum: 0, description: 'Time' }, { type: 'number' })).toEqual(
+      { type: 'number' },
+    )
+    expect(
+      items({ type: 'integer', format: 'int64' }, { type: 'number', format: 'double', minimum: 0 }),
+    ).toEqual({ type: 'number', format: 'double' })
+    expect(items({ type: 'integer', format: 'int64' }, { type: 'integer' })).toEqual({
+      type: 'integer',
+      format: 'int64',
+    })
+    expect(
+      items({ type: 'number', format: 'float', minimum: 0 }, { type: 'number', format: 'float' }),
+    ).toEqual({ type: 'number', format: 'float' })
     // Anything else that differs keeps them apart.
     expect(
       items({ type: 'string', pattern: 'a', minLength: 1 }, { type: 'string', pattern: 'b' }),
