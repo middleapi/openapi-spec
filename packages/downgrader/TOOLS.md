@@ -201,7 +201,8 @@ We tried 7.29.
 - Does not compile a union with an `enum` in a branch.
 - Does not compile a union of two arrays or two maps, such as `z.union([z.array(z.string()), z.array(z.number())])`, from 3.1 too.
 - Does not compile a union of two strings, such as `z.union([z.ipv4(), z.ipv6()])` or `z.union([z.file(), z.url()])`, from 3.1 too.
-- Does not compile an array item or map value that is a nullable discriminated union, or a nullable union as the `.catchall()` of an object with properties. From 3.1 it does.
+- Throws on every value of an array item or map value that is a nullable named tagged union, such as `z.array(Pet.nullable())`, where `Pet` is a named `z.discriminatedUnion()`. With a `discriminator`, which oRPC does not write, it does not compile. From 3.1 it reads the first and compiles both.
+- Does not compile a nullable union as the `.catchall()` of an object with properties. From 3.1 it does.
 - Does not compile `z.float32()`, from 3.1 too, as it writes the limits as a `decimal`.
 - Sends the C# names of an enum in an array or map, such as `Cat` for `"cat"` or `NUMBER_1` for `1`, and throws on a value that is no C# name, such as `"a-b"`. So it does from 3.1.
 - Throws on null in an array or map of numbers, booleans, dates or an enum, such as `z.array(z.number().nullable())`, from 3.1 too.
@@ -221,7 +222,7 @@ We tried 7.29.
 - Does not compile `default: null` on an inline union, such as `z.union([z.string(), z.int()]).nullable().default(null)` or Pydantic's `str | int | None = None`. From 3.1 it does.
 - Does not compile a nullable file or a union with a file, such as `z.file().nullable()` or `z.union([z.file(), z.url()])`. From 3.1 it does, but the file is a string. `z.file().optional()` compiles.
 - Does not compile a union with a list or map of nullable strings, such as `z.union([z.string(), z.array(z.string().nullable())])`, from 3.1 too.
-- Does not compile an array item or map value that is a nullable named tagged union, such as `z.array(Pet.nullable())`, where `Pet` is a named `z.discriminatedUnion()`. From 3.1 it does. A `type: "object"` on `Pet` helps, but then `typescript-fetch` does not compile it.
+- Does not compile an array item or map value that is a nullable named union with a `discriminator`, which oRPC does not write. From 3.1 it does. A `type: "object"` on the union helps, but then `typescript-fetch` does not compile it.
 - Does not compile two named enums that share a value, from 3.1 too. Pass `enumClassPrefix=true`.
 
 **`java`:**
@@ -288,7 +289,8 @@ We tried 7.29.
 
 **`typescript-fetch`:**
 
-- Does not compile an array item or map value that is a nullable discriminated union or a described `$ref` to an array. It reads one in a property.
+- Does not compile an array item or map value that is a described `$ref` to an array. It reads one in a property.
+- Types an array item or map value that is a nullable named tagged union, such as `z.array(Pet.nullable())`, where `Pet` is a named `z.discriminatedUnion()`, as one object with the fields of every branch, or with a `discriminator` as an empty interface. The values stay as they are. From 3.1 the first is a `Pet | null`.
 - Does not compile a union with a list of a named `oneOf`, such as `z.union([z.string(), z.array(Part)])`, where `Part` is a named `z.discriminatedUnion()`, or a union with a list of an inline one, such as `z.union([z.string(), z.array(z.union([z.string(), z.int()]))])`, also with an object in the inner one. From 3.1 it compiles, but the union is an empty class. Nor does it compile a nullable union as the `.catchall()` of an object with properties.
 - Does not compile an inline union of a date and another type, such as `z.union([z.iso.datetime(), z.number()])`, but does with an object in it. From 3.1 it compiles, but the union is an empty class.
 - Does not compile a query parameter that is an object with other keys, such as `z.looseObject({ a: z.string() })`, from 3.1 too.
