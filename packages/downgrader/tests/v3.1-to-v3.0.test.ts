@@ -4402,13 +4402,59 @@ describe('downgradeSchemaV31ToV30', () => {
       oneOf: [{ type: 'integer', nullable: true, minimum: 1 }, onlyNull],
     })
     const kept: OpenAPIV3_1.SchemaObject[] = [
-      { type: 'object', properties: {}, anyOf: [{ required: ['a'] }, { required: ['b'] }] },
+      { type: 'object', anyOf: [{ required: ['a'] }, { required: ['b'] }] },
       { type: 'string', oneOf: [{ title: 'A' }, { not: { pattern: 'a' } }] },
       { anyOf: [{ minLength: 1 }, { pattern: 'a' }] },
     ]
     for (const schema of kept) {
       expect(downgradeSchemaV31ToV30(schema)).toStrictEqual(schema)
     }
+  })
+
+  it('moves a union of only required beside properties into an allOf', () => {
+    const properties = { id: { type: 'string' }, email: { type: 'string' } } as const
+    const either = [{ required: ['id'] }, { required: ['email'], title: 'By email' }]
+    const one = [
+      { required: ['id'], not: { required: ['email'] } },
+      { required: ['email'], not: { required: ['id'] } },
+    ]
+    expect(downgradeSchemaV31ToV30({ type: 'object', properties, anyOf: either })).toEqual({
+      type: 'object',
+      properties,
+      allOf: [{ anyOf: either }],
+    })
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'object',
+        properties,
+        allOf: [{ required: ['name'] }],
+        anyOf: either,
+        oneOf: one,
+      }),
+    ).toEqual({
+      type: 'object',
+      properties,
+      allOf: [{ required: ['name'] }, { anyOf: either }, { oneOf: one }],
+    })
+
+    // A branch that says more, or no `properties` beside the union.
+    const kept: OpenAPIV3_1.SchemaObject[] = [
+      { type: 'object', properties, anyOf: [...either, { minProperties: 2 }] },
+      { type: 'object', anyOf: either },
+    ]
+    for (const schema of kept) {
+      expect(downgradeSchemaV31ToV30(schema)).toStrictEqual(schema)
+    }
+
+    // A `$ref` into the union still finds it.
+    const schemas: Record<string, OpenAPIV3_1.SchemaObject> = {
+      User: { type: 'object', properties, anyOf: either },
+      ById: { $ref: '#/components/schemas/User/anyOf/0' },
+    }
+    expect(
+      downgradeSpecV31ToV30({ openapi: '3.1.0', info, paths: {}, components: { schemas } })
+        .components?.schemas,
+    ).toEqual(schemas)
   })
 
   it('drops an anyOf whose branches all hold only format, as Zod 3 writes an IP address', () => {
@@ -4953,7 +4999,7 @@ describe('downgradeSchemaV31ToV30', () => {
         required: ['kind'],
       }
       const base = { ...inline, discriminator: { propertyName: 'kind' } }
-      for (const anyOf of [[{ required: ['kind'] }], [tag]]) {
+      for (const anyOf of [[{ minProperties: 1 }], [tag]]) {
         expect(downgradeSchemaV31ToV30({ ...base, anyOf })).toEqual({ ...base, anyOf })
       }
       const Pet = { ...base, anyOf: [{ ...ref, minProperties: 2 }] }
@@ -7833,7 +7879,7 @@ describe('downgradeSchemaV31ToV30', () => {
       additionalProperties: { type: 'string' },
       items: { type: 'string' },
       allOf: [{ required: ['kind'] }],
-      anyOf: [{ required: ['kind'] }],
+      anyOf: [{ minProperties: 1 }],
       oneOf: [{ maxProperties: 4 }],
       not: { type: 'string' },
     }

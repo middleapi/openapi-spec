@@ -3436,11 +3436,34 @@ function finishUnions(ctx: Context): void {
         }
         nullableObjects(schema, ctx)
       }
+      if (schema.properties !== undefined && !isBranchTarget) {
+        moveRequired(schema)
+      }
     } else if (late.has(schema) && !branchTargets.has(input)) {
       joinChecks(schema)
     }
   }
   namedOneOf(named, ctx)
+}
+
+// Moves a union that only tells which `properties` are required together into
+// an `allOf`. Beside them, OpenAPI Generator writes a Python or Kotlin class
+// without the properties, and openapi-typescript the type `unknown`.
+function moveRequired(schema: Record<string, unknown>): void {
+  for (const key of ['anyOf', 'oneOf']) {
+    const branches = schema[key]
+    if (
+      Array.isArray(branches) &&
+      branches.every(
+        (branch) =>
+          isRecord(branch) &&
+          hasOnly(branch, (name) => name === 'required' || name === 'not' || isAnnotation(name)),
+      )
+    ) {
+      delete schema[key]
+      addAllOf(schema, { [key]: branches })
+    }
+  }
 }
 
 function convertOnce(root: unknown, convert: Convert): unknown {
