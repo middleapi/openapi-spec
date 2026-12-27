@@ -3313,7 +3313,7 @@ describe('downgradeSchemaV31ToV30', () => {
       MaybeId: { anyOf: [id, onlyNull] },
       IdOrText: {
         type: 'object',
-        properties: { a: { oneOf: [{ anyOf: [id, text] }, onlyNull] } },
+        properties: { a: { oneOf: [text, { type: 'integer' }, onlyNull] } },
       },
       Any: { anyOf: [missing, text, onlyNull] },
       Texts: {
@@ -5774,14 +5774,11 @@ describe('downgradeSchemaV31ToV30', () => {
         Owner: lists,
         list: { type: 'array', items: pair },
       })
+      const overlapping: OpenAPIV3_1.SchemaObject = { oneOf: [text, { ...text, maxLength: 1 }] }
       const flag: OpenAPIV3_1.SchemaObject = { type: 'boolean' }
-      for (const branches of [
-        [ref, flag],
-        [ref, { type: 'null' }, flag],
-      ] as OpenAPIV3_1.SchemaObject[][]) {
-        const union = { type: 'array' as const, items: { oneOf: branches } }
-        expect(convertUses(owner, { list: union })).toHaveProperty('list.items.oneOf.0', ref)
-      }
+      expect(
+        convertUses(overlapping, { list: { type: 'array', items: { oneOf: [ref, flag] } } }),
+      ).toHaveProperty('list.items', { oneOf: [ref, flag] })
       const limited = { ...nullable, minLength: 1 }
       expect(convertUses(owner, { list: { type: 'array', items: limited } })).toEqual({
         Owner: { description: 'o', oneOf },
@@ -5820,6 +5817,57 @@ describe('downgradeSchemaV31ToV30', () => {
         'Described.oneOf.0',
         text,
       )
+    })
+
+    it('joins a named union with a union that holds a $ref to it', () => {
+      const text: OpenAPIV3_1.SchemaObject = { type: 'string' }
+      const number: OpenAPIV3_1.SchemaObject = { type: 'number' }
+      const cat: OpenAPIV3_1.SchemaObject = { type: 'object', properties: { claws: text } }
+      const dog: OpenAPIV3_1.SchemaObject = { type: 'object', properties: { tail: text } }
+      const ref = { $ref: '#/components/schemas/Value' }
+      const convertUse = (value: unknown, use: unknown): unknown => {
+        const schemas = { Value: value, Use: use } as Record<string, OpenAPIV3_1.SchemaObject>
+        return convert({ components: { schemas } }).components!.schemas!.Use
+      }
+      const value = { description: 'v', anyOf: [text, number] }
+      expect(convertUse(value, { anyOf: [ref, cat] })).toEqual({ oneOf: [text, number, cat] })
+      expect(convertUse(value, { oneOf: [cat, { ...ref, description: 'd' }] })).toEqual({
+        oneOf: [cat, text, number],
+      })
+      expect(convertUse({ anyOf: [text, cat] }, { anyOf: [ref, dog] })).toEqual({
+        anyOf: [text, cat, dog],
+      })
+      expect(convertUse({ anyOf: [text, cat, { type: 'null' }] }, { anyOf: [ref, dog] })).toEqual({
+        anyOf: [text, cat, dog, onlyNull],
+      })
+      // Null comes last, and an integer is a number.
+      const primitive = { type: ['boolean', 'integer', 'null', 'number', 'string'] }
+      expect(convertUse(primitive, { anyOf: [ref, cat] })).toEqual({
+        oneOf: [{ type: 'boolean' }, number, text, cat, onlyNull],
+      })
+      // The `$ref` stays in a pair with null, as Kiota reads it there, and to a union
+      // of objects, of branches that overlap, with null twice, or with more than annotations.
+      for (const [kept, use] of [
+        [value, { oneOf: [ref, { type: 'null' }] }],
+        [{ anyOf: [cat, dog] }, { anyOf: [ref, text] }],
+        [{ oneOf: [text, { ...text, maxLength: 1 }] }, { oneOf: [ref, cat] }],
+        [{ ...value, not: { enum: ['a'] } }, { anyOf: [ref, cat] }],
+        [{ type: ['integer', 'string'], oneOf: [cat, text] }, { oneOf: [ref, dog] }],
+        [{ oneOf: [text, { type: ['number', 'null'] }] }, { oneOf: [ref, cat] }],
+        [{ oneOf: [text, { type: 'null' }, { type: 'null' }] }, { oneOf: [ref, cat] }],
+      ]) {
+        expect(JSON.stringify(convertUse(kept, use))).toContain(JSON.stringify(ref))
+      }
+      // And in a union that the named one holds, which would grow without end.
+      const self = { anyOf: [text, { type: 'object', properties: { a: { anyOf: [ref, dog] } } }] }
+      expect(convertUse(self, { anyOf: [ref, number] })).toEqual({ anyOf: [ref, number] })
+      // And where another `$ref` points into the union.
+      const first = { $ref: '#/components/schemas/Use/anyOf/1' }
+      expect(
+        convert({
+          components: { schemas: { Value: value, Use: { anyOf: [ref, cat] }, First: first } },
+        } as any).components!.schemas!.Use,
+      ).toEqual({ anyOf: [ref, cat] })
     })
 
     it('keeps an anyOf for the $refs of its own conversion only', () => {
