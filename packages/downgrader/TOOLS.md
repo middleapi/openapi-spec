@@ -326,6 +326,7 @@ We tried 7.29.
 - Leaves null out of a union branch with `nullable: true`, and out of a component with it, except where a bare `$ref` to that component is a property, a parameter, a body or a response.
 - Rejects `openapi: 3.1.2`, so set `3.1.1` to give it 3.1.
 - Escapes the backslash of a `\/` in a `pattern` again, as `z.cidrv4()` writes one, so the file has a syntax error.
+- Calls `z.instanceof(File).max()` for a file with a `maxLength`, such as `z.file().max(1000)`, so the file it writes throws on import, from 3.1 too. Remove the limit.
 
 ### openapi2aspida 0.24
 
