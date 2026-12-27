@@ -6552,8 +6552,8 @@ describe('downgradeSchemaV31ToV30', () => {
   })
 
   it('keeps the value type of patternProperties that matches every name', () => {
-    // As TypeBox writes a record.
-    for (const pattern of ['^.*$', '^(.*)$', '.*', '^.*', '']) {
+    // As TypeBox writes a record, from 1.4.13 on and before.
+    for (const pattern of ['^[\\s\\S]*$', '^.*$', '^(.*)$', '.*', '^.*', '']) {
       for (const additionalProperties of [undefined, true, { type: 'number' }] as const) {
         expect(
           downgradeSchemaV31ToV30({
@@ -6575,6 +6575,7 @@ describe('downgradeSchemaV31ToV30', () => {
     for (const patternProperties of [
       { '^.+$': { type: 'string' } },
       { '^a.*$': { type: 'string' } },
+      { '^a[\\s\\S]*$': { type: 'string' } },
       { '^.*_id$': { type: 'string' } },
       { '^$': { type: 'string' } },
       { '^.*$': { type: 'string' }, '^a': { minLength: 1 } },
