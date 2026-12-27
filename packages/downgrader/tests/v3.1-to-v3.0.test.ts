@@ -952,6 +952,10 @@ describe('downgradeSchemaV31ToV30', () => {
       // The Rust client does not compile a `oneOf` of it and a list of anything.
       expect(key([free, text, list({})])).toBe('anyOf')
       expect(key([free, text, ref], list({}))).toBe('anyOf')
+      // Nor `typescript-fetch` one with a list of such a `oneOf`.
+      expect(downgradeSchemaV31ToV30({ anyOf: [text, list({ anyOf: [free, text] })] })).toEqual({
+        oneOf: [text, list({ anyOf: [free, text] })],
+      })
       // Clients do not compile a `oneOf` with one of these.
       const union: Schema = { anyOf: [ref, text] }
       const branches: Schema[] = [

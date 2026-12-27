@@ -2326,7 +2326,7 @@ const MAP_TYPES = new Set(['boolean', 'integer', 'string'])
 // `anyOf`, ArkType, Valibot and Pydantic as an `anyOf`, also with an array, as for
 // `string | string[]`, and Effect a number as an `anyOf` of it and the strings it
 // writes for NaN and the infinities.
-function scalarOneOf(out: Record<string, unknown>, ctx: Context): void {
+function scalarOneOf(out: Record<string, unknown>, ctx: Context, isListed = false): void {
   const branches = out.anyOf
   // NSwag reads an `enum` beside an `anyOf` only.
   if (!Array.isArray(branches) || out.oneOf !== undefined || out.enum !== undefined) {
@@ -2356,10 +2356,14 @@ function scalarOneOf(out: Record<string, unknown>, ctx: Context): void {
   // A plain object, such as Pydantic's `dict`, gets the `additionalProperties: true`
   // that it has anyway. Without it the Java client also reads a string as one, which
   // then matches two branches. Not beside a list, since the Rust client does not
-  // compile a `oneOf` with a list of anything.
-  const hasList = members.some(
-    (member) => (throughRef(member, ctx) as Record<string, unknown> | undefined)?.type === 'array',
-  )
+  // compile a `oneOf` with a list of anything, nor in one, as `string | (string |
+  // object)[]`, where `typescript-fetch` does not compile a `oneOf`.
+  const takesAny =
+    !isListed &&
+    !members.some(
+      (member) =>
+        (throughRef(member, ctx) as Record<string, unknown> | undefined)?.type === 'array',
+    )
   // Effect writes null twice for a nullish value, which the `oneOf` takes
   // once, since null would match both.
   const oneOf: unknown[] = []
@@ -2367,7 +2371,7 @@ function scalarOneOf(out: Record<string, unknown>, ctx: Context): void {
   let nullable = false
   for (let member of members) {
     if (
-      !hasList &&
+      takesAny &&
       isRecord(member) &&
       isAnnotatedOnly(member, 'type') &&
       member.type === 'object'
@@ -3455,6 +3459,18 @@ function finishUnions(ctx: Context): void {
   const named = new Map<object, Record<string, unknown>>()
   // Each `allOf` that holds a union.
   const late = new Set<unknown>()
+  // The items of each list in a union.
+  const listed = new Set<unknown>()
+  for (const { schema, key } of composed) {
+    const branches = schema[key]
+    if (Array.isArray(branches)) {
+      for (const branch of branches) {
+        if (isRecord(branch) && branch.type === 'array') {
+          listed.add(branch.items)
+        }
+      }
+    }
+  }
   for (const { schema, input, key } of composed) {
     if (key === 'allOf') {
       // Inner schemas come first, so a union reads the branch this becomes. One
@@ -3498,7 +3514,7 @@ function finishUnions(ctx: Context): void {
       if (isTarget) {
         named.set(input, schema)
       } else {
-        scalarOneOf(schema, ctx)
+        scalarOneOf(schema, ctx, listed.has(schema))
       }
     }
   }
