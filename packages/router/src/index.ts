@@ -100,9 +100,10 @@ const ENCODED =
 
 /**
  * The param in a segment, once `rejectParams` has ruled out unsupported names,
- * with groups for its `+`, if any, and its name.
+ * with groups for the text before it, its `+`, if any, its name, and the text
+ * after it.
  */
-const PARAM = /\{(\+?)([\w-]+)\}/
+const PARAM = /^([^]*?)\{(\+?)([\w-]+)\}([^]*)/
 
 /** Nodes are copies of this, which V8 makes in one step, where an object literal adds each key in turn. */
 const EMPTY_NODE: Readonly<Node<never>> = {
@@ -358,24 +359,21 @@ function insert<E extends { readonly key: string }>(sorted: E[], entry: E): E {
 /** Reads a segment: its decoded text if it is a literal, or its param. */
 function toSegment(text: string, index: number): Pattern {
   // The first check saves an app without params the time to compile the regex.
-  if (!text.includes('{') || !PARAM.test(text)) {
+  const parts = text.includes('{') && PARAM.exec(text)
+  if (!parts) {
     return decode(text)
   }
 
-  // `add` and `createPrefixMatcher` reject a segment with two params, so
-  // splitting on `PARAM` gives the text before the param, its `+` or an empty
-  // string, its name, and the text after it.
-  const parts = text.split(PARAM)
-  const before = decode(parts[0]!)
-  const after = decode(parts[3]!)
-  const catchAll = parts[1] === '+'
+  const before = decode(parts[1]!)
+  const after = decode(parts[4]!)
+  const catchAll = parts[2] === '+'
   // The number sorts the param with more literal text first, as it always has
   // 10 digits, and JSON keeps one key from being the start of another.
   const key =
     before || after || catchAll
       ? 9e9 - before.length - after.length + JSON.stringify([before, after])
       : 'a'
-  const name = parts[2]!
+  const name = parts[3]!
   return { name, index, catchAll, inherited: name in {}, before, after, key }
 }
 
@@ -442,7 +440,7 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
 
   const segment = segments[index]!
   const at = node.literals?.indexOf(segment) ?? -1
-  const route = at === -1 ? undefined : find(node.literalNodes![at]!, segments, index + 1)
+  const route = at !== -1 && find(node.literalNodes![at]!, segments, index + 1)
   if (route) {
     return route
   }
