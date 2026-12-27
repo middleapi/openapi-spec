@@ -138,8 +138,9 @@ const knownLoose = new Set<unknown>()
 // Each `not` and `oneOf` of the input that was kept, but not if it holds a loose schema.
 const strict = new Set<unknown>()
 
-// Each `oneOf` that `scalarOneOf` wrote, where no value matches two branches.
-const scalarUnions = new Set<unknown>()
+// Each `oneOf` that `scalarOneOf` or `mergeNullable` wrote, where no value matches
+// two branches, so one in an `anyOf` can give way to its branches.
+const exclusiveUnions = new Set<unknown>()
 
 // What `nullPair` made of each schema, so one met again converts once.
 const nullPairs = new Map<object, Record<string, unknown>>()
@@ -196,6 +197,8 @@ const TYPE_KEYWORDS = new Map([
   ['object', ['additionalProperties', 'maxProperties', 'minProperties', 'properties', 'required']],
   ['string', ['maxLength', 'minLength', 'pattern']],
 ])
+// What `convertType` moves into the branches of a `type` list.
+const MOVED_KEYWORDS = new Set(['enum', ...TYPE_KEYWORDS.values()].flat())
 
 // What a member of an `allOf` can hold for `joinChecks`, besides annotations. Null passes each.
 const CHECKS = new Set([
@@ -238,6 +241,14 @@ const convertReference = refOr(clone)
 
 const SCHEMA_FIELDS = defineFields({
   ...Object.fromEntries(REMOVED_KEYWORDS.map((key) => [key, DROP])),
+  // In a schema given on its own, a `$ref` by `#` below this one resolves from
+  // the root of the whole, so `convertSchemaRef` does not see that it means this one.
+  $id: (_, ctx, schema) => {
+    if (schemaRoot !== undefined && schema !== ctx.root) {
+      pointRefs()
+    }
+    return DROP
+  },
   $recursiveRef: (item) => {
     pointRefs()
     return clone(item)
@@ -268,16 +279,19 @@ const SCHEMA_FIELDS = defineFields({
   anyOf: (item, ctx) =>
     Array.isArray(item) &&
     (item.some((branch) => holdsOnly(branch, 'contentMediaType')) ||
-      (item.length > 1 && item.every((branch) => holdsOnly(branch, 'format'))))
+      (item.length !== 1 && item.every((branch) => holdsOnly(branch, 'format'))))
       ? DROP
       : convertUnion(item, ctx),
   // An empty one rejects every value, which `finishSchema` keeps another way.
-  enum: (item) => (Array.isArray(item) && item.length === 0 ? DROP : clone(item)),
+  enum: (item) => (isEmptyList(item) ? DROP : clone(item)),
   // `finishSchema` builds it from a tuple.
   items: (item, ctx, schema) =>
     schema.prefixItems === undefined && !Array.isArray(item) ? convertStandalone(item, ctx) : DROP,
   not: convertSchema,
-  oneOf: convertUnion,
+  // Discord writes an enum with no known values as an empty union, which 3.1
+  // forbids. OpenAPI Generator reads one as an object, and oapi-codegen stops at
+  // one with no `type`.
+  oneOf: (item, ctx) => (isEmptyList(item) ? DROP : convertUnion(item, ctx)),
   properties: map(convertStandalone),
   readOnly: convertOneWay,
   // 3.0 requires at least one entry. Some write `required: true` on a property,
@@ -353,10 +367,12 @@ const PLAIN_KEYWORDS = new Set([
   'multipleOf',
   'pattern',
   'properties',
+  'readOnly',
   'required',
   'title',
   'type',
   'uniqueItems',
+  'writeOnly',
   'xml',
 ])
 
@@ -555,6 +571,12 @@ function repeatsTarget(value: Record<string, unknown>, key: string, ctx: Context
   )
 }
 
+// A key holding `undefined` counts as missing, so it must not replace another
+// schema's when the two are merged.
+function withoutUndefined(value: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined))
+}
+
 // Whether each key of `value` that holds a value passes `test`, since a key
 // holding `undefined` counts as missing.
 function hasOnly(value: Record<string, unknown>, test: (key: string) => boolean): boolean {
@@ -569,6 +591,10 @@ function hasOnly(value: Record<string, unknown>, test: (key: string) => boolean)
 // Whether `value` holds nothing but `names` and annotations.
 function isAnnotatedOnly(value: Record<string, unknown>, ...names: string[]): boolean {
   return hasOnly(value, (key) => names.includes(key) || isAnnotation(key))
+}
+
+function isEmptyList(value: unknown): boolean {
+  return Array.isArray(value) && value.length === 0
 }
 
 // The `$ref` of a schema that holds only annotations beside it, or nothing, as
@@ -751,12 +777,8 @@ function mayRepeatUnseen(key: 'anyOf' | 'oneOf', value: unknown): boolean {
 }
 
 // Serializes `value` once, not once per item, so a large `value` beside many
-// items costs their sizes added, not multiplied. With no items, not at all: a
-// value that shares objects is written out once per path to them.
+// items costs their sizes added, not multiplied.
 function includesJson(items: unknown[], value: unknown): boolean {
-  if (items.length === 0) {
-    return false
-  }
   const key = jsonKey(value)
   return items.some((item) => jsonKey(item) === key)
 }
@@ -783,8 +805,9 @@ function convertAdditional(value: unknown, ctx: Context): unknown {
 
 // 3.0 lacks `patternProperties`. Each value matches the schema of a pattern, or
 // `additionalProperties`, which is anything when it is missing, unless a pattern
-// matches every name: `.*`, as TypeBox writes a record, or the empty one, which
-// ArkType writes beside others, and which then holds for each value.
+// matches every name: `[\s\S]*`, as TypeBox writes a record, `.*`, as it did
+// before 1.4.13, or the empty one, which ArkType writes beside others, and which
+// then holds for each value.
 function convertPatternProperties(
   patternProperties: Record<string, unknown>,
   additional: unknown,
@@ -806,7 +829,7 @@ function convertPatternProperties(
 }
 
 // `.` matches no line break, so a name that holds one had no schema to match.
-const MATCHES_ALL = /^(?:\^?(?:\.\*|\(\.\*\))\$?)?$/
+const MATCHES_ALL = /^(?:\^?(?:\.\*|\(\.\*\)|\[\\s\\S\]\*)\$?)?$/
 
 function loosened(out: object): object {
   LOOSE.add(out)
@@ -877,24 +900,26 @@ function listedValues(schema: unknown): unknown[] | undefined {
 }
 
 // What 3.0 keeps of a schema however loose the rest of it becomes: its type,
-// and the values, each a string, number, boolean or null, of a `const` or an
-// `enum` that it holds a property to, also through a `$ref` beside only
-// annotations, as Zod writes a literal with its own id, and whether an object
-// requires it. Null matches a `nullable` schema, even with an `enum`, as some
-// read it, so such a schema or property keeps nothing, nor does a property
-// whose `type` names null, which becomes `nullable`.
+// the properties that an object requires, all that a closed one allows, and the
+// values, each a string, number, boolean or null, of a `const` or an `enum`
+// that it holds a property to, also through a `$ref` beside only annotations,
+// as Zod writes a literal with its own id. Null matches a `nullable` schema,
+// even with an `enum`, as some read it, so such a schema or property keeps
+// nothing, nor does a property whose `type` names null, which becomes `nullable`.
 interface Tags {
   readonly type: unknown
-  readonly values: Map<string, { readonly values: unknown[]; readonly required: boolean }>
+  readonly values: Map<string, unknown[]>
+  readonly required: string[]
+  readonly closedTo?: string[] | undefined
 }
 
 function tagsOf(schema: Record<string, unknown>, ctx: Context): Tags {
   const values: Tags['values'] = new Map()
   if (schema.nullable === true) {
-    return { type: undefined, values }
+    return { type: undefined, values, required: [] }
   }
   const properties = isRecord(schema.properties) ? schema.properties : {}
-  const required =
+  const required: string[] =
     schema.type === 'object' && Array.isArray(schema.required)
       ? schema.required.filter((name) => !isOneWay(properties[name as string], ctx))
       : []
@@ -908,10 +933,16 @@ function tagsOf(schema: Record<string, unknown>, ctx: Context): Tags {
           : [property.const]
         : undefined
     if (Array.isArray(held) && held.every((item) => typeof item !== 'object' || item === null)) {
-      values.set(name, { values: held, required: required.includes(name) })
+      values.set(name, held)
     }
   }
-  return { type: schema.type, values }
+  const isClosed = schema.additionalProperties === false && schema.patternProperties === undefined
+  return {
+    type: schema.type,
+    values,
+    required,
+    closedTo: isClosed ? Object.keys(properties) : undefined,
+  }
 }
 
 function isAlone(schema: Record<string, unknown>): boolean {
@@ -974,22 +1005,30 @@ function requiresOneWay(schema: Record<string, unknown>, ctx: Context): boolean 
 
 // Whether no value matches both: they have different types, other than an
 // integer and a number, or one requires a property that the other holds to
-// other values, as OpenAI, Zod and oRPC write a tagged union.
+// other values, as OpenAI, Zod and oRPC write a tagged union, or does not
+// allow, as schemars writes an enum of Rust.
 function isApart(a: Tags, b: Tags): boolean {
   if (typeof a.type === 'string' && typeof b.type === 'string' && a.type !== b.type) {
     return ![a.type, b.type].every((type) => type === 'integer' || type === 'number')
   }
-  for (const [name, tag] of a.values) {
-    const other = b.values.get(name)
+  if (forbids(a, b) || forbids(b, a)) {
+    return true
+  }
+  for (const [name, values] of a.values) {
+    const others = b.values.get(name)
     if (
-      other !== undefined &&
-      (tag.required || other.required) &&
-      tag.values.every((value) => !other.values.includes(value))
+      others !== undefined &&
+      (a.required.includes(name) || b.required.includes(name)) &&
+      values.every((value) => !others.includes(value))
     ) {
       return true
     }
   }
   return false
+}
+
+function forbids({ closedTo }: Tags, { required }: Tags): boolean {
+  return closedTo !== undefined && required.some((name) => !closedTo.includes(name))
 }
 
 // The schema that a chain of `$ref`s from `value` ends at. A `$ref` back into
@@ -1038,7 +1077,7 @@ function mapTags(out: Record<string, unknown>, branches: unknown, ctx: Context):
   for (const branch of Array.isArray(branches) ? branches : []) {
     const ref = getAnnotatedRef(branch, ctx)
     const tags = partTags(branch, ctx).flatMap(
-      ({ values }) => values.get(discriminator.propertyName as string)?.values ?? [],
+      ({ values }) => values.get(discriminator.propertyName as string) ?? [],
     )
     canMap &&=
       ref !== undefined &&
@@ -1083,11 +1122,16 @@ function loosen(
   }
   // drf-spectacular writes a nullable JSON field as a `oneOf` of null and `{}`,
   // and ASP.NET a `$ref` to a schema that admits null, such as `JsonNode?`.
-  // Both match null, so the `oneOf` rejects it.
+  // Both match null, so the `oneOf` rejects it, as one of a plain integer and a
+  // plain number, which Litestar writes for `int | float`, rejects an integer.
+  const { oneOf } = out
   if (
-    Array.isArray(out.oneOf) &&
-    (out.oneOf.some(isLoose) ||
-      (out.oneOf.some((branch) => isNullBranch(branch, out)) &&
+    Array.isArray(oneOf) &&
+    (oneOf.some(isLoose) ||
+      ['integer', 'number'].every((type) =>
+        oneOf.some((branch) => isPlain(branch, type, 'nullable')),
+      ) ||
+      (oneOf.some((branch) => isNullBranch(branch, out)) &&
         (schema.oneOf as unknown[]).some((branch) => {
           const ref = getRef(branch)
           const target = ref === undefined ? branch : resolvePointer(ref, ctx)
@@ -1096,7 +1140,7 @@ function loosen(
         })))
   ) {
     if (!isDisjoint(schema.oneOf as unknown[], ctx)) {
-      addAnyOf(out, out.oneOf)
+      addAnyOf(out, oneOf)
       delete out.oneOf
     }
     loose = true
@@ -1183,19 +1227,14 @@ function convertType(out: Record<string, unknown>, type: 'null' | string[]): voi
       }),
       ...(nullable ? [onlyNull()] : []),
     ])
-    // Deleting a key slows an object down, also one that it lacks.
-    for (const key of ['enum', ...TYPE_KEYWORDS.values()].flat()) {
-      if (out[key] !== undefined) {
+    for (const key in out) {
+      if (MOVED_KEYWORDS.has(key)) {
         delete out[key]
       }
     }
   } else if (nullable) {
-    // 3.0 has no null type, so only null may match, and an `enum` without it matches nothing.
-    if (out.enum === undefined || (Array.isArray(out.enum) && out.enum.includes(null))) {
-      out.enum = [null]
-    } else {
-      addAllOf(out, { not: {} })
-    }
+    // 3.0 has no null type, so only null may match.
+    out.enum = [null]
   }
 }
 
@@ -1260,6 +1299,9 @@ function canJoin(
   )
 }
 
+// A value read before `isRecord`, whose check costs more.
+type Unchecked = Record<string, unknown> | null | undefined
+
 // Only null matches the branch, as `{ type: "null" }` becomes, and its other
 // keywords repeat the schema around it, or only document null, as Lithic and
 // Mailgun write a `description` of the null case.
@@ -1267,38 +1309,47 @@ function isNullBranch(
   value: unknown,
   out: Record<string, unknown>,
 ): value is Record<string, unknown> {
-  return (
-    isRecord(value) &&
-    value.nullable === true &&
-    isOnlyNull(value.enum) &&
-    Object.keys(value).every(
-      (name) =>
-        name === 'type' ||
-        name === 'nullable' ||
-        name === 'enum' ||
-        name === 'title' ||
-        name === 'description' ||
-        name === 'example' ||
-        name.startsWith('x-') ||
-        repeats(out, value, name),
-    )
-  )
+  if ((value as Unchecked)?.nullable !== true || !isRecord(value) || !isOnlyNull(value.enum)) {
+    return false
+  }
+  for (const name in value) {
+    if (
+      name !== 'type' &&
+      name !== 'nullable' &&
+      name !== 'enum' &&
+      name !== 'title' &&
+      name !== 'description' &&
+      name !== 'example' &&
+      !name.startsWith('x-') &&
+      Object.hasOwn(value, name) &&
+      !repeats(out, value, name)
+    ) {
+      return false
+    }
+  }
+  return true
 }
 
-// A 3.1 `type` that names `"null"`, with nothing beside it that null could fail.
-// An `enum` that lacks null gets it.
+// A 3.1 `type` that names `"null"`, or an `enum` of null and more without a
+// `type`, as ASP.NET writes a nullable one, with nothing beside it that null
+// could fail. An `enum` beside such a `type` that lacks null gets it.
 function acceptsNull(schema: unknown): boolean {
   return (
     isRecord(schema) &&
-    hasType(schema.type, 'null') &&
+    (hasType(schema.type, 'null') ||
+      (schema.type === undefined &&
+        Array.isArray(schema.enum) &&
+        schema.enum.length > 1 &&
+        schema.enum.includes(null))) &&
     schema.const === undefined &&
     !NOT_NULLABLE_KEYWORDS.some((name) => name !== 'enum' && schema[name] !== undefined)
   )
 }
 
 // A 3.1 schema that null passes: `true`, one that `acceptsNull`, or only
-// annotations beside an `anyOf` with such a branch, as Zod and Pydantic write a
-// nullable schema, or beside nothing at all.
+// annotations and a tag, as ASP.NET writes some base classes, beside an `anyOf`
+// with such a branch, as Zod and Pydantic write a nullable schema, or beside
+// nothing at all.
 function admitsNull(schema: unknown): boolean {
   return (
     schema === true ||
@@ -1308,6 +1359,7 @@ function admitsNull(schema: unknown): boolean {
         schema,
         (name) =>
           isAnnotation(name) ||
+          name === 'discriminator' ||
           (name === 'anyOf' && Array.isArray(schema.anyOf) && schema.anyOf.some(acceptsNull)),
       ))
   )
@@ -1409,7 +1461,7 @@ function isSameBranch(a: unknown, b: unknown): boolean {
   }
   for (const name in a) {
     if (
-      !Object.hasOwn(b, name) ||
+      (!Object.hasOwn(b, name) && Object.hasOwn(a, name)) ||
       // Each `{ type: "null" }` becomes its own `enum: [null]`, as Effect
       // writes null twice for a nullish union.
       (a[name] !== b[name] && !(isOnlyNull(a[name]) && isOnlyNull(b[name])))
@@ -1418,7 +1470,7 @@ function isSameBranch(a: unknown, b: unknown): boolean {
     }
   }
   for (const name in b) {
-    if (!Object.hasOwn(a, name)) {
+    if (!Object.hasOwn(a, name) && Object.hasOwn(b, name)) {
       return false
     }
   }
@@ -1432,13 +1484,14 @@ function isSameBranch(a: unknown, b: unknown): boolean {
 // with one media type each, which all become the same binary string. A branch
 // equal to the one before it matches the same values, so it goes too, except in
 // a `oneOf`, which rejects a value that two branches match. Comparing only
-// neighbors, as oRPC writes them, keeps the cost linear. An integer beside a
-// number, as Pydantic writes `int | float`, is one of its values, so it goes as
-// well: code generators write a class for the union. A lone branch, as
-// Valibot also writes a union of one, takes the place of the union. A `$ref`,
-// whose siblings 3.0 ignores, moves to an `allOf` beside them. NSwag and
-// oapi-codegen then read a file upload, and `mergeNullable` a nullable one as a
-// pair. Returns whether several branches are left.
+// neighbors, as oRPC writes them, keeps the cost linear, and `distinct` finds
+// plain ones further apart. An integer beside a number, as Pydantic writes
+// `int | float`, is one of its values, so it goes as well: code generators write
+// a class for the union. A lone branch, as Valibot also writes a union of one,
+// takes the place of the union. A `$ref`, whose siblings 3.0 ignores, moves to an
+// `allOf` beside them. NSwag and oapi-codegen then read a file upload, and
+// `mergeNullable` a nullable one as a pair. Returns whether several branches are
+// left.
 function dropBranches(
   out: Record<string, unknown>,
   key: 'anyOf' | 'oneOf',
@@ -1448,7 +1501,8 @@ function dropBranches(
   const hasNumber = key === 'anyOf' && branches.some((branch) => isPlain(branch, 'number'))
   // Null goes last. Before the others, mock servers and documentation answer with
   // it, and the `unknown` of Hey API's Zod schemas matches first. It is a copy,
-  // since a null shared with a property is rewritten there.
+  // since a null shared with a property is rewritten there, and a YAML dump
+  // writes an alias for a list that two places share.
   const others: unknown[] = []
   const nulls: unknown[] = []
   for (const branch of branches) {
@@ -1458,11 +1512,12 @@ function dropBranches(
     const isNull = isNullBranch(branch, out)
     const group = isNull ? nulls : others
     if (key === 'oneOf' || !isSameBranch(group.at(-1), branch)) {
-      group.push(isNull ? { ...branch } : branch)
+      group.push(isNull ? { ...branch, enum: [null] } : branch)
     }
   }
   const staysUnion = others.length > 1 || out.discriminator !== undefined
-  const matching = [...(staysUnion ? others.map(bareRef) : others), ...nulls]
+  const bare = staysUnion ? others.map(bareRef) : others
+  const matching = [...(key === 'anyOf' ? distinct(bare) : bare), ...nulls]
   const kept = matching.length === 0 ? branches.slice(0, 1) : matching
   if (takesAnyValue(kept, out, isSelf)) {
     delete out[key]
@@ -1479,10 +1534,20 @@ function dropBranches(
   } else {
     unwrap(out, key)
   }
-  if (Array.isArray(out.allOf)) {
-    joinChecks(out)
-  }
+  // The one branch may hold an `allOf` that still waits for the union in it.
+  joinChecks(out)
   return false
+}
+
+// Drops a branch of only a `type` or a `$ref` that an earlier one also names, as
+// when a union inside another gives way to its branches.
+function distinct(branches: unknown[]): unknown[] {
+  const seen = new Set<unknown>()
+  return branches.filter((branch) => {
+    const keys = isRecord(branch) ? Object.keys(branch).join() : ''
+    const key = keys === 'type' || keys === '$ref' ? JSON.stringify(branch) : branch
+    return seen.size < seen.add(key).size
+  })
 }
 
 // Kiota and ogen read no type from an `allOf` in a union, as utoipa's described
@@ -1520,8 +1585,8 @@ function unwrap(out: Record<string, unknown>, key: 'allOf' | 'anyOf' | 'oneOf'):
 }
 
 // The branches of an `anyOf`, where another `anyOf`, as Zod nests one for each
-// `.or()`, or a union of scalars that `scalarOneOf` wrote, as Zod nests a `type`
-// list, gives way to its own branches when it adds nothing else to them. Kiota
+// `.or()`, or one of `exclusiveUnions`, as Zod nests a `type` list or a nullable
+// `$ref`, gives way to its own branches when it adds nothing else to them. Kiota
 // skips a union inside another. Null gets a branch of its own, since code
 // generators ignore `nullable` in a branch, as Zod writes a nullable member. One
 // beside only null stays, since NSwag reads null only from such a pair.
@@ -1531,7 +1596,7 @@ function joinUnions(out: Record<string, unknown>): unknown[] {
     return branches
   }
   const joined = branches.flatMap((branch) => {
-    const name = scalarUnions.has(branch) ? 'oneOf' : 'anyOf'
+    const name = exclusiveUnions.has(branch) ? 'oneOf' : 'anyOf'
     return isRecord(branch) &&
       Array.isArray(branch[name]) &&
       hasOnly(branch, (key) => key === name || repeats(out, branch, key))
@@ -1603,12 +1668,16 @@ function takesWholeType(
   )
 }
 
-function isPlain(branch: unknown, type: string): boolean {
-  return isRecord(branch) && branch.type === type && hasOnly(branch, (key) => key === 'type')
+function isPlain(branch: unknown, type: string, other?: string): boolean {
+  return (
+    (branch as Unchecked)?.type === type &&
+    isRecord(branch) &&
+    hasOnly(branch, (key) => key === 'type' || key === other)
+  )
 }
 
 function matchesNothing(branch: unknown): boolean {
-  return isRecord(branch) && isEmptyRecord(branch.not)
+  return isEmptyRecord((branch as Unchecked)?.not)
 }
 
 // The member of a branch that is an `allOf` of one, as a described `$ref`
@@ -1760,9 +1829,6 @@ function mergeNullable(
     Object.assign(out, { ...other, ...out })
     return
   }
-  if (Array.isArray(other.allOf)) {
-    joinChecks(other)
-  }
   if (
     typeof other.type === 'string' &&
     // Zod writes a nullable nullish value as a nullable branch beside null.
@@ -1813,6 +1879,7 @@ function mergeNullable(
       // Null once, since `oneOf` rejects a value that matches two branches.
       out.oneOf = branches.slice(0, 2)
       delete out.anyOf
+      exclusiveUnions.add(out)
     } else if (
       ref !== undefined &&
       isAnnotatedOnly(out, 'anyOf') &&
@@ -1922,8 +1989,8 @@ function valueType(value: unknown): string {
 // NSwag reads a union of strings with no `type` beside it, as Zod writes an
 // email or an empty string and OpenSearch a documented enum, as an empty class
 // or as a type it never defines, and oapi-codegen as a union it wraps. So a union
-// of one scalar type, or of that and null, gets the `type` its branches have.
-// Beside a file or a lone `enum`, Orval would read that `type` alone.
+// of one scalar type, or of that and null, gets the `type` its branches have, or
+// `"number"` when only some hold integers. Beside a file or a lone `enum`, Orval would read that `type` alone.
 function typeUnion(
   schema: Record<string, unknown>,
   key: 'anyOf' | 'oneOf',
@@ -1934,20 +2001,25 @@ function typeUnion(
     return
   }
   const others = branches.filter((branch) => !isNullBranch(branch, schema))
-  const [first] = others
+  const types = new Set(
+    others.map((branch) =>
+      isRecord(branch) && branch.nullable !== true && branch.format !== 'binary'
+        ? isIntegerEnum(branch)
+          ? 'integer'
+          : branch.type
+        : undefined,
+    ),
+  )
+  if (types.has('number')) {
+    types.delete('integer')
+  }
+  const [type] = types
   if (
-    others.length > (hasEnum(first) ? 1 : 0) &&
-    isRecord(first) &&
-    (isCheckedType(first.type) || first.type === 'boolean') &&
-    others.every(
-      (branch) =>
-        isRecord(branch) &&
-        branch.type === first.type &&
-        branch.nullable !== true &&
-        branch.format !== 'binary',
-    )
+    others.length > (hasEnum(others[0]) ? 1 : 0) &&
+    types.size === 1 &&
+    (isCheckedType(type) || type === 'boolean')
   ) {
-    schema.type = first.type
+    schema.type = type
     if (others.length < branches.length) {
       schema.nullable = true
       // A `oneOf` with null twice rejects null. OpenAPI Generator's Java client does
@@ -2175,10 +2247,6 @@ function enumNotes(
       }
     }
   }
-  // One value beside null keeps its annotations, which the pair merges.
-  if (literals.length < 2) {
-    return undefined
-  }
   const areNames =
     new Set(titles).size === titles.length &&
     titles.every(
@@ -2203,8 +2271,10 @@ const ONE_OF_TYPES = new Set(['array', 'boolean', 'integer', 'number', 'string']
 // types, which only a null branch lets null match, means the same. NSwag reads
 // it as the first branch and the OpenAPI Generator TypeScript client as a
 // union, but the `anyOf` as an empty class. NSwag reads an `enum` beside the
-// `anyOf` only.
-function scalarOneOf(out: Record<string, unknown>): void {
+// `anyOf` only. One object among them, as in `string | Pet`, joins where that
+// compiles. OpenAPI Generator writes the `anyOf` as the object alone, so its
+// TypeScript, Rust and Swift clients lose or reject every other value.
+function scalarOneOf(out: Record<string, unknown>, ctx: Context): void {
   const branches = out.anyOf
   if (!Array.isArray(branches) || out.oneOf !== undefined || out.enum !== undefined) {
     return
@@ -2241,23 +2311,50 @@ function scalarOneOf(out: Record<string, unknown>): void {
         continue
       }
       nullable = true
-    } else if (
-      isRecord(member) &&
-      ONE_OF_TYPES.has(member.type as string) &&
-      !types.has(member.type) &&
-      member.nullable !== true
-    ) {
-      types.add(member.type)
     } else {
-      return
+      const type = exclusiveType(member, ctx)
+      if (type === undefined || types.has(type)) {
+        return
+      }
+      types.add(type)
     }
     oneOf.push(member)
   }
-  if (!(types.has('integer') && types.has('number'))) {
+  if (
+    !(types.has('integer') && types.has('number')) &&
+    !(types.has('object') && !members.every((member) => isSafeBranch(member, ctx)))
+  ) {
     delete out.anyOf
     Object.assign(out, { ...notes, ...out, oneOf })
-    scalarUnions.add(out)
+    exclusiveUnions.add(out)
   }
+}
+
+// The type of every value that a branch takes, also through a `$ref`. An object
+// that names no properties, such as `{ type: "object" }`, has none, since
+// OpenAPI Generator's Java client also reads a string as one, which then matches
+// two branches. Nor does one with a union in it, or a map of anything but strings
+// or any value, as `typescript-fetch` or the Java client does not compile such a
+// `oneOf`.
+function exclusiveType(branch: unknown, ctx: Context): unknown {
+  const target = throughRef(branch, ctx)
+  if (!isRecord(branch) || !isRecord(target) || target.nullable === true) {
+    return undefined
+  }
+  if (ONE_OF_TYPES.has(target.type as string)) {
+    return target.type
+  }
+  if (!isObject(branch, ctx) || !branchRejectsNull(branch, ctx)) {
+    return undefined
+  }
+  const { additionalProperties: other, allOf, properties } = target
+  return !isUnion(target) &&
+    (allOf !== undefined ||
+      (isRecord(properties) && !isEmptyRecord(properties)) ||
+      other === true ||
+      (isRecord(other) && (isEmptyRecord(other) || other.type === 'string')))
+    ? 'object'
+    : undefined
 }
 
 // The same for a union that a `$ref` points to, as Zod writes a named one, which
@@ -2265,15 +2362,20 @@ function scalarOneOf(out: Record<string, unknown>): void {
 // stays where the `oneOf` makes a client that does not compile: in NSwag when an
 // `allOf` holds a `$ref` to it, as a `$ref` with siblings becomes, or when its
 // first branch is an array or has an `enum` or `allOf`, and in `typescript-fetch`
-// when it has a date, or an array of anything but one type, such as of itself.
+// when a branch is not safe.
 function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context): void {
   for (const [input, { anyOf }] of schemas) {
+    const first =
+      Array.isArray(anyOf) && anyOf.every((branch) => isSafeBranch(branch, ctx))
+        ? throughRef(anyOf[0], ctx)
+        : undefined
     if (
-      !Array.isArray(anyOf) ||
-      !anyOf.every(isNamedBranch) ||
-      anyOf[0].type === 'array' ||
-      anyOf[0].enum !== undefined ||
-      anyOf[0].allOf !== undefined
+      !isRecord(first) ||
+      !ONE_OF_TYPES.has(first.type as string) ||
+      first.type === 'array' ||
+      first.enum !== undefined ||
+      first.const !== undefined ||
+      first.allOf !== undefined
     ) {
       schemas.delete(input)
     }
@@ -2292,15 +2394,25 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
       schemas.delete(nullPairs.get(target) ?? target)
     }
   }
-  schemas.forEach(scalarOneOf)
+  schemas.forEach((schema) => scalarOneOf(schema, ctx))
 }
 
-function isNamedBranch(branch: unknown): boolean {
+// Whether `typescript-fetch` compiles a `oneOf` with this branch beside others,
+// unlike with a date, a set, or an array of unions, such as of the union itself.
+function isSafeBranch(branch: unknown, ctx: Context): boolean {
+  const target = throughRef(branch, ctx)
+  if (!isRecord(target) || !ONE_OF_TYPES.has(target.type as string)) {
+    return exclusiveType(branch, ctx) !== undefined
+  }
+  const { format, items, type, uniqueItems } = target
   return (
-    isRecord(branch) &&
-    ONE_OF_TYPES.has(branch.type as string) &&
-    !String(branch.format).startsWith('date') &&
-    (branch.type !== 'array' || (isRecord(branch.items) && branch.items.type !== undefined))
+    !String(format).startsWith('date') &&
+    (type !== 'array' ||
+      (uniqueItems !== true &&
+        isRecord(items) &&
+        (isEmptyRecord(items) ||
+          typeof items.type === 'string' ||
+          exclusiveType(items, ctx) !== undefined)))
   )
 }
 
@@ -2491,7 +2603,8 @@ function finishSchema(
     Object.assign(out, onlyNull())
     return
   }
-  // 3.0 ignores the siblings of a `$ref`, but not the members of an `allOf`.
+  // 3.0 ignores the siblings of a `$ref`, but not the members of an `allOf`. It
+  // goes last, so that a `$ref` to another member still finds it.
   if (typeof input.$ref === 'string') {
     if (getAnnotatedRef(input, ctx) !== undefined) {
       schema = Object.fromEntries(Object.entries(input).filter(([key]) => isAnnotation(key)))
@@ -2502,8 +2615,8 @@ function finishSchema(
       }
     }
     out.allOf = [
-      convertSchemaRef(input.$ref, ctx, input),
       ...(Array.isArray(out.allOf) ? out.allOf : []),
+      convertSchemaRef(input.$ref, ctx, input),
     ]
   }
   if (schema.const !== undefined) {
@@ -2519,12 +2632,20 @@ function finishSchema(
     Array.isArray(schema.enum) &&
     !includesJson(schema.enum, schema.const)
   const lost = isRare && finishRare(out, schema, ctx)
+  // A `format` says nothing more about a single string, but oapi-codegen stops
+  // at an `enum` with one, as ArkType 2 writes for the nil UUID in a union, and
+  // OpenAPI Generator's C# and TypeScript clients do not compile.
+  if (typeof schema.const === 'string') {
+    delete out.format
+  }
   // Most schemas have no `oneOf` or `not`, in a document where nothing is loose.
   let loose =
     ((LOOSE.size > 0 || out.oneOf !== undefined || out.not !== undefined) &&
       loosen(out, schema, ctx)) ||
     lost ||
     constOutsideEnum ||
+    isEmptyList(schema.oneOf) ||
+    isEmptyList(schema.anyOf) ||
     (hasOneWay && requiresOneWay(schema, ctx))
   // Written 3.0-style in a 3.1 document, `nullable` can only mean what it means
   // in 3.0.
@@ -2534,20 +2655,11 @@ function finishSchema(
     loose = true
   }
   // A nullable enum that lacks null, as many write by hand, rejects null.
-  if (
-    Array.isArray(type) &&
-    hasType(type, 'null') &&
-    Array.isArray(out.enum) &&
-    !out.enum.includes(null)
-  ) {
+  if (hasType(type, 'null') && Array.isArray(out.enum) && !out.enum.includes(null)) {
     out.enum = [...out.enum, null]
     loose = true
   }
-  if (
-    type !== undefined &&
-    (schema.anyOf ?? schema.oneOf) !== undefined &&
-    repeatsType(schema, ctx)
-  ) {
+  if (type !== undefined && (out.anyOf ?? out.oneOf) !== undefined && repeatsType(schema, ctx)) {
     delete out.type
   } else if (type === 'null' || Array.isArray(type)) {
     convertType(out, type)
@@ -2644,7 +2756,8 @@ function nullPair(value: unknown): Record<string, unknown> | undefined {
 // Swashbuckle write a nullable one, matches at most null, and a 3.0-style
 // `nullable: true`, as tsoa and OpenAI write it, means nothing in 3.1. Nor does
 // null pass an `allOf` of a `$ref` and a nullable `type`, as zod-to-openapi
-// writes a nullable reference for Hono. All are read as the `anyOf` their
+// writes a nullable reference for Hono, or one that ends with null alone, as
+// swagger-php writes a nullable `allOf`. All are read as the `anyOf` their
 // author meant.
 function readNullPair(
   value: Record<string, unknown>,
@@ -2654,9 +2767,11 @@ function readNullPair(
     type,
     nullable: _,
     ...rest
-  } = notes === undefined
-    ? value
-    : { ...notes, ...value, allOf: (value.allOf as unknown[]).slice(0, 1) }
+  }: Record<string, unknown> = {
+    ...notes,
+    ...withoutUndefined(value),
+    ...(notes && { allOf: (value.allOf as unknown[]).slice(0, -1) }),
+  }
   const { allOf } = rest
   if (type !== 'null' && (type !== undefined || hasNullBranch(rest.anyOf ?? rest.oneOf))) {
     return undefined
@@ -2676,20 +2791,25 @@ function readNullPair(
   return pair
 }
 
-// What an `allOf` of a `$ref` and a schema that only adds null notes about it.
+// What the last member of an `allOf` notes about it, if it only adds null.
 function nullableNotes(allOf: unknown): Record<string, unknown> | undefined {
-  if (!Array.isArray(allOf) || allOf.length !== 2 || getRef(allOf[0]) === undefined) {
+  if (!Array.isArray(allOf) || allOf.length < 2) {
     return undefined
   }
-  const [, member] = allOf
+  const member: unknown = allOf.at(-1)
   if (
     !isRecord(member) ||
-    !(hasType(member.type, 'null') || member.nullable === true) ||
+    !(
+      member.type === 'null' ||
+      (allOf.length === 2 &&
+        getRef(allOf[0]) !== undefined &&
+        (hasType(member.type, 'null') || member.nullable === true))
+    ) ||
     !isAnnotatedOnly(member, 'type', 'nullable')
   ) {
     return undefined
   }
-  const { type: _type, nullable: _nullable, ...notes } = member
+  const { type: _type, nullable: _nullable, ...notes } = withoutUndefined(member)
   return notes
 }
 
@@ -2720,7 +2840,7 @@ function namedPair(
   ) {
     return undefined
   }
-  const { $ref: _, ...notes } = value as Record<string, unknown>
+  const { $ref: _, ...notes } = withoutUndefined(value as Record<string, unknown>)
   return { ...pair, ...notes }
 }
 
@@ -2790,7 +2910,7 @@ function convertContent(value: unknown, ctx: Context): unknown {
   if (isRecord(out)) {
     for (const name in out) {
       // Most bodies are JSON.
-      if (name !== 'application/json') {
+      if (name !== 'application/json' && Object.hasOwn(out, name)) {
         out[name] = markFile(name, out[name], (value as Record<string, unknown>)[name], ctx)
       }
     }
@@ -3021,8 +3141,9 @@ function inFirst(holders: [pointer: string, schema: unknown][], ref: string): st
 // schema with `$recursiveAnchor: true`, as OpenAI writes a recursive filter.
 // Validators still follow these keywords of 2019-09. A schema that Zod or
 // Pydantic wrote on its own, put into a document as it is, means itself by `#`,
-// not the document, and its own `$defs` by `#/$defs/…`. FastAPI also puts one
-// into a property. Returns whether any `$ref` changed.
+// not the document, and its own `$defs` by `#/$defs/…`, as does any schema with
+// an `$id`. FastAPI also puts one into a property. Returns whether any `$ref`
+// changed.
 function pointInnerRefs(
   node: Record<string, unknown>,
   pointer: string,
@@ -3035,7 +3156,7 @@ function pointInnerRefs(
   if (typeof node.$id === 'string') {
     inner.push([node.$id, pointer])
   }
-  if (outer('#') === undefined && WHOLE_SCHEMA.test(pointer)) {
+  if (outer('#') === undefined ? WHOLE_SCHEMA.test(pointer) : typeof node.$id === 'string') {
     inner.push(['#', pointer])
   }
   if (node.$recursiveAnchor === true && WHOLE_SCHEMA.test(pointer)) {
@@ -3049,7 +3170,10 @@ function pointInnerRefs(
   }
   // Not an example outside every schema, which can hold one as a value.
   if ((node.$defs ?? node.definitions) && (pointer === '#' || pointerOf('#') !== undefined)) {
-    holders = [...holders, [pointer, node]]
+    // The outer ones come first, since a `$ref` counts from the root of its
+    // schema, which one with an `$id` is.
+    const own: (typeof holders)[number] = [pointer, node]
+    holders = typeof node.$id === 'string' ? [own, ...holders] : [...holders, own]
   }
   const { $ref } = node
   const target =
@@ -3156,16 +3280,21 @@ function holdsKnownLoose(root: unknown): boolean {
 
 // Zod gives `z.literal(1)` and a numeric TypeScript enum the `type` `"number"`.
 // OpenAPI Generator's C# client does not compile such an enum, and NSwag reads
-// any number. Both read one of integers, if 32 bits hold them. 3.0 also requires
-// a `default` to match the `type` beside it. ogen stops at any other, and OpenAPI
-// Generator at some, such as the `"Files"` Elysia writes for an array of files.
-function settle(schema: Record<string, unknown>): void {
-  if (
+// any number. Both read one of integers, if 32 bits hold them.
+function isIntegerEnum(schema: Record<string, unknown>): boolean {
+  return (
     schema.type === 'number' &&
     schema.format === undefined &&
     Array.isArray(schema.enum) &&
     schema.enum.every((value) => value === null || (value | 0) === value)
-  ) {
+  )
+}
+
+// 3.0 requires a `default` to match the `type` beside it. ogen stops at any other,
+// and OpenAPI Generator at some, such as the `"Files"` Elysia writes for an array
+// of files.
+function settle(schema: Record<string, unknown>): void {
+  if (isIntegerEnum(schema)) {
     schema.type = 'integer'
   }
   if (
@@ -3175,6 +3304,39 @@ function settle(schema: Record<string, unknown>): void {
     !(schema.default === null && schema.nullable === true)
   ) {
     delete schema.default
+  }
+}
+
+// OpenAPI Generator reads a component that only adds to a `$ref` to a string,
+// number, boolean or array, such as a described id of another id, as anything. So
+// it becomes a copy of that. Two enums with the same values break its Go client.
+function copyTargets(inputs: unknown, ctx: Context): void {
+  const schemas = resolvePointer('#/components/schemas', ctx)
+  for (const [name, schema] of isRecord(schemas) ? Object.entries(schemas) : []) {
+    if (
+      !isRecord(schema) ||
+      !Array.isArray(schema.allOf) ||
+      schema.allOf.length !== 1 ||
+      branchTargets.has((inputs as Record<string, object>)[name]!)
+    ) {
+      continue
+    }
+    const target = throughRef(schema.allOf[0], ctx)
+    if (
+      isRecord(target) &&
+      typeof target.type === 'string' &&
+      target.type !== 'object' &&
+      target.enum === undefined &&
+      hasOnly(schema, (key) => key === 'allOf' || isAnnotation(key) || target[key] === undefined)
+    ) {
+      delete schema.allOf
+      Object.assign(schema, { ...(clone(target) as object), ...schema })
+      // The two may not fit together, as in one schema of the input.
+      if (schema.readOnly === true) {
+        delete schema.writeOnly
+      }
+      settle(schema)
+    }
   }
 }
 
@@ -3191,8 +3353,21 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     }
     // Unions that a `$ref` points to.
     const named = new Map<object, Record<string, unknown>>()
+    // Each `allOf` that holds a union.
+    const late = new Set<unknown>()
     for (const { schema, input, key } of composed) {
       if (key === 'allOf') {
+        // Inner schemas come first, so a union reads the branch this becomes. One
+        // that holds a union waits for the `type` and the null of that.
+        if (
+          (schema.allOf as unknown[] | undefined)?.some(
+            (member) => isUnion(member) || late.has(member),
+          )
+        ) {
+          late.add(schema)
+        } else if (!branchTargets.has(input)) {
+          joinChecks(schema)
+        }
         continue
       }
       const isSelf = (ref: string | undefined): boolean =>
@@ -3209,9 +3384,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         if (schema.enum === undefined && enums.length > 1 && !isNullBranch(enums[1], schema)) {
           mergeEnums(schema, key)
         }
-        if (schema.type !== undefined) {
-          typeChecks(schema, key)
-        }
+        typeChecks(schema, key)
         const branches = schema[key]
         // Null comes last, so it is second in a pair. Effect writes it twice for a
         // nullish value, once for `undefined`, but a `oneOf` then rejects null.
@@ -3222,17 +3395,14 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         ) {
           mergeNullable(schema, ctx, key, isTarget)
         }
-        if (!isTarget) {
-          if (schema.anyOf !== undefined) {
-            scalarOneOf(schema)
-          }
-        } else {
+        if (isTarget) {
           named.set(input, schema)
+        } else {
+          scalarOneOf(schema, ctx)
         }
       }
     }
-    // Inner schemas come first, so a union reads the `type` that an `allOf` in it
-    // got, and an `allOf` that of a union.
+    // Unions are done only here, after those around them took their branches.
     for (const { schema, input, key } of composed) {
       if (key !== 'allOf') {
         const isBranchTarget = branchTargets.has(input)
@@ -3253,13 +3423,11 @@ function convertOnce(root: unknown, convert: Convert): unknown {
           }
           nullableObjects(schema, ctx)
         }
-      } else if (!branchTargets.has(input)) {
+      } else if (late.has(schema) && !branchTargets.has(input)) {
         joinChecks(schema)
       }
     }
-    if (named.size > 0) {
-      namedOneOf(named, ctx)
-    }
+    namedOneOf(named, ctx)
     // OpenAPI Generator writes an enum of only null as code that does not compile
     // in Java, C#, and Rust, and its TypeScript client stops at one, so a property
     // or component that only null matches rules out both booleans instead. Its
@@ -3293,6 +3461,10 @@ function convertOnce(root: unknown, convert: Convert): unknown {
       delete schema.allOf
       schema.anyOf = anyOf
     }
+    // A lone schema has no components.
+    if (schemaRoot === undefined) {
+      copyTargets(resolvePointer('#/components/schemas', ctx), outCtx)
+    }
     return out
   } finally {
     // Cleared even when conversion throws, so nothing keeps the input alive.
@@ -3304,7 +3476,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     cutHolders.clear()
     collapsedPairs.length = 0
     LOOSE.clear()
-    scalarUnions.clear()
+    exclusiveUnions.clear()
     nullPairs.clear()
     schemaRoot = undefined
   }

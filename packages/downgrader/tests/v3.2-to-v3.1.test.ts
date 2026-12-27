@@ -421,6 +421,42 @@ describe('downgradeSpecV32ToV31', () => {
     })
   })
 
+  it('converts what parameters, bodies, responses, and callbacks hold, also in components', () => {
+    const holders = (content: object, example: object, server: object) => {
+      const headers = { a: { content } }
+      const parameter = { in: 'query', name: 'a', content }
+      const requestBody = { content: { 'a/b': { encoding: { a: { headers } } } } }
+      const response = { description: '', headers, links: { a: { server } } }
+      const callback = { '{$url}': { post: { requestBody, responses: { 200: response } } } }
+      return {
+        paths: {
+          '/a': {
+            post: {
+              parameters: [parameter, { in: 'query', name: 'b', examples: { a: example } }],
+              requestBody,
+              responses: { 200: response },
+              callbacks: { a: callback },
+            },
+          },
+        },
+        components: {
+          callbacks: { A: callback },
+          headers: { A: { content } },
+          links: { A: { server } },
+          parameters: { A: parameter },
+          requestBodies: { A: requestBody },
+          responses: { A: response },
+        },
+      } as any
+    }
+    const from = holders({ 'a/b': { description: 'd' } }, { dataValue: 1 }, { url: '/', name: 'n' })
+    expect(convert(from)).toEqual({
+      openapi: '3.1.2',
+      info,
+      ...holders({ 'a/b': {} }, { value: 1 }, { url: '/' }),
+    })
+  })
+
   it('drops the device authorization flow, oauth2MetadataUrl, and deprecated from security schemes', () => {
     const tokenUrl = 'https://example.com/token'
     const out = convert({

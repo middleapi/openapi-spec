@@ -177,7 +177,7 @@ Schema Objects inside the document convert as in [Schema](#schema-downgradeschem
 
 #### Limitations
 
-- **Repeated targets:** a target that replaces several `$ref`s is the same object at each of them, so a Path Item referenced twice repeats its `operationId`s, and a YAML dump writes an alias. Where a target refers back to itself, that inner reference becomes `{}`, or is removed where `{}` is not valid.
+- **Repeated targets:** a target that replaces several `$ref`s is the same object at each of them, so a Path Item referenced twice repeats its `operationId`s, and a YAML dump writes an alias, unless js-yaml gets `noRefs: true` or `yaml` gets `aliasDuplicateObjects: false`. Where a target refers back to itself, that inner reference becomes `{}`, or is removed where `{}` is not valid.
 - **Left as written:** Links and discriminator `mapping` values that point into a removed part, and Links that name a webhook operation by `operationId`.
 - **Files in a form:** an empty schema for a `multipart` part is a file in 3.1, but libraries write a part of any value the same way, so it stays empty. Name the `contentType` of the file in `encoding` to have it become a [binary string](#schema-downgradeschemav31tov30).
 - **Mutual TLS:** a requirement that uses only mutual TLS becomes `{}`, so 3.0 tools read its operation as needing no security. One that pairs it with another scheme asks for that scheme alone.
@@ -204,7 +204,7 @@ Accepts the default OAS dialect, which adds `discriminator`, `xml`, `externalDoc
 | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`type`][js-type] with `"null"`                                                                                | `nullable: true` beside the other type. See [Null](#null).                                                                                                                                              |
 | [`type`][js-type] with several types                                                                           | An `anyOf` or `oneOf` with one branch per type, which takes the `enum` values of that type. See [Unions](#unions).                                                                                      |
-| [`const`][js-const]                                                                                            | An `enum` with that value, and its `type` when the schema has none.                                                                                                                                     |
+| [`const`][js-const]                                                                                            | An `enum` with that value, and its `type` when the schema has none. A string loses its `format`.                                                                                                        |
 | [`enum`][js-enum] with no `type`                                                                               | Gains the `type` its values share, and `nullable: true` when it holds null. Values of several types become a union with one `enum` per type.                                                            |
 | `type: "number"` with an `enum` or `const` of whole numbers, as Zod writes `z.literal(1)`                      | `type: "integer"`, unless a value does not fit in 32 bits with a sign or there is a `format`. C# and PHP clients cannot read the `"number"`.                                                            |
 | Empty [`enum`][js-enum], which 3.0 forbids                                                                     | `not: {}`, in an `allOf` beside a `type`, which also rejects every value.                                                                                                                               |
@@ -219,7 +219,7 @@ Accepts the default OAS dialect, which adds `discriminator`, `xml`, `externalDoc
 | [`$defs`][js-defs] and `definitions`                                                                           | Removed. Each `$ref` into them is replaced by its converted target.                                                                                                                                     |
 | [`discriminator`][3.0-schema-discriminator]                                                                    | Kept over named components. See [References](#references).                                                                                                                                              |
 | Boolean subschemas                                                                                             | `{}` for `true` and `{ not: {} }` for `false`, except in `additionalProperties`, which allows booleans and gets `false` for `{ not: {} }` too.                                                          |
-| [`patternProperties`][js-pattern-properties]                                                                   | Removed. `additionalProperties` takes in its value schemas, or is `true` if other names allow anything. For the one `.*` pattern of a TypeBox record, it becomes that value schema.                     |
+| [`patternProperties`][js-pattern-properties]                                                                   | Removed. `additionalProperties` takes in its value schemas, or is `true` if other names allow anything. For the one `[\s\S]*` or `.*` pattern of a TypeBox record, it becomes that value schema.        |
 | [`propertyNames`][js-property-names] that only lists names, as Zod and Valibot write a record keyed by an enum | One property per name, and `additionalProperties: false`, unless other keywords beside it describe properties.                                                                                          |
 | [`unevaluatedProperties`][js-unevaluated-properties]                                                           | `additionalProperties` when only `properties` sits beside it, otherwise removed.                                                                                                                        |
 | [`not`][js-not] over a schema that became looser                                                               | Removed. Negating the looser schema would reject values the original accepts.                                                                                                                           |
@@ -248,12 +248,14 @@ An [`anyOf`][js-any-of] or [`oneOf`][js-one-of] of null and one other branch, as
 - A description beside the `$ref` of a pair moves around the pair. A `title`, `description`, `example`, or extension of the null branch is dropped when the branches merge.
 - A nullable `type` that only repeats those of the pair beside it is removed.
 
-Some libraries mean to allow null but write a schema that rejects it. These are read as meant:
+Some libraries mean to allow null, or an integer, but write a schema that rejects it. These are read as meant:
 
 - `type: "null"` or `nullable: true` beside a `$ref`, an `allOf`, or a union, as Swashbuckle, tsoa, and OpenAI write a nullable one.
 - An `allOf` of a `$ref` and then `{ type: ["object", "null"] }`, as Hono's Zod OpenAPI writes a nullable reference. With more keywords beside the `type`, as for `User.extend({ ... }).nullable()`, the `allOf` stays, and its `type` and `nullable` are repeated beside it.
+- An `allOf` that ends with `{ type: "null" }`, as swagger-php writes a nullable one.
 - A nullable `enum` without null, such as `{ type: ["string", "null"], enum: ["a"] }`. It gains the null that its `type` names.
-- A `oneOf` of null and a schema that admits null, as ASP.NET writes a `JsonNode?`. Both match null, so it becomes an `anyOf`.
+- A `oneOf` of null and a schema that admits null, as ASP.NET writes a `JsonNode?` or a nullable enum of strings. Both match null, so it becomes an `anyOf`.
+- A `oneOf` with a plain `"integer"` and a plain `"number"`, as Litestar writes `int | float`, also with null in their `type`. Both match an integer, so it becomes an `anyOf`.
 
 #### Unions
 
@@ -263,14 +265,15 @@ Unions that become another schema:
 
 - Literals of one type become one `enum`, as for `z.union([z.literal("a"), z.literal("b")])`. Beside other branches, there is one `enum` per type.
 - So do literals and enums of one type with annotations, as Discord documents an enum, but not beside other branches. A `description` moves to `x-enum-descriptions`, once for each value, and the titles to `x-enum-varnames`. Titles that cannot name a value in code, such as `Very low`, stand in for missing descriptions. Other annotations, such as `default` and `deprecated`, are removed.
+- An empty union, as Discord writes an enum with no known values, is removed. 3.1 forbids it.
 - A union of one branch, or an `allOf` of one schema, gives way to that schema when only annotations, a `format` that it lacks, or keywords that it repeats sit beside it. An annotation beside it wins. A `$ref` stays in an `allOf`.
 - A union that accepts any value is removed: one of all six types with nothing else in them, or with the union itself in its arrays and objects, as for `z.json()`, and one with a branch that held only `contentMediaType`, or whose branches all hold only `format`, as Zod 3 writes an IP address.
 
 Its branches:
 
 - One that matches nothing, such as the `{ not: {} }` that Zod writes for `undefined`, is dropped, unless no other is left.
-- Neighbors in an `anyOf` that become equal are kept once, unless they hold other schemas or a list. A plain `"integer"` beside a plain `"number"` goes too, since every integer is a number.
-- An `anyOf` or a `type` list that is a branch of an `anyOf`, as for `a.or(b).or(c)`, gives way to its own branches, unless it adds other keywords.
+- Neighbors in an `anyOf` that become equal are kept once, unless they hold other schemas or a list. So are those of only a `type` or a `$ref` further apart, as in `z.tuple([z.string(), z.union([z.number(), z.string()])])`. A plain `"integer"` beside a plain `"number"` goes too, since every integer is a number.
+- An `anyOf`, a `type` list, or a nullable `$ref` that is a branch of an `anyOf`, as for `a.or(b).or(c)`, gives way to its own branches, unless it adds other keywords.
 - A nullable one in an `anyOf`, as for `a.nullable().or(b)`, gives its null a branch of its own. Null goes last, since some tools take the first branch as the example or the type.
 - Those of a `type` list take the keywords that belong to their type, such as `items` for `"array"` and `pattern` for `"string"`. `format` stays beside them, and one such as `int64` is also written in the number branch.
 - Those that hold only `pattern`, `format`, or bounds beside a scalar `type`, as in `{ type: "string", oneOf: [{ format: "ipv4" }, { format: "ipv6" }] }`, get that `type`.
@@ -278,24 +281,26 @@ Its branches:
 
 The union as a whole:
 
-- An `anyOf` whose branches each have their own scalar or `"array"` `type` becomes a `oneOf`, since no value matches two of them. `"integer"` beside `"number"` with other keywords keeps the `anyOf`, and so does a schema that a `$ref` points to where [NSwag](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/TOOLS.md#nswag) or `typescript-fetch` would write code that does not compile. A union nested in one of its branches joins it.
-- One of only strings, only numbers, or only booleans gets that `type`, and with null in it also `nullable: true`, on one of its branches as well. One with a file does not.
+- An `anyOf` whose branches each have their own `type` becomes a `oneOf`, since no value matches two of them. OpenAPI Generator reads `z.union([Pet, z.string()])` as only `Pet` otherwise. A union nested in one of its branches joins it. The `anyOf` stays with an `"integer"` beside a `"number"` with other keywords, with an object that names no properties, and where [NSwag](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/TOOLS.md#nswag) or OpenAPI Generator would write code that does not compile: a named one with an object first, for example, or one of an object and a date.
+- One of only strings, only numbers, or only booleans gets that `type`, which is `"number"` for integers beside other numbers. With null in it, it also gets `nullable: true`, on one of its branches as well. One with a file does not.
 - A nullable `anyOf` of only objects, as Pydantic writes `Cat | Dog | None`, gets `type: "object"` and `nullable: true`.
 - A union in another with only null, as Zod writes `z.union([Cat, Dog]).nullable()`, becomes one with it, where each branch has its own `type`, or where it is an `anyOf` of only objects or one that a `$ref` points to. If it takes null already, it takes the place of both.
 
-A `oneOf` with a branch that became looser turns into an `anyOf`, since a value could now match two branches. The `oneOf` stays when the branches have different types, or when each is an object that requires a property with its own `const` or `enum` values, as in a tagged union.
+A `oneOf` with a branch that became looser turns into an `anyOf`, since a value could now match two branches. The `oneOf` stays when no value can match two: when the branches have different types, or are objects that require a property with their own `const` or `enum` values, as in a tagged union, or a property that the others forbid with `additionalProperties: false`, as schemars writes a Rust enum.
 
 #### References
 
 - A `$ref` with only annotations beside it, such as `description`, `default`, or `readOnly`, loses them and stays bare when it is one of several branches of a union, or points to a schema with a `discriminator`, since 3.0 maps a discriminator only to bare `$ref`s.
 - A property, array item, map value, or body that is a `$ref` to a component that is only a nullable `$ref`, as Zod names one in a recursive schema, becomes that nullable `$ref`. The component stays.
+- A component that only adds annotations or limits to a `$ref`, such as a described id that is another id, becomes a copy of that component if it is a string, number, boolean, or array without an `enum`. OpenAPI Generator types it as anything otherwise.
 - Annotations and limits in an `allOf`, as in `allOf: [{ $ref }, { maxLength: 9 }]`, move beside it, unless one is there already. So does the description of a `$ref` in it.
 - Keywords beside a `$ref` that only repeat its target are removed when nothing but annotations is left, such as the whole copy that Zod writes for a schema with an `id` described twice.
 - A `discriminator` is removed when its union's `$ref`s are replaced, such as ones into `$defs`, or a branch is not a bare `$ref`, since it picks only among named components. A schema with its own `properties` keeps it for the schemas that extend it. It is also removed beside a `$ref` or a `type` list with no union, where it does nothing.
 - A `discriminator` without a `mapping` gets one when each branch is a `$ref` to a component that holds the tag to string values of its own, since a tag otherwise names its schema. Where none can be written, as when two branches share a tag, the `discriminator` is removed, unless its tags name their schemas.
 - A `$ref` into `items`, `additionalProperties`, a keyword 3.0 removes, such as `prefixItems` or `if`, or an extension right under a component schema is replaced by its converted target, since the conversion can move or remove what it points at.
 - A `$ref` to the `$id` of a schema around it, of one in the `$defs` around it, or of a component, as TypeBox writes a recursive schema, becomes a JSON Pointer to that schema.
-- In a document, `$ref: "#"` is read from the component or `schema` around it, and a `$ref` such as `#/$defs/Pet` that finds nothing in the document from the schema around it that has those `$defs`, as when the output of `z.toJSONSchema` or Pydantic is put into a document as it is.
+- A `$ref` such as `#` or `#/$defs/Pet` in a schema with an `$id` is read from that schema.
+- Elsewhere in a document, `$ref: "#"` is read from the component or `schema` around it, and a `$ref` such as `#/$defs/Pet` that finds nothing in the document from the schema around it that has those `$defs`, as when the output of `z.toJSONSchema` or Pydantic is put into a document as it is.
 - A `$recursiveRef: "#"` in a component or an inline `schema` with `$recursiveAnchor: true`, as OpenAI writes its compound filter, becomes a `$ref` to that schema. 2020-12 no longer has these keywords, but Ajv still follows them, and generators would otherwise miss the type.
 - Where a target being copied in refers back to itself, the inner `$ref` becomes `{}`.
 
@@ -344,17 +349,16 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
 - **`$ref`s by `$id` or `$anchor`** other than those [above](#references) are left as written and dangle. Any other `$ref` that starts with `#` is read as a JSON Pointer from the document root, and one into `$defs` is recognized by its `/$defs/` segment. One that percent-encodes a character, such as `#/%24defs/Pet`, is replaced by its target, unless it names a schema component.
 - **`$ref`s into a schema that changes shape** are left as written and can dangle. That is one into:
   - a `oneOf` that becomes an `anyOf`, or an `anyOf` removed because its branches hold only `contentMediaType` or `format`
-  - a schema that rejects null but is [read as meant](#null), as a union with null: `type: "null"` or `nullable: true` beside an `allOf`, a union, or a `$ref`, or an `allOf` of a `$ref` and `{ type: ["object", "null"] }`
+  - a schema that rejects null but is [read as meant](#null), as a union with null: `type: "null"` or `nullable: true` beside an `allOf`, a union, or a `$ref`, an `allOf` of a `$ref` and `{ type: ["object", "null"] }`, or an `allOf` that ends with `{ type: "null" }`
   - a `not` removed over a schema that lost a restriction
   - a copy removed beside a `$ref`
   - the `properties` of a schema whose `type` list names several types besides `"null"`, which move into a branch
 - **`$ref`s into an `anyOf` or `oneOf` with null** still resolve, since such a union stays as written, so code generators read it as a union.
-- **`$ref`s into an `allOf`** beside a `$ref` resolve one member off, since that `$ref` becomes the first member.
 - **Recursion through `$defs`** is cut to `{}` after one level. Where several `$ref`s enter the same cycle, the first copy is reused, so a later one can be cut sooner. Such a cut `$ref` tells no `oneOf` branch apart, and counts as taking null.
 - **Large `$defs`:** each `$ref` into `$defs` or an extension repeats its target once serialized, so definitions that reference each other in many layers can become too large to serialize. SchemaStore's Kestra flow schema, 4 MB, would become about 84 TB. In a document, move such definitions to `components/schemas`, where `$ref`s stay as written.
 - **Large enum records:** a record keyed by an enum repeats its value schema for each name, so three levels of 20 names repeat the innermost schema 8,000 times. Register the value schema, as with Zod's `.meta({ id })`, so each name repeats only a `$ref`.
 - **Older drafts** are not supported, except for `definitions`, read as `$defs`, array-form `items` with `additionalItems`, read as a tuple, and `$recursiveRef` in a component. Other keywords that only draft-07 or 2019-09 define, such as `dependencies`, become extensions unconverted, so `$ref`s into them dangle, except right under a component schema or a converted schema's root. Convert such schemas to 2020-12 first.
-- **TypeBox records:** `patternProperties: { "^.*$": … }` becomes `additionalProperties`, although `.` matches no line break, so a property whose name holds one must now match the value schema too.
+- **TypeBox records before 1.4.13:** `patternProperties: { "^.*$": … }` becomes `additionalProperties`, although `.` matches no line break, so a property whose name holds one must now match the value schema too.
 - **Files with no `type`:** an untyped schema that gains a `format` from `contentEncoding` or `contentMediaType` gains no `type`, so it keeps taking every value, but 3.0 tools find files only by `type: "string"` with `format: "binary"`. Write `type: "string"` beside those keywords. It is added only to a whole request or response body that just names its media type, and to an empty schema in a `multipart` form whose `encoding` names a `contentType` other than JSON. Such a form then holds the schema itself instead of a `$ref`, as another use of the component can take any value.
 - **Parts of valid 3.0 that tools misread**, such as the null branch of a nullable `$ref`: [How tools read the 3.0 output](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/TOOLS.md) lists them, with workarounds. If your tool reads 3.1, give it the 3.1 document instead.
 
@@ -394,7 +398,6 @@ Like what we build over at [middleapi](https://github.com/middleapi)? You can he
 
 <table>
   <tr>
-   <td align="center"><a href="https://plancraft.com/?ref=middleapi&amp;utm_source=middleapi&amp;utm_medium=sponsor" target="_blank" rel="noopener sponsored" title="plancraft"><img src="https://avatars.githubusercontent.com/u/46482287?v=4" width="167" alt="plancraft"/><br />plancraft</a></td>
    <td align="center"><a href="https://lnmarkets.com/?ref=middleapi&amp;utm_source=middleapi&amp;utm_medium=sponsor" target="_blank" rel="noopener sponsored" title="LN Markets"><img src="https://avatars.githubusercontent.com/u/70597625?v=4" width="167" alt="LN Markets"/><br />LN Markets</a></td>
    <td align="center"><a href="https://ibrahimsaberi.com/?ref=middleapi&amp;utm_source=middleapi&amp;utm_medium=sponsor" target="_blank" rel="noopener sponsored" title="Ibrahim Saberi"><img src="https://avatars.githubusercontent.com/u/2670350?u=31c4db8dcf5d605c612676475543a228884fc74b&amp;v=4" width="167" alt="Ibrahim Saberi"/><br />Ibrahim Saberi</a></td>
   </tr>
@@ -458,7 +461,7 @@ Like what we build over at [middleapi](https://github.com/middleapi)? You can he
   </tr>
 </table>
 
-With thanks to [41 past sponsors](https://htmlpreview.github.io/?https://github.com/middleapi/static/blob/main/sponsors.svg) who helped get openapi-spec here.
+With thanks to [42 past sponsors](https://htmlpreview.github.io/?https://github.com/middleapi/static/blob/main/sponsors.svg) who helped get openapi-spec here.
 
 ## Open Source Programs
 

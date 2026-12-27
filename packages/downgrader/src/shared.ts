@@ -49,9 +49,10 @@ export const HTTP_METHODS = [
  * `Map`, or another class instance.
  */
 export function isRecord(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (typeof value !== 'object' || value === null) {
     return false
   }
+  // An array fails this too, as `Array.prototype` inherits from `Object.prototype`.
   const proto: unknown = Object.getPrototypeOf(value)
   return (
     proto === null ||
@@ -61,9 +62,10 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // Assigning `__proto__` would set the prototype instead of adding a key, and
-// `constructor` would throw once an app froze `Object.prototype`.
+// `constructor` would throw once an app froze `Object.prototype`. `target`
+// inherits only from there, but asking it instead is slower in Bun.
 function setOwn(target: Record<string, unknown>, key: string, value: unknown): void {
-  if (key in target) {
+  if (key in Object.prototype) {
     Object.defineProperty(target, key, {
       configurable: true,
       enumerable: true,
@@ -219,10 +221,10 @@ export function hasType(type: unknown, name: string): boolean {
   )
 }
 
-// Reads `$ref` before `isRecord`, as most values hold none.
+// Only an object of a document has a `$ref`, so this needs no `isRecord`.
 export function getRef(value: unknown): string | undefined {
   const ref = (value as { $ref?: unknown } | null | undefined)?.$ref
-  return typeof ref === 'string' && isRecord(value) ? ref : undefined
+  return typeof ref === 'string' ? ref : undefined
 }
 
 /** The target of a local JSON Pointer `$ref` in `root`, looked up afresh each time. */

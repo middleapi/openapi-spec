@@ -168,20 +168,56 @@ describe('downgradeSpecV31ToV30', () => {
   })
 
   it('strips Reference Objects down to $ref', () => {
-    const out = convert({
-      paths: {
-        '/a': {
-          get: {
-            parameters: [{ $ref: '#/components/parameters/P', summary: 's', description: 'd' }],
-            responses: { 200: { $ref: '#/components/responses/R', description: 'd' } },
+    const ref = (section: string, notes = {}) => ({ $ref: `#/components/${section}/A`, ...notes })
+    // Each kind of object that holds or names one.
+    const holders = (notes = {}) => {
+      const examples = { a: ref('examples', notes) }
+      const headers = { a: ref('headers', notes) }
+      const links = { a: ref('links', notes) }
+      const content = { 'a/b': { examples, encoding: { a: { headers } } } }
+      const parameter = { in: 'query', name: 'a', examples }
+      return {
+        paths: {
+          '/a': {
+            parameters: [ref('parameters', notes)],
+            post: {
+              parameters: [ref('parameters', notes), parameter],
+              requestBody: ref('requestBodies', notes),
+              responses: {
+                200: { description: '', content, headers, links },
+                400: ref('responses', notes),
+              },
+              callbacks: { a: ref('callbacks', notes) },
+            },
           },
         },
-      },
+        components: {
+          callbacks: { B: ref('callbacks', notes) },
+          examples: { B: ref('examples', notes) },
+          headers: { B: ref('headers', notes) },
+          links: { B: ref('links', notes) },
+          parameters: { B: ref('parameters', notes) },
+          requestBodies: { B: ref('requestBodies', notes) },
+          responses: { B: ref('responses', notes) },
+          securitySchemes: { B: ref('securitySchemes', notes) },
+        },
+      } as any
+    }
+    expect(convert(holders({ summary: 's', description: 'd' }))).toStrictEqual({
+      openapi: '3.0.4',
+      info,
+      ...holders(),
     })
-    expect(out.paths['/a']?.get).toEqual({
-      parameters: [{ $ref: '#/components/parameters/P' }],
-      responses: { 200: { $ref: '#/components/responses/R' } },
+  })
+
+  it('converts the callbacks in components', () => {
+    const callback = (schema: object) => ({
+      '{$url}': { post: { requestBody: { content: { 'a/b': { schema } } }, responses } },
     })
+    expect(
+      convert({ components: { callbacks: { A: callback({ type: ['string', 'null'] }) } } } as any)
+        .components,
+    ).toEqual({ callbacks: { A: callback({ type: 'string', nullable: true }) } })
   })
 
   it('gives an operation without responses a default one', () => {
@@ -827,7 +863,7 @@ describe('downgradeSchemaV31ToV30', () => {
 
     it('moves each keyword of a list of types into the branch of its type', () => {
       const array = { items: { type: 'string' }, minItems: 1, maxItems: 2, uniqueItems: true }
-      const number = { maximum: 9, multipleOf: 2 }
+      const number = { multipleOf: 2 }
       const string = { minLength: 1, maxLength: 2, pattern: 'a' }
       expect(
         downgradeSchemaV31ToV30({
@@ -835,12 +871,20 @@ describe('downgradeSchemaV31ToV30', () => {
           ...array,
           ...number,
           exclusiveMinimum: 1,
+          exclusiveMaximum: 9,
           ...string,
         } as never),
       ).toEqual({
         oneOf: [
           { type: 'array', ...array },
-          { type: 'number', ...number, minimum: 1, exclusiveMinimum: true },
+          {
+            type: 'number',
+            ...number,
+            minimum: 1,
+            exclusiveMinimum: true,
+            maximum: 9,
+            exclusiveMaximum: true,
+          },
           { type: 'string', ...string },
           { type: 'boolean' },
         ],
@@ -849,6 +893,76 @@ describe('downgradeSchemaV31ToV30', () => {
         format: 'int64',
         oneOf: [{ type: 'integer', format: 'int64' }, { type: 'string' }],
       })
+    })
+
+    it('turns a union of an object and other types into oneOf, which OpenAPI Generator reads as the object otherwise', () => {
+      type Schema = Exclude<OpenAPIV3_1.SchemaObject, boolean>
+      const text: Schema = { type: 'string' }
+      const pet: Schema = { type: 'object', properties: { name: text } }
+      const ref = { $ref: '#/components/schemas/Pet' }
+      const key = (
+        anyOf: OpenAPIV3_1.SchemaObject[],
+        Pet: OpenAPIV3_1.SchemaObject = pet,
+      ): string => {
+        const { Use } = convert({
+          components: { schemas: { Pet, Use: { properties: { v: { anyOf } } } } },
+        }).components!.schemas! as Record<string, OpenAPIV3_0.SchemaObject>
+        return Object.keys(Use!.properties!.v!).join()
+      }
+      const list = (items: OpenAPIV3_1.SchemaObject): Schema => ({
+        type: 'array',
+        items,
+      })
+      const map = (values: OpenAPIV3_1.SchemaObject): Schema => ({
+        type: 'object',
+        additionalProperties: values,
+      })
+      const none: Schema = { type: 'null' }
+      expect(downgradeSchemaV31ToV30({ anyOf: [pet, text, none] })).toEqual({
+        oneOf: [pet, text, onlyNull],
+      })
+      expect(key([text, ref])).toBe('oneOf')
+      expect(key([ref, list(ref), none])).toBe('oneOf')
+      expect(key([ref, list({})])).toBe('oneOf')
+      expect(key([{ allOf: [ref, pet] }, { type: 'number' }])).toBe('oneOf')
+      for (const values of [true, {}, text]) {
+        expect(key([map(values), text])).toBe('oneOf')
+      }
+      // A `$ref` to one of the other types counts as that type.
+      expect(key([ref, { type: 'number' }], text)).toBe('oneOf')
+      expect(key([list(ref), ref, none], { type: 'string', enum: ['a'] })).toBe('oneOf')
+      // A value, or null, could match two branches.
+      expect(key([pet, ref, text])).toBe('anyOf')
+      expect(key([ref, { type: 'number' }], { type: 'integer' })).toBe('anyOf')
+      expect(key([ref, { type: 'number' }], { type: ['string', 'null'] })).toBe('anyOf')
+      expect(key([ref, { type: 'number' }], { ...text, nullable: true })).toBe('anyOf')
+      expect(key([ref, text], {})).toBe('anyOf')
+      const nullable = { ...pet, nullable: true } as Schema
+      expect(key([ref, text, none], nullable)).toBe('anyOf')
+      expect(key([{ allOf: [nullable, { minProperties: 1 }] }, text, none])).toBe('anyOf')
+      // The Java client reads a string as such an object too.
+      for (const free of [{}, { properties: {} }, { additionalProperties: false }]) {
+        expect(key([{ type: 'object', ...free }, text])).toBe('anyOf')
+      }
+      // Clients do not compile a `oneOf` with one of these.
+      const union: Schema = { anyOf: [ref, text] }
+      const branches: Schema[] = [
+        { ...pet, oneOf: [{ required: ['name'] }, { minProperties: 2 }] },
+        map(pet),
+        map({ type: 'number' }),
+      ]
+      for (const branch of branches) {
+        expect(key([branch, text])).toBe('anyOf')
+      }
+      const others: Schema[] = [
+        { type: 'string', format: 'date-time' },
+        { ...list(text), uniqueItems: true },
+        list(union),
+      ]
+      for (const branch of others) {
+        expect(key([pet, branch])).toBe('anyOf')
+        expect(key([pet, ref], branch)).toBe('anyOf')
+      }
     })
 
     it('puts null last in a union, which mock servers otherwise answer with', () => {
@@ -893,21 +1007,18 @@ describe('downgradeSchemaV31ToV30', () => {
           downgradeSchemaV31ToV30({ description: 'Any JSON', [key]: members })
         expect(union(...branches)).toEqual({ description: 'Any JSON' })
         // Each of these rejects a value.
-        expect(union(...branches.slice(1))).toHaveProperty(key)
+        expect(union(...branches.slice(1))).not.toEqual({ description: 'Any JSON' })
         expect(
           union(...branches.slice(0, 5), { type: 'object', additionalProperties: false }),
-        ).toHaveProperty(key)
+        ).not.toEqual({ description: 'Any JSON' })
         expect(
           union(...branches.slice(0, 4), { type: 'array', minItems: 1 }, { type: 'object' }),
-        ).toHaveProperty(key)
+        ).not.toEqual({ description: 'Any JSON' })
         expect(
           union(...branches.slice(0, 4), { type: 'array', uniqueItems: true }, { type: 'object' }),
-        ).toHaveProperty(key)
+        ).not.toEqual({ description: 'Any JSON' })
       }
-      // An integer matches two branches, so this one rejects it.
-      expect(downgradeSchemaV31ToV30({ oneOf: [...branches, { type: 'integer' }] })).toHaveProperty(
-        'oneOf',
-      )
+      expect(downgradeSchemaV31ToV30({ oneOf: [...branches, { type: 'integer' }] })).toEqual({})
     })
 
     it('drops a union of every type whose arrays and objects hold it, as z.json() writes one', () => {
@@ -960,7 +1071,7 @@ describe('downgradeSchemaV31ToV30', () => {
         }),
       ).toEqual({
         default: false,
-        anyOf: [
+        oneOf: [
           { type: 'boolean' },
           {
             type: 'object',
@@ -980,7 +1091,7 @@ describe('downgradeSchemaV31ToV30', () => {
           items: { type: 'string' },
         }),
       ).toStrictEqual({
-        anyOf: [
+        oneOf: [
           { type: 'object', additionalProperties: {} },
           { type: 'array', items: { type: 'string' } },
           onlyNull,
@@ -989,7 +1100,7 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({ type: ['object', 'string'], patternProperties: { '^a': {} } }),
       ).toStrictEqual({
-        anyOf: [{ type: 'object', additionalProperties: true }, { type: 'string' }],
+        oneOf: [{ type: 'object', additionalProperties: true }, { type: 'string' }],
       })
     })
 
@@ -1174,6 +1285,12 @@ describe('downgradeSchemaV31ToV30', () => {
       for (const schema of kept) {
         expect(downgradeSchemaV31ToV30(schema)).toHaveProperty('anyOf')
       }
+      const numbers: OpenAPIV3_1.SchemaObject = {
+        anyOf: [{ type: 'integer' }, { type: 'number', minimum: 1 }, { type: 'string' }],
+      }
+      expect(downgradeSchemaV31ToV30({ oneOf: [numbers, { type: 'null' }] })).toEqual({
+        oneOf: [numbers, onlyNull],
+      })
       // NSwag gives a property a type it never defines when an `allOf` holds a
       // `$ref` to the `oneOf`, as a `$ref` with siblings becomes.
       const schemas = convert({
@@ -1200,6 +1317,22 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
+    it('drops an empty union, as Discord writes an enum with no known values', () => {
+      expect(downgradeSchemaV31ToV30({ type: 'integer', oneOf: [], format: 'int32' })).toEqual({
+        type: 'integer',
+        format: 'int32',
+      })
+      expect(downgradeSchemaV31ToV30({ type: ['string', 'null'], anyOf: [] })).toEqual({
+        type: 'string',
+        nullable: true,
+      })
+      // Read to the letter, it matches nothing, so a `not` over it accepts everything.
+      expect(downgradeSchemaV31ToV30({ not: { type: 'string', oneOf: [] } })).toEqual({})
+      expect(
+        downgradeSchemaV31ToV30({ oneOf: [{ maxLength: 5, anyOf: [] }, { type: 'string' }] }),
+      ).toEqual({ anyOf: [{ maxLength: 5 }, { type: 'string' }] })
+    })
+
     it('drops an integer beside a number in an anyOf, as Pydantic writes int | float', () => {
       const integer = { type: 'integer' } as const
       const number = { type: 'number' } as const
@@ -1211,13 +1344,29 @@ describe('downgradeSchemaV31ToV30', () => {
         oneOf: [number, { type: 'string' }],
       })
       expect(downgradeSchemaV31ToV30({ anyOf: [number, integer, number] })).toEqual(number)
+      // Litestar writes a `oneOf`, which rejects an integer, as both match it.
+      expect(downgradeSchemaV31ToV30({ oneOf: [integer, number, { type: 'null' }] })).toEqual({
+        ...number,
+        nullable: true,
+      })
+      // Null can also be in either type, or in both, which rejects null too.
+      const nullableInteger: OpenAPIV3_1.SchemaObject = { type: ['integer', 'null'] }
+      const nullableNumber: OpenAPIV3_1.SchemaObject = { type: ['number', 'null'] }
+      for (const oneOf of [
+        [nullableInteger, nullableNumber],
+        [nullableInteger, number],
+        [integer, nullableNumber],
+      ]) {
+        expect(downgradeSchemaV31ToV30({ oneOf })).toEqual({ ...number, nullable: true })
+      }
+      expect(downgradeSchemaV31ToV30({ not: { oneOf: [integer, number] } })).toEqual({})
       // Each means something else, or says more.
       for (const schema of [
-        { oneOf: [integer, number] },
+        { oneOf: [integer, { ...number, minimum: 1 }] },
         { anyOf: [{ ...integer, format: 'int64' }, number] },
         { anyOf: [integer, { ...number, minimum: 1 }] },
       ]) {
-        expect(downgradeSchemaV31ToV30(schema)).toEqual(schema)
+        expect(downgradeSchemaV31ToV30(schema)).toEqual({ ...schema, type: 'number' })
       }
     })
 
@@ -1294,12 +1443,9 @@ describe('downgradeSchemaV31ToV30', () => {
         nullable: true,
         enum: [null, 'a'],
       })
-      // Only null may match the type, and the enum rules it out.
-      expect(downgradeSchemaV31ToV30({ type: 'null', enum: ['a'] })).toEqual({
-        allOf: [{ not: {} }],
-        type: 'string',
-        enum: ['a'],
-      })
+      // An enum that lacks null gets it, as beside a list of types.
+      expect(downgradeSchemaV31ToV30({ type: 'null', enum: ['a'] })).toEqual(onlyNull)
+      expect(downgradeSchemaV31ToV30({ not: { type: 'null', enum: ['a'] } })).toEqual({})
     })
 
     it('merges an anyOf of one type and null into that type with nullable, as Zod writes nullable objects', () => {
@@ -1416,11 +1562,59 @@ describe('downgradeSchemaV31ToV30', () => {
         downgradeSchemaV31ToV30({
           anyOf: [{ anyOf: [nullable, object, ...others] }, { type: 'null' }],
         } as OpenAPIV3_1.SchemaObject)
-      const anyOf = [{ description: 'd', type: 'object', nullable: true }, object]
+      const anyOf = [{ description: 'd', type: 'object' }, object]
       const other = { type: 'object', minProperties: 1 } as const
-      expect(union(other)).toEqual({ type: 'object', nullable: true, anyOf: [...anyOf, other] })
-      // The first branch takes the null, so the union does not end in one.
-      expect(union({ type: 'string' })).toEqual({ anyOf: [...anyOf, { type: 'string' }] })
+      expect(union(other)).toEqual({
+        type: 'object',
+        nullable: true,
+        anyOf: [...anyOf, other, onlyNull],
+      })
+      expect(union({ type: 'string' })).toEqual({ anyOf: [...anyOf, { type: 'string' }, onlyNull] })
+    })
+
+    it('reads what an allOf in a union becomes, as Zod writes an intersection', () => {
+      const email = { type: 'string', format: 'email', minLength: 1 } as const
+      const intersection: OpenAPIV3_1.SchemaObject = {
+        allOf: [
+          { type: 'string', format: 'email' },
+          { type: 'string', minLength: 1 },
+        ],
+      }
+      const cases: [branches: OpenAPIV3_1.SchemaObject[], output: OpenAPIV3_0.SchemaObject][] = [
+        [[intersection, { type: 'integer' }], { oneOf: [email, { type: 'integer' }] }],
+        [[intersection, intersection], email],
+        [[{ allOf: [{}] }, { type: 'null' }], {}],
+      ]
+      for (const [anyOf, output] of cases) {
+        expect(downgradeSchemaV31ToV30({ anyOf })).toEqual(output)
+      }
+      // The union of one joins the allOf before its own turn.
+      const one: OpenAPIV3_1.SchemaObject = { anyOf: [{ title: 'T' }], allOf: [{ type: 'string' }] }
+      expect(downgradeSchemaV31ToV30(one)).toEqual({ anyOf: [{ title: 'T' }], type: 'string' })
+      // An allOf that holds a union reads what that becomes in turn, at any depth.
+      const strings: OpenAPIV3_1.SchemaObject = {
+        anyOf: [
+          { type: 'string', minLength: 1 },
+          { type: 'string', maxLength: 9 },
+        ],
+      }
+      expect(downgradeSchemaV31ToV30({ allOf: [{ allOf: [strings] }] })).toEqual({
+        ...strings,
+        type: 'string',
+      })
+      // One that holds a union keeps its description.
+      const described = { description: 'd', allOf: [{ type: 'string' as const, ...strings }] }
+      const object: OpenAPIV3_1.SchemaObject = { type: 'object' }
+      expect(downgradeSchemaV31ToV30({ anyOf: [described, object] })).toEqual({
+        anyOf: [{ description: 'd', type: 'string', ...strings }, object],
+      })
+      // A union of one gives way to its branch before the union in that is done.
+      const typed: OpenAPIV3_1.SchemaObject = { type: 'string', ...strings }
+      expect(downgradeSchemaV31ToV30({ anyOf: [{ allOf: [{ minLength: 1 }, typed] }] })).toEqual({
+        type: 'string',
+        minLength: 1,
+        allOf: [typed],
+      })
     })
 
     it('merges a nullable branch beside null, as Zod writes a nullable nullish value', () => {
@@ -1565,6 +1759,15 @@ describe('downgradeSchemaV31ToV30', () => {
             b: { $ref: '#/properties/a/allOf/0' },
           },
         },
+        {
+          type: 'object',
+          properties: {
+            a: {
+              allOf: [{ oneOf: [{ type: 'string' }, { type: 'integer' }] }, { minLength: 1 }],
+            },
+            b: { $ref: '#/properties/a/allOf/1' },
+          },
+        },
       ]
       for (const schema of kept) {
         expect(downgradeSchemaV31ToV30(schema)).toStrictEqual(schema)
@@ -1580,6 +1783,7 @@ describe('downgradeSchemaV31ToV30', () => {
           { description: 'd', example: 'a', allOf: [ref] },
         ],
         [{ allOf: [{ readOnly: true }, ref, object] }, { readOnly: true, allOf: [ref, object] }],
+        [{ allOf: [{ writeOnly: true }, ref, object] }, { writeOnly: true, allOf: [ref, object] }],
         // So do limits, without which NSwag's C# client does not compile.
         [
           { allOf: [ref, { maxLength: 9, description: 'd' }, { maxLength: 8 }] },
@@ -1911,6 +2115,12 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({ additionalProperties: false, anyOf: [open, { type: 'null' }] }),
       ).toEqual({ additionalProperties: false, oneOf: [open, onlyNull] })
+      const required: OpenAPIV3_1.SchemaObject = { type: 'object', required: ['b'] }
+      for (const beside of [{ properties }, { additionalProperties: false }]) {
+        expect(downgradeSchemaV31ToV30({ ...beside, anyOf: [required, { type: 'null' }] })).toEqual(
+          { ...beside, ...required, nullable: true },
+        )
+      }
       expect(
         downgradeSchemaV31ToV30({
           anyOf: [{ type: 'string', not: { minLength: 9 } }, { type: 'null' }],
@@ -2056,7 +2266,7 @@ describe('downgradeSchemaV31ToV30', () => {
       // msgspec writes an `Enum` with no `type`.
       expect(pet({ enum: ['a', 1] })).toEqual({ oneOf: [ref, onlyNull] })
       expect(pet({ const: 'a' })).toEqual({ oneOf: [ref, onlyNull] })
-      expect(pet({ enum: ['a', null] })).toEqual({ anyOf: [ref, onlyNull] })
+      expect(pet({ enum: ['a', null] })).toEqual(ref)
       expect(pet({ const: null })).toEqual({ anyOf: [ref, onlyNull] })
       // 3.0 writes the `const` in place of the `enum`, so null passes it there.
       expect(pet({ enum: ['a'], const: null })).toEqual({ anyOf: [ref, onlyNull] })
@@ -2217,7 +2427,12 @@ describe('downgradeSchemaV31ToV30', () => {
         }).components?.schemas?.Owner
       expect(convertPair({}, [])).toEqual(ref)
       expect(convertPair(true, [])).toEqual(ref)
+      // ASP.NET writes some base classes as a tag alone.
+      expect(convertPair({ discriminator: { propertyName: '$type' } }, [])).toEqual(ref)
       expect(convertPair({ type: ['string', 'null'], format: 'binary' }, [])).toEqual(ref)
+      // It writes a nullable enum of strings without a `type`.
+      expect(convertPair({ enum: ['On', 'Off', null] }, [])).toEqual(ref)
+      expect(convertPair({ enum: ['On', 'Off'] }, [])).toEqual({ oneOf: [ref, onlyNull] })
       expect(convertPair({ type: ['object', 'null'] }, [{ type: 'string' }])).toEqual({
         anyOf: [ref, { type: 'string' }, onlyNull],
       })
@@ -2238,6 +2453,22 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({ not: { oneOf: [{ type: ['null'] }, { type: 'string' }] } }),
       ).toEqual({ not: { type: 'string', nullable: true } })
+      expect(
+        downgradeSchemaV31ToV30({ not: { oneOf: [{ enum: [null] }, { type: 'string' }] } }),
+      ).toEqual({ not: { type: 'string', nullable: true } })
+      // It stays around a pair whose enum rejects null.
+      for (const enumOnly of [
+        { enum: ['On', 'Off'] },
+        { type: 'string' as const, enum: ['On', null] },
+      ]) {
+        expect(
+          convert({
+            components: {
+              schemas: { Target: enumOnly, Owner: { not: { oneOf: [{ type: 'null' }, ref] } } },
+            },
+          }).components?.schemas?.Owner,
+        ).toEqual({ not: { oneOf: [ref, onlyNull] } })
+      }
     })
 
     it('keeps only the $ref of an anyOf with null when the target admits null, as GitHub writes it', () => {
@@ -2339,7 +2570,7 @@ describe('downgradeSchemaV31ToV30', () => {
       // So does a pair whose `$ref` rejects null, which keeps null.
       expect(schemas({ A: pair('B'), B: pair('C'), C: { type: 'string' } })).toEqual({
         A: ref('B'),
-        B: { anyOf: [ref('C'), onlyNull] },
+        B: { oneOf: [ref('C'), onlyNull] },
         C: { type: 'string' },
       })
       // A target with more branches stays a union that holds null itself.
@@ -2428,6 +2659,23 @@ describe('downgradeSchemaV31ToV30', () => {
       type: 'boolean',
       nullable: true,
       enum: [null],
+    })
+  })
+
+  it('leaves the format out of a string const, as ArkType 2 writes the nil UUID in string.uuid | number', () => {
+    const nil = '00000000-0000-0000-0000-000000000000'
+    expect(
+      downgradeSchemaV31ToV30({
+        anyOf: [{ type: 'number' }, { type: 'string', format: 'uuid', const: nil }],
+      }),
+    ).toStrictEqual({ oneOf: [{ type: 'number' }, { type: 'string', enum: [nil] }] })
+    expect(
+      downgradeSchemaV31ToV30({ type: 'string', contentEncoding: 'base64', const: 'YQ==' }),
+    ).toStrictEqual({ type: 'string', enum: ['YQ=='] })
+    expect(downgradeSchemaV31ToV30({ type: 'integer', format: 'int64', const: 1 })).toStrictEqual({
+      type: 'integer',
+      format: 'int64',
+      enum: [1],
     })
   })
 
@@ -2963,7 +3211,9 @@ describe('downgradeSchemaV31ToV30', () => {
             // A `$ref` points to these, so only a union of simple types becomes a `oneOf`.
             MaybePet: { anyOf: [{ oneOf: [pet, none] }, none] },
             Counts: { anyOf: [{ oneOf: [{ type: 'integer' }, texts, none] }, none] },
-            Size: { anyOf: [{ oneOf: [{ type: 'integer' }, { type: 'number' }, none] }, none] },
+            Size: {
+              anyOf: [{ oneOf: [{ type: 'integer' }, { type: 'number', minimum: 1 }, none] }, none],
+            },
             Name: { anyOf: [{ oneOf: [texts, { ...texts, minItems: 1 }, none] }, none] },
             Either: { anyOf: [{ oneOf: [pet, text, none] }, none] },
             MaybeId: { anyOf: [{ oneOf: [id, none] }, none] },
@@ -3010,7 +3260,19 @@ describe('downgradeSchemaV31ToV30', () => {
       },
       MaybePet: { anyOf: [pet, onlyNull] },
       Counts: { oneOf: [{ type: 'integer' }, texts, onlyNull] },
-      Size: { anyOf: [{ oneOf: [{ type: 'integer' }, { type: 'number' }, onlyNull] }, onlyNull] },
+      Size: {
+        anyOf: [
+          {
+            type: 'number',
+            nullable: true,
+            oneOf: [
+              { type: 'integer', nullable: true },
+              { type: 'number', minimum: 1 },
+            ],
+          },
+          onlyNull,
+        ],
+      },
       Name: { anyOf: [{ oneOf: [texts, { ...texts, minItems: 1 }, onlyNull] }, onlyNull] },
       Either: { anyOf: [pet, text, onlyNull] },
       MaybeId: { anyOf: [id, onlyNull] },
@@ -3056,7 +3318,7 @@ describe('downgradeSchemaV31ToV30', () => {
         },
       }).components!.schemas!.A,
     ).toEqual({
-      anyOf: [{ anyOf: [{ type: 'string' }, { type: 'array', items: {} }, onlyNull] }, onlyNull],
+      anyOf: [{ oneOf: [{ type: 'string' }, { type: 'array', items: {} }, onlyNull] }, onlyNull],
     })
     // A union in the first branch does not take the place of the others.
     const id = { title: 'Id', oneOf: [{ type: 'string' as const }, { type: 'integer' as const }] }
@@ -3125,6 +3387,7 @@ describe('downgradeSchemaV31ToV30', () => {
     const nullablePet = { type: ['object', 'null'] } as OpenAPIV3_1.SchemaObject
     const text = { type: 'string' } as const
     const nested = { oneOf: [ref('Pet'), ref('Dog')] }
+    const integers = { oneOf: [text, { type: 'integer' as const }] }
     expect(
       convert({
         components: {
@@ -3141,9 +3404,14 @@ describe('downgradeSchemaV31ToV30', () => {
             Pointer: { type: 'array', items: ref('Pointed/anyOf/0/anyOf/1') },
             Checked: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')], maxProperties: 1 }, none] },
             Around: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, none], maxProperties: 1 },
+            // Zod's `z.union([Pet.nullable(), Dog])`.
+            InnerPair: { anyOf: [{ anyOf: [ref('Pet'), none] }, ref('Dog')] },
+            InnerPairs: { anyOf: [{ anyOf: [ref('Pet'), none] }, text, none] },
             OneOf: { oneOf: [ref('Pet'), ref('Dog'), none] },
             InnerOneOf: { anyOf: [nested, none] },
-            NotNullable: { anyOf: [ref('Pet'), ref('Dog')] },
+            NotNullable: { anyOf: [ref('Pet'), ref('Dog'), inline] },
+            // One `oneOf` of the three would reject whole numbers.
+            Numbers: { oneOf: [integers, { type: 'number' }] },
             Typed: { type: 'object', anyOf: [ref('Pet'), ref('Dog'), none] },
             WithText: { anyOf: [ref('Pet'), text, none] },
             WithLoose: { anyOf: [ref('Pet'), ref('Loose'), none] },
@@ -3161,9 +3429,12 @@ describe('downgradeSchemaV31ToV30', () => {
       Pointer: { type: 'array', items: ref('Pointed/anyOf/0/anyOf/1') },
       Checked: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')], maxProperties: 1 }, onlyNull] },
       Around: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, onlyNull], maxProperties: 1 },
+      InnerPair: { ...typed, anyOf: [ref('Pet'), ref('Dog'), onlyNull] },
+      InnerPairs: { anyOf: [ref('Pet'), text, onlyNull] },
       OneOf: { oneOf: [ref('Pet'), ref('Dog'), onlyNull] },
       InnerOneOf: { anyOf: [nested, onlyNull] },
-      NotNullable: { anyOf: [ref('Pet'), ref('Dog')] },
+      NotNullable: { anyOf: [ref('Pet'), ref('Dog'), inline] },
+      Numbers: { oneOf: [integers, { type: 'number' }] },
       Typed: { type: 'object', anyOf: [ref('Pet'), ref('Dog'), onlyNull] },
       WithText: { anyOf: [ref('Pet'), text, onlyNull] },
       WithLoose: { anyOf: [ref('Pet'), ref('Loose'), onlyNull] },
@@ -3196,6 +3467,33 @@ describe('downgradeSchemaV31ToV30', () => {
           oneOf: [
             { type: 'integer', minimum: 3 },
             { type: 'integer', maximum: 1 },
+          ],
+        },
+      ],
+      // Zod's `z.literal(-1).or(z.int().min(1))` has a `const` of any number.
+      [
+        {
+          anyOf: [
+            { type: 'number', const: -1 },
+            { type: 'integer', minimum: 1 },
+          ],
+        },
+        {
+          type: 'integer',
+          anyOf: [
+            { type: 'integer', enum: [-1] },
+            { type: 'integer', minimum: 1 },
+          ],
+        },
+      ],
+      [
+        { anyOf: [{ type: 'number', const: -1.5 }, { type: 'integer', minimum: 1 }, none] },
+        {
+          type: 'number',
+          nullable: true,
+          anyOf: [
+            { type: 'number', enum: [-1.5] },
+            { type: 'integer', minimum: 1, nullable: true },
           ],
         },
       ],
@@ -4079,6 +4377,49 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(downgradeSchemaV31ToV30(one)).toEqual(one)
   })
 
+  it('names a type or a $ref once in an anyOf, as a tuple of a string and a union of a number and a string', () => {
+    const number = { type: 'number' } as const
+    const string = { type: 'string' } as const
+    // Pydantic's `tuple[str, float | str]`. JSON holds the type in two objects.
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'array',
+        prefixItems: [string, { anyOf: [number, { ...string }] }],
+      }),
+    ).toEqual({ type: 'array', items: {} })
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'array',
+        prefixItems: [string, { anyOf: [number, { ...string }] }],
+        maxItems: 2,
+      }),
+    ).toEqual({ type: 'array', maxItems: 2, items: { oneOf: [string, number] } })
+    const ref = { $ref: '#/components/schemas/A' }
+    expect(downgradeSchemaV31ToV30({ anyOf: [ref, string, { ...ref, description: 'd' }] })).toEqual(
+      {
+        anyOf: [ref, string],
+      },
+    )
+    // Two described ones, which differ until each gives way to its bare `$ref`.
+    expect(
+      downgradeSchemaV31ToV30({
+        anyOf: [
+          { ...ref, description: 'a' },
+          { ...ref, description: 'b' },
+        ],
+      }),
+    ).toEqual(ref)
+    // A file named `string`.
+    const file = { anyOf: [string, number, { $ref: 'string' }] }
+    expect(downgradeSchemaV31ToV30(file)).toEqual(file)
+    // Not a branch with other keywords, and not in a `oneOf`.
+    const long = { type: 'string', minLength: 9 } as const
+    const others = { anyOf: [string, number, long] }
+    expect(downgradeSchemaV31ToV30(others)).toEqual(others)
+    const one = { oneOf: [string, number, string] }
+    expect(downgradeSchemaV31ToV30(one)).toEqual(one)
+  })
+
   it('drops an anyOf branch equal to the one before it, as oRPC 1.x files with several media types become', () => {
     // oRPC 1.x's Zod 4 converter for `z.file().mime(['application/pdf', 'image/png'])`.
     const file: OpenAPIV3_1.SchemaObject = {
@@ -4104,7 +4445,7 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({
       oneOf: [binary, { type: 'integer' }, onlyNull],
     })
-    // Only neighbors are compared.
+    // Branches of several keywords are only compared with their neighbors.
     const [pdf, png] = file.anyOf!
     expect(downgradeSchemaV31ToV30({ anyOf: [pdf!, { type: 'integer' }, png!] })).toEqual({
       anyOf: [binary, { type: 'integer' }, binary],
@@ -4240,16 +4581,87 @@ describe('downgradeSchemaV31ToV30', () => {
           schemas: {
             A: { anyOf: [{ type: 'string' }, never] },
             B: { $ref: '#/components/schemas/A/anyOf/0' },
+            Outer: { anyOf: [{ minLength: 1, anyOf: [never, { type: 'string' }] }, ref] },
+            Inner: { $ref: '#/components/schemas/Outer/anyOf/0/anyOf/1' },
           },
         },
       }).components?.schemas,
     ).toEqual({
       A: { anyOf: [{ type: 'string' }, never] },
       B: { $ref: '#/components/schemas/A/anyOf/0' },
+      Outer: { anyOf: [{ minLength: 1, anyOf: [never, { type: 'string' }] }, ref] },
+      Inner: { $ref: '#/components/schemas/Outer/anyOf/0/anyOf/1' },
     })
   })
 
   describe('$ref', () => {
+    it('copies a string, number, boolean or array into a component that only adds to a $ref to it', () => {
+      const refTo = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+      const schemas: Record<string, OpenAPIV3_1.SchemaObject> = {
+        Id: { type: 'string', minLength: 1, description: 'An id' },
+        PetId: { ...refTo('Id'), description: 'The id of a pet' },
+        ShortId: { allOf: [refTo('Id')], maxLength: 9 },
+        Ids: { type: ['array', 'null'], items: refTo('Id') },
+        PetIds: { ...refTo('Ids'), title: 'Pets' },
+        Secret: { type: 'string', writeOnly: true },
+        ShownSecret: { ...refTo('Secret'), readOnly: true, default: 7 },
+      }
+      const copied = convert({ components: { schemas } }).components?.schemas as any
+      expect(copied).toEqual({
+        Id: schemas.Id,
+        PetId: { type: 'string', minLength: 1, description: 'The id of a pet' },
+        ShortId: { type: 'string', minLength: 1, maxLength: 9, description: 'An id' },
+        Ids: { type: 'array', nullable: true, items: refTo('Id') },
+        PetIds: { type: 'array', nullable: true, items: refTo('Id'), title: 'Pets' },
+        Secret: schemas.Secret,
+        // 3.0 forbids both `readOnly` and `writeOnly`, and a `default` of another type.
+        ShownSecret: { type: 'string', readOnly: true },
+      })
+      expect(copied.PetIds.items).not.toBe(copied.Ids.items)
+    })
+
+    it('keeps the $ref of such a component to an object, enum or union, beside the same keyword or another member, or if another $ref points to it', () => {
+      const refTo = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+      const schemas: Record<string, OpenAPIV3_1.SchemaObject> = {
+        Pet: { type: 'object', properties: { name: { type: 'string' } } },
+        Cat: { ...refTo('Pet'), description: 'A cat' },
+        Kind: { type: 'string', enum: ['cat', 'dog'] },
+        PetKind: { ...refTo('Kind'), description: 'The kind of a pet' },
+        Name: { type: 'string', maxLength: 9 },
+        ShortName: { ...refTo('Name'), maxLength: 5 },
+        LowerName: { allOf: [refTo('Name'), { pattern: '^[a-z]+$' }, { pattern: '^.{2}' }] },
+        Size: { oneOf: [{ type: 'string' }, { type: 'number' }] },
+        PetSize: { ...refTo('Size'), description: 'The size of a pet' },
+        // `PetName` holds what another `$ref` points to.
+        PetName: { allOf: [refTo('Name')], description: 'A name' },
+        OwnerName: refTo('PetName/allOf/0'),
+      }
+      expect(convert({ components: { schemas } }).components?.schemas).toEqual({
+        ...schemas,
+        Cat: { allOf: [refTo('Pet')], description: 'A cat' },
+        PetKind: { allOf: [refTo('Kind')], description: 'The kind of a pet' },
+        ShortName: { allOf: [refTo('Name')], maxLength: 5 },
+        LowerName: { pattern: '^[a-z]+$', allOf: [refTo('Name'), { pattern: '^.{2}' }] },
+        PetSize: { allOf: [refTo('Size')], description: 'The size of a pet' },
+      })
+    })
+
+    it('puts a $ref after the allOf beside it, whose members other $refs may point to', () => {
+      const id = { required: ['id'] }
+      const name = { required: ['name'] }
+      const first = { $ref: '#/components/schemas/User/allOf/0' }
+      const schemas = {
+        Pet: { type: 'object' as const },
+        User: { $ref: '#/components/schemas/Pet', allOf: [id, name] },
+        First: { items: first },
+      }
+      expect(convert({ components: { schemas } }).components?.schemas).toEqual({
+        Pet: { type: 'object' },
+        User: { allOf: [id, name, { $ref: '#/components/schemas/Pet' }] },
+        First: { items: first },
+      })
+    })
+
     it('wraps a $ref with siblings in allOf, which 3.0 does not ignore', () => {
       expect(
         downgradeSchemaV31ToV30({ $ref: '#/components/schemas/User', description: 'The owner' }),
@@ -4455,6 +4867,7 @@ describe('downgradeSchemaV31ToV30', () => {
       for (const kind of kinds) {
         expect(mapped([cat, dog, other], kind)).toBeUndefined()
       }
+      expect(mapped([cat, other], { const: 'cat' })).toBeUndefined()
       // Without a `mapping`, a tag names its schema.
       expect(mapped([other], { type: 'string' })).toEqual({ propertyName })
       expect(mapped([other, other], { enum: ['Other', 'cow'] })).toEqual({ propertyName })
@@ -5005,13 +5418,29 @@ describe('downgradeSchemaV31ToV30', () => {
       ] as const
       expect(key({ anyOf: [{ allOf: [...patterns] }, { type: 'number' }] })).toBe('anyOf')
       // `typescript-fetch` writes code that does not compile for these.
-      for (const items of [ref, {}, union]) {
+      for (const items of [ref, union]) {
         expect(key({ anyOf: [text, { type: 'array', items }] })).toBe('anyOf')
       }
       expect(key({ anyOf: [{ type: 'number' }, { type: 'string', format: 'date-time' }] })).toBe(
         'anyOf',
       )
+      expect(key({ anyOf: [text, { ...texts, uniqueItems: true }] })).toBe('anyOf')
+      const pet: OpenAPIV3_1.SchemaObject = { type: 'object', properties: { name: text } }
+      expect(key({ anyOf: [text, pet] })).toBe('oneOf')
+      expect(key({ anyOf: [pet, text] })).toBe('anyOf')
       expect(key({ anyOf: [text, { type: 'object' }] })).toBe('anyOf')
+      // The same through a `$ref`.
+      const named = { anyOf: [{ $ref: '#/components/schemas/Name' }, { type: 'number' as const }] }
+      expect(key(named, undefined, { Name: text })).toBe('oneOf')
+      const others: OpenAPIV3_1.SchemaObject[] = [
+        texts,
+        { type: 'string', enum: ['a'] },
+        { type: 'string', const: 'a' },
+        { type: 'string', allOf: [...patterns] },
+      ]
+      for (const Name of others) {
+        expect(key(named, undefined, { Name })).toBe('anyOf')
+      }
     })
 
     it('keeps an anyOf for the $refs of its own conversion only', () => {
@@ -5158,6 +5587,32 @@ describe('downgradeSchemaV31ToV30', () => {
         schemas: { Pet: { properties: { value: { items: { type: 'string' } } } } },
         examples,
       })
+    })
+
+    it('reads # and #/$defs/… in a schema with an $id from that schema', () => {
+      const other = (self: string, id: object) => ({
+        properties: { id, others: { items: { $ref: self } } },
+      })
+      const Pet = {
+        properties: {
+          other: {
+            ...other('#', { $ref: '#/$defs/Id' }),
+            $id: 'other',
+            $defs: { Id: { type: 'integer' } },
+          },
+        },
+        $defs: { Id: { type: 'string' } },
+      }
+      const converted = (pointer: string) => ({
+        properties: { other: other(`${pointer}/properties/other`, { type: 'integer' }) },
+      })
+      // An example that is a schema stays as written.
+      const examples = { Schema: { value: structuredClone(Pet) } }
+      expect(convert({ components: { schemas: { Pet }, examples } } as never).components).toEqual({
+        schemas: { Pet: converted('#/components/schemas/Pet') },
+        examples,
+      })
+      expect(downgradeSchemaV31ToV30(Pet as never)).toEqual(converted('#'))
     })
 
     it.each(['$defs', 'definitions'])('reads #/%s/… as those of the component around it', (key) => {
@@ -5347,10 +5802,12 @@ describe('downgradeSchemaV31ToV30', () => {
     const outer: Record<string, unknown> = {}
     const inner = { allOf: [outer, { type: 'object' }] }
     outer.allOf = [inner]
-    const out = downgradeSchemaV31ToV30(outer as OpenAPIV3_1.SchemaObject) as {
-      allOf: [{ allOf: unknown[] }]
+    const { allOf } = downgradeSchemaV31ToV30(outer as OpenAPIV3_1.SchemaObject) as {
+      allOf: [{ allOf: unknown[] }, unknown]
     }
-    expect(out.allOf[0].allOf).toEqual([out, { type: 'object' }])
+    expect(allOf[0].allOf[0]).toBe(allOf[0])
+    expect(allOf[0].allOf[1]).toBe(allOf[1])
+    expect(allOf[1]).toEqual({ type: 'object' })
   })
 
   it('turns a propertyNames enum, as Zod writes a record with enum keys, into one property per name', () => {
@@ -5918,9 +6375,36 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(convertOne({ allOf: [{ type: 'object' }, { type: ['object', 'null'] }] })).toEqual({
       allOf: [{ type: 'object' }, { type: 'object', nullable: true }],
     })
+    expect(convertOne({ allOf: [user, user, { type: ['object', 'null'] }] })).toEqual({
+      allOf: [user, user, { type: 'object', nullable: true }],
+    })
     expect(convertOne({ allOf: [user, { type: 'object' }] })).toEqual({
       allOf: [user, { type: 'object' }],
     })
+  })
+
+  it('reads an allOf that ends with null as a nullable allOf, as swagger-php writes it', () => {
+    const [cat, dog] = ['Cat', 'Dog'].map((name) => ({ $ref: `#/components/schemas/${name}` }))
+    const none = { type: 'boolean', nullable: true, enum: [null] }
+    const animal = { type: 'object' }
+    const convertOne = (schema: unknown): unknown =>
+      convert({ components: { schemas: { Cat: animal, Dog: animal, Schema: schema } as any } })
+        .components?.schemas?.Schema
+    expect(convertOne({ allOf: [cat, dog, { type: 'null' }], description: 'd' })).toEqual({
+      oneOf: [{ allOf: [cat, dog] }, none],
+      description: 'd',
+    })
+    expect(
+      convertOne({
+        allOf: [
+          { type: 'string', maxLength: 9 },
+          { type: 'null', title: 't' },
+        ],
+      }),
+    ).toEqual({ type: 'string', maxLength: 9, nullable: true, title: 't' })
+    // Null elsewhere stays as it is, and so does null alone.
+    expect(convertOne({ allOf: [cat, { type: 'null' }, dog] })).toEqual({ allOf: [cat, none, dog] })
+    expect(convertOne({ allOf: [{ type: 'null' }] })).toEqual(none)
   })
 
   it('writes a $ref to a null-only component in a union as null, as drf-spectacular writes NullEnum', () => {
@@ -5940,9 +6424,9 @@ describe('downgradeSchemaV31ToV30', () => {
       One: { oneOf: [ref('StatusEnum'), ref('NullEnum')] },
       Any: { anyOf: [ref('StatusEnum'), ref('Null')] },
       Alone: ref('NullEnum'),
+      Lacking: { type: 'null', enum: ['x'] },
+      Nullable: { anyOf: [ref('Lacking'), { type: 'null' }] },
       // Nothing matches the first branch of these, so they are null alone.
-      Never: { type: 'null', enum: ['x'] },
-      Target: { oneOf: [ref('Never'), { type: 'null' }] },
       Text: { type: 'string', enum: [null] },
       Part: { enum: [null], not: {} },
       Others: { oneOf: [ref('Text'), ref('Part'), { type: 'null' }] },
@@ -5955,8 +6439,8 @@ describe('downgradeSchemaV31ToV30', () => {
       One: { oneOf: [ref('StatusEnum'), none] },
       Any: { oneOf: [ref('StatusEnum'), none] },
       Alone: ref('NullEnum'),
-      Never: { type: 'string', enum: ['x'], allOf: [{ not: {} }] },
-      Target: { oneOf: [ref('Never'), none] },
+      Lacking: neverBoolean,
+      Nullable: ref('Lacking'),
       Text: { type: 'string', enum: [null] },
       Part: { ...none, not: {} },
       Others: { oneOf: [ref('Text'), ref('Part'), none] },
@@ -6151,8 +6635,8 @@ describe('downgradeSchemaV31ToV30', () => {
   })
 
   it('keeps the value type of patternProperties that matches every name', () => {
-    // As TypeBox writes a record.
-    for (const pattern of ['^.*$', '^(.*)$', '.*', '^.*', '']) {
+    // As TypeBox writes a record, from 1.4.13 on and before.
+    for (const pattern of ['^[\\s\\S]*$', '^.*$', '^(.*)$', '.*', '^.*', '']) {
       for (const additionalProperties of [undefined, true, { type: 'number' }] as const) {
         expect(
           downgradeSchemaV31ToV30({
@@ -6174,6 +6658,7 @@ describe('downgradeSchemaV31ToV30', () => {
     for (const patternProperties of [
       { '^.+$': { type: 'string' } },
       { '^a.*$': { type: 'string' } },
+      { '^a[\\s\\S]*$': { type: 'string' } },
       { '^.*_id$': { type: 'string' } },
       { '^$': { type: 'string' } },
       { '^.*$': { type: 'string' }, '^a': { minLength: 1 } },
@@ -6377,6 +6862,73 @@ describe('downgradeSchemaV31ToV30', () => {
         ],
         [keyed({ a: 1, b: 2 }, 'x'), keyed({ b: 2, a: 1 }, 'y')],
         [metadata, { type: 'integer' }, { type: 'number' }],
+      ]
+      for (const oneOf of unions) {
+        expect(downgradeSchemaV31ToV30({ oneOf } as OpenAPIV3_1.SchemaObject)).toHaveProperty(
+          'anyOf',
+        )
+      }
+    })
+
+    it('keeps a oneOf whose closed branches require a property the others forbid', () => {
+      // As schemars writes a Rust enum with a tuple, `enum E { A(String, i32), B { id: String } }`.
+      const pair: OpenAPIV3_1.SchemaObject = {
+        type: 'array',
+        prefixItems: [{ type: 'string' }, { type: 'integer' }],
+        minItems: 2,
+        maxItems: 2,
+      }
+      const A: OpenAPIV3_1.SchemaObject = {
+        type: 'object',
+        properties: { A: pair },
+        required: ['A'],
+        additionalProperties: false,
+      }
+      const B: OpenAPIV3_1.SchemaObject = {
+        type: 'object',
+        properties: { B: { type: 'object' } },
+        required: ['B'],
+        additionalProperties: false,
+      }
+      const pair30 = {
+        type: 'array',
+        items: { oneOf: [{ type: 'string' }, { type: 'integer' }] },
+        minItems: 2,
+        maxItems: 2,
+      }
+      expect(downgradeSchemaV31ToV30({ oneOf: [A, B] })).toEqual({
+        oneOf: [{ ...A, properties: { A: pair30 } }, B],
+      })
+      // One closed branch is enough, if the other requires what it forbids.
+      const { additionalProperties: _, ...open } = B
+      const { required: __, ...optional } = A
+      for (const oneOf of [
+        [A, open],
+        [open, A],
+        [optional, B],
+      ]) {
+        expect(downgradeSchemaV31ToV30({ oneOf })).toHaveProperty('oneOf')
+      }
+      // A value can match both when neither forbids what the other requires.
+      const unions: unknown[][] = [
+        [{ ...A, additionalProperties: true }, open],
+        [optional, { ...B, required: [] }],
+        [A, { ...B, properties: { A: {}, B: {} } }].map((branch) => ({
+          ...branch,
+          required: ['A'],
+        })),
+        [{ ...optional, patternProperties: { '^B$': {} } }, open],
+        // Without a `type`, the closed one takes null too.
+        [
+          { ...optional, type: undefined },
+          { ...B, nullable: true },
+        ],
+        [
+          { ...optional, nullable: true },
+          { ...B, nullable: true },
+        ],
+        // 3.0 does not require a `readOnly` property in a request.
+        [optional, { ...B, properties: { B: { readOnly: true } } }],
       ]
       for (const oneOf of unions) {
         expect(downgradeSchemaV31ToV30({ oneOf } as OpenAPIV3_1.SchemaObject)).toHaveProperty(
@@ -7269,6 +7821,26 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('shares no list of null, which a YAML dump would write as an alias', () => {
+    const maybe = { $ref: '#/components/schemas/MaybePet' }
+    const { schemas } = downgradeSpecV31ToV30({
+      openapi: '3.1.0',
+      info: { title: 'T', version: '1' },
+      components: {
+        schemas: {
+          Pet: { type: 'object' },
+          MaybePet: { anyOf: [{ $ref: '#/components/schemas/Pet' }, { type: 'null' }] },
+          Owner: { type: 'object', properties: { first: maybe, second: { ...maybe } } },
+        },
+      },
+    }).components as Record<string, any>
+    const { first, second } = schemas.Owner.properties
+    const lists = [schemas.MaybePet, first, second].map((schema) => schema.oneOf[1].enum)
+
+    expect(lists).toStrictEqual([[null], [null], [null]])
+    expect(new Set(lists).size).toBe(3)
+  })
+
   it('converts a shared object once, and keeps a cycle as a cycle', () => {
     const shared = { type: ['string', 'null'] } as OpenAPIV3_1.SchemaObject
     const node: Record<string, any> = { type: 'object', properties: { a: shared, b: shared } }
@@ -7303,11 +7875,6 @@ describe('unusual input', () => {
         { anyOf: [{ type: 'string' }, { type: 'number' }] },
       ],
       anyOf: [{ maxLength: 3 }, { maximum: 3 }],
-    })
-    expect(downgradeSchemaV31ToV30({ type: 'null', enum: ['a'] })).toEqual({
-      allOf: [{ not: {} }],
-      type: 'string',
-      enum: ['a'],
     })
     expect(downgradeSchemaV31ToV30({ enum: [], allOf: [{ minimum: 0 }] })).toEqual({
       minimum: 0,
@@ -7401,6 +7968,32 @@ describe('unusual input', () => {
     expect(Object.getPrototypeOf(out.example)).toBe(Object.prototype)
   })
 
+  it('ignores an enumerable key on Object.prototype', () => {
+    const prototype = Object.prototype as Record<string, unknown>
+    const text = { type: 'string', minLength: 1 } as const
+    const content = { 'application/xml': { schema: text } }
+    prototype.polluted = 'yes'
+    try {
+      const out = convert({
+        components: {
+          requestBodies: { Body: { content } },
+          schemas: {
+            Nullable: { anyOf: [text, { type: 'null' }] },
+            Repeated: { anyOf: [{ ...text }, { ...text }] },
+          },
+        },
+      })
+      expect(JSON.stringify(out.components)).toBe(
+        JSON.stringify({
+          requestBodies: { Body: { content } },
+          schemas: { Nullable: { ...text, nullable: true }, Repeated: text },
+        }),
+      )
+    } finally {
+      delete prototype.polluted
+    }
+  })
+
   it('takes a key that a frozen Object.prototype has', () => {
     const proto: any = Object.prototype
     Object.defineProperty(proto, 'frozen', { value: 1, configurable: true })
@@ -7482,6 +8075,57 @@ describe('unusual input', () => {
     expect(downgradeSchemaV31ToV30({ oneOf: [{ type: 'object', if: undefined }, {}] })).toEqual({
       oneOf: [{ type: 'object' }, {}],
     })
+  })
+
+  it('lets no key holding undefined replace one of a nullable schema that it is merged with', () => {
+    const pet = { $ref: '#/components/schemas/Pet' }
+    const owner = (Owner: OpenAPIV3_1.SchemaObject) =>
+      convert({
+        components: {
+          schemas: {
+            Pet: { type: 'object' },
+            MaybePet: { anyOf: [pet, { type: 'null' }], description: 'A pet' },
+            Owner: { type: 'object', properties: { pet: Owner } },
+          },
+        },
+      }).components?.schemas?.Owner
+    const expected = {
+      type: 'object',
+      properties: {
+        pet: {
+          description: 'A pet',
+          oneOf: [pet, { type: 'boolean', nullable: true, enum: [null] }],
+        },
+      },
+    }
+    const maybePet = { $ref: '#/components/schemas/MaybePet' }
+    expect(owner({ ...maybePet, anyOf: undefined, description: undefined })).toEqual(expected)
+    expect(
+      owner({
+        allOf: [pet, { type: ['object', 'null'], description: 'A pet' }],
+        description: undefined,
+      }),
+    ).toEqual(expected)
+    expect(
+      convert({
+        components: {
+          schemas: {
+            Null: { type: 'null' },
+            Owner: {
+              anyOf: [
+                {
+                  allOf: [
+                    { $ref: '#/components/schemas/Null' },
+                    { type: ['null'], items: undefined },
+                  ],
+                },
+                { type: 'string' },
+              ],
+            },
+          },
+        },
+      }).components?.schemas?.Owner,
+    ).toEqual({ type: 'string', nullable: true })
   })
 
   it('treats keys holding undefined as missing beside a $ref and in its target', () => {
