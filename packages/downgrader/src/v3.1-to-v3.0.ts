@@ -1309,22 +1309,24 @@ function isNullBranch(
   value: unknown,
   out: Record<string, unknown>,
 ): value is Record<string, unknown> {
-  return (
-    (value as Unchecked)?.nullable === true &&
-    isRecord(value) &&
-    isOnlyNull(value.enum) &&
-    Object.keys(value).every(
-      (name) =>
-        name === 'type' ||
-        name === 'nullable' ||
-        name === 'enum' ||
-        name === 'title' ||
-        name === 'description' ||
-        name === 'example' ||
-        name.startsWith('x-') ||
-        repeats(out, value, name),
-    )
-  )
+  if ((value as Unchecked)?.nullable !== true || !isRecord(value) || !isOnlyNull(value.enum)) {
+    return false
+  }
+  for (const name in value) {
+    if (
+      name !== 'type' &&
+      name !== 'nullable' &&
+      name !== 'enum' &&
+      name !== 'title' &&
+      name !== 'description' &&
+      name !== 'example' &&
+      !name.startsWith('x-') &&
+      !repeats(out, value, name)
+    ) {
+      return false
+    }
+  }
+  return true
 }
 
 // A 3.1 `type` that names `"null"`, or an `enum` of null and more without a
