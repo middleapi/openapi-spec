@@ -2490,20 +2490,17 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
   // A union that holds such a place, as one that describes itself in a branch,
   // is not copied, since the copy could miss what goes there, or grow without end.
   for (const [schema, union] of copies) {
-    const parts = new Set<unknown>([union])
-    for (const part of parts) {
-      // A pair in the copy of an `allOf` may stay one, which is no harm.
-      if (
-        copies.has(part as Record<string, unknown>) &&
-        (schema.allOf === undefined || (part as Record<string, unknown>).allOf !== undefined)
-      ) {
-        copies.delete(schema)
-        members.add(Array.isArray(schema.allOf) ? schema.allOf[0] : undefined)
-        break
-      }
-      if (typeof part === 'object' && part !== null) {
-        Object.values(part).forEach((item) => parts.add(item))
-      }
+    // A pair in the copy of an `allOf` may stay one, which is no harm.
+    if (
+      holds(
+        union,
+        (part) =>
+          copies.has(part as Record<string, unknown>) &&
+          (schema.allOf === undefined || (part as Record<string, unknown>).allOf !== undefined),
+      )
+    ) {
+      copies.delete(schema)
+      members.add(Array.isArray(schema.allOf) ? schema.allOf[0] : undefined)
     }
   }
   for (const member of members) {
@@ -3485,6 +3482,82 @@ function isArraySchema(schema: unknown): boolean {
   return isRecord(schema) && schema.type === 'array'
 }
 
+// A named union whose branches share no value gives way to them as a branch of
+// another union, as in `z.union([Value, Pet])`. OpenAPI Generator's C# client reads
+// a `$ref` to it there as null or not at all, its TypeScript client does not compile
+// one in a `oneOf`, and its Rust client writes an empty class for it. Returns the
+// unions around them.
+function joinNamed(named: Map<object, Record<string, unknown>>, ctx: Context): Set<unknown> {
+  const unions = new Map<unknown, unknown[]>()
+  for (const [input, schema] of named) {
+    const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
+    const branches = schema[key]
+    if (Array.isArray(branches) && isAnnotatedOnly(schema, key)) {
+      const types = branches.filter((branch) => !isNullBranch(branch, schema))
+      // A `oneOf` with null twice rejects null, which the joined branches would not.
+      if (
+        branches.length - types.length < 2 &&
+        types.every((branch) => branchRejectsNull(branch, ctx)) &&
+        areDisjoint(types, ctx)
+      ) {
+        unions.set(input, branches)
+      }
+    }
+  }
+  if (unions.size === 0) {
+    return new Set()
+  }
+  const unionOf = (branch: unknown): unknown[] | undefined => {
+    const ref = getRef(branch)
+    return ref === undefined ? undefined : unions.get(resolvePointer(ref, ctx))
+  }
+  const join = (branches: unknown[]): unknown[] =>
+    branches.flatMap((branch) => unionOf(branch) ?? [branch])
+  // An `anyOf` that stays one gains little. Beside an array of the union, as in
+  // `z.union([Value, z.array(Value)])`, or a date, the clients read more as it is.
+  const canBeOneOf = (branches: unknown[], schema: Record<string, unknown>): boolean => {
+    const types = branches.filter((branch) => !isNullBranch(branch, schema))
+    return types.every((branch) => isSafeBranch(branch, ctx)) && areDisjoint(types, ctx)
+  }
+  const places = composed.filter(({ schema, input }) => {
+    const branches = schema.anyOf ?? schema.oneOf
+    return (
+      Array.isArray(branches) &&
+      !isNullBranch(branches[1], schema) &&
+      !branchTargets.has(input) &&
+      schema.discriminator === undefined &&
+      branches.some(unionOf) &&
+      (schema.oneOf !== undefined || canBeOneOf(join(branches), schema))
+    )
+  })
+  // Not one that holds such a place itself, which could then grow without end.
+  const schemas = new Set<unknown>(places.map(({ schema }) => schema))
+  for (const [input, branches] of unions) {
+    if (holds(branches, (part) => schemas.has(part))) {
+      unions.delete(input)
+    }
+  }
+  for (const { schema } of places) {
+    const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
+    schema[key] = join(schema[key] as unknown[])
+  }
+  return schemas
+}
+
+// Whether a part of `value`, at any depth, passes `test`.
+function holds(value: unknown, test: (part: unknown) => boolean): boolean {
+  const parts = new Set([value])
+  for (const part of parts) {
+    if (test(part)) {
+      return true
+    }
+    if (typeof part === 'object' && part !== null) {
+      Object.values(part).forEach((item) => parts.add(item))
+    }
+  }
+  return false
+}
+
 // Finishes the unions and `allOf`s once the whole input is converted, since only
 // then is it known which of them a `$ref` points to, or into.
 function finishUnions(ctx: Context): void {
@@ -3502,21 +3575,7 @@ function finishUnions(ctx: Context): void {
       }
     }
   }
-  for (const { schema, input, key } of composed) {
-    if (key === 'allOf') {
-      // Inner schemas come first, so a union reads the branch this becomes. One
-      // that holds a union waits for the `type` and the null of that.
-      if (
-        (schema.allOf as unknown[] | undefined)?.some(
-          (member) => isUnion(member) || late.has(member),
-        )
-      ) {
-        late.add(schema)
-      } else if (!branchTargets.has(input)) {
-        joinChecks(schema)
-      }
-      continue
-    }
+  const finish = (schema: Record<string, unknown>, input: object, key: 'anyOf' | 'oneOf'): void => {
     const isSelf = (ref: string | undefined): boolean =>
       ref !== undefined &&
       resolvePointer(ref, ctx) === input &&
@@ -3546,6 +3605,38 @@ function finishUnions(ctx: Context): void {
         named.set(input, schema)
       } else {
         scalarOneOf(schema, ctx, nearList.has(schema))
+      }
+    }
+  }
+  for (const { schema, input, key } of composed) {
+    if (key === 'allOf') {
+      // Inner schemas come first, so a union reads the branch this becomes. One
+      // that holds a union waits for the `type` and the null of that.
+      if (
+        (schema.allOf as unknown[] | undefined)?.some(
+          (member) => isUnion(member) || late.has(member),
+        )
+      ) {
+        late.add(schema)
+      } else if (!branchTargets.has(input)) {
+        joinChecks(schema)
+      }
+      continue
+    }
+    finish(schema, input, key)
+  }
+  const joined = joinNamed(named, ctx)
+  // Most documents have none.
+  if (joined.size > 0) {
+    for (const { schema, input } of composed) {
+      const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
+      const branches = schema[key]
+      // A pair with null can take the branches of a union in it only now.
+      if (
+        Array.isArray(branches) &&
+        (joined.has(schema) || branches.some((branch) => joined.has(branch)))
+      ) {
+        finish(schema, input, key)
       }
     }
   }
