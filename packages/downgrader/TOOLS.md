@@ -382,7 +382,7 @@ We tried 7.29.
 ### `@apidevtools/swagger-parser` before 10.1.1
 
 - Rejects `openapi: 3.0.4`, so set `3.0.3`. Of 3.1, 10.1.0 takes only `3.1.0`, and older versions nothing.
-- msw-auto-mock 0.32 runs 10.1.0.
+- msw-auto-mock 0.32 runs 10.1.0, and openapi-validator-middleware 3.2 an older one.
 
 ### Ajv with its default draft 7 rules, and others that read exclusive bounds as numbers
 
@@ -395,12 +395,13 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 - FastMCP before 4.2 copies the `true` into its tools' schemas, which MCP clients reject. In 3.1, it fails on a boolean schema, such as a tuple's `items: false`.
 - Speakeasy's `openapi spec validate` 1.26 reports it as an error.
 - openapi-ts-json-schema 3.0 copies the `true` into its JSON Schemas, which Ajv rejects.
-- `@mswjs/source` 0.5 reads `true` as 1. So its mock for `z.number().lt(10)` is always 0, and one with a lower bound too throws.
+- `@mswjs/source` 0.5 reads `true` as 1. So its mock for `z.number().lt(10)` is always 0, and one with a lower bound too throws. `@msw/source` 0.7, its new name, reads it right.
 
 ### Validators that coerce
 
 - Prism, express-openapi-validator and openapi-backend coerce parameters, and Fastify and Ruby's committee bodies too, to each branch's `type`. So `1` or `"1"` matches two branches of the `oneOf` that `string | number` becomes, and is rejected.
-- Fastify also wraps a value in an array, so `string | string[]` rejects a single value and an array of one. It coerces in place, so a number in Effect's `Schema.Number` arrives as a string, and 0 and 1 in a nullable `$ref` to a number as booleans. It rejects null and an empty string in a nullable `$ref` to a string.
+- Fastify also wraps a value in an array, so `string | string[]` rejects a single value and an array of one. It coerces in place, so a number in Effect's `Schema.Number` arrives as a string, and 0 and 1 in a nullable `$ref` to a number as booleans. It rejects null in a nullable `$ref` to a string, an array or an enum of numbers, and in a nullable union of types with a string or an array. A nullable `$ref` to a string also rejects an empty one.
+- fast-json-stringify, which writes Fastify's responses, stops at a nullable union of objects, such as `z.union([A, B]).nullable()`: `Failed to merge "type" keyword schemas`.
 - openapi-backend coerces an empty parameter to null only in a union with a null branch. So a nullable string with a `minLength` or an `enum` rejects `?q=`, which 3.1 accepts.
 
 ### kin-openapi (`openapi3filter`)
@@ -419,6 +420,7 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 ### libopenapi-validator 0.17, which vacuum and wiretap run (3.0 only)
 
 - Rejects null for a nullable string with several patterns, such as `z.string().startsWith("a").endsWith("z").nullable()`.
+- Rejects an empty parameter for a nullable integer, enum, or string with a `minLength`, which it takes from 3.1.
 
 ### `oas-validator` 5.0 and `openapi-enforcer` 1.23 (3.0 only)
 
@@ -427,7 +429,7 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 ### openapi-spec-validator, which openapi-core runs
 
-- Fails with `RecursionError` on a described `$ref` to a recursive schema, also when 3.1 writes it as an `allOf`. Load the document with `Config(spec_validator_cls=None)`.
+- Fails with `RecursionError` on a described `$ref` to a union that holds a list of itself, such as `z.json()`, also when 3.1 writes it as an `allOf`. Load the document with `Config(spec_validator_cls=None)`.
 
 ### Spectator 3.0 (Laravel)
 
