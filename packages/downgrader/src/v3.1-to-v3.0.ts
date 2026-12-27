@@ -3463,7 +3463,7 @@ function finishUnions(ctx: Context): void {
   for (const { schema, key } of composed) {
     const branches = (schema[key] as unknown[]).filter((branch) => !isNullBranch(branch, schema))
     if (branches.length > 1 && branches.some(isArraySchema)) {
-      for (const branch of branches as Record<string, unknown>[]) {
+      for (const branch of branches.filter(isRecord)) {
         nearList.add(branch).add(branch.items)
       }
     }

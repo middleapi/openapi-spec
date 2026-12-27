@@ -8426,6 +8426,7 @@ describe('unusual input', () => {
           O: { anyOf: null, oneOf: [{ anyOf: [{ type: 'string' }, {}] }, { type: 'null' }] },
           T: { type: [] },
           P: { anyOf: [{ $ref: '#/x-none/a' }, { type: 'null' }] },
+          L: { anyOf: [null, { type: 'array' }] },
         },
         requestBodies: {
           B: { content: { 'text/plain': null } },
@@ -8451,6 +8452,7 @@ describe('unusual input', () => {
       O: { anyOf: null, oneOf: [{ anyOf: [{ type: 'string' }, {}] }, onlyNull] },
       T: {},
       P: { anyOf: [{ $ref: '#/x-none/a' }, onlyNull] },
+      L: { anyOf: [null, { type: 'array', items: {} }] },
     })
     expect(out.components?.requestBodies).toEqual({
       B: { content: { 'text/plain': null } },
