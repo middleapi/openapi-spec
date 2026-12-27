@@ -279,12 +279,14 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
         const literals = (node.literals ??= [])
         const nodes = (node.literalNodes ??= [])
         const at = literals.indexOf(segment)
-        child = nodes[at] ?? { ...EMPTY_NODE }
         if (at === -1) {
+          child = { ...EMPTY_NODE }
           // The text goes last, so that running out of stack in `push` leaves no
           // text without its node.
           nodes[literals.length] = child
           literals.push(segment)
+        } else {
+          child = nodes[at]!
         }
       } else if (!segment.catchAll) {
         // A catch-all param leads to no child.
