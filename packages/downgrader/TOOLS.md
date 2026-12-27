@@ -388,20 +388,20 @@ We tried 7.29.
 
 They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
-- The whole document fails to load: exegesis, openapi-validator-middleware, oas3-chow-chow, koa-oas3, fastify-openapi-glue, express-openapi with its openapi-request-validator and openapi-response-validator, jest-openapi, chai-openapi-response-validator, and vitest-openapi.
+- The whole document fails to load: exegesis, openapi-validator-middleware, oas3-chow-chow, koa-oas3, fastify-openapi-glue, express-openapi, jest-openapi, chai-openapi-response-validator, and vitest-openapi.
 - openapi-backend routes no operation, or throws in `strict` mode. With `quick`, only the operations that use such a schema throw.
 - Each operation that uses such a schema fails: Step CI, Counterfact 4.2, express-openapi-validate, openapi-data-validator, and light-4j's openapi-validator 2.4. Portman leaves out its schema check.
 - JSON::Validator 5, in Mojolicious::Plugin::OpenAPI and OpenAPI::Client, reads `true` as 1, so `.positive()` rejects 1. It also rejects a document with a `multipleOf` of 1 or less.
 - FastMCP before 4.2 copies the `true` into its tools' schemas, which MCP clients reject. In 3.1, it fails on a boolean schema, such as a tuple's `items: false`.
 - Speakeasy's `openapi spec validate` 1.26 reports it as an error.
 - openapi-ts-json-schema 3.0 copies the `true` into its JSON Schemas, which Ajv rejects.
-- `@mswjs/source` 0.5 reads `true` as 1. So its mock for `z.number().lt(10)` is always 0, and one with a lower bound too throws. `@msw/source` 0.7, its new name, reads both right.
+- `@mswjs/source` 0.5 reads `true` as 1. So its mock for `z.number().lt(10)` is always 0, and one with a lower bound too throws. `@msw/source` 0.7, its new name, reads it right.
 
 ### Validators that coerce
 
 - Prism, express-openapi-validator and openapi-backend coerce parameters, and Fastify and Ruby's committee bodies too, to each branch's `type`. So `1` or `"1"` matches two branches of the `oneOf` that `string | number` becomes, and is rejected.
-- Fastify also wraps a value in an array, so `string | string[]` rejects a single value and an array of one. It coerces in place, so a number in Effect's `Schema.Number` arrives as a string, and 0 and 1 in a nullable `$ref` to a number as booleans. It rejects null in a nullable `$ref` to a string, an array or an enum of numbers, and in a nullable union of types with a string, an array or an object. An empty string fails there too if it is a string.
-- fast-json-stringify, which writes Fastify's responses, stops at a nullable union of objects, such as `z.union([A, B]).nullable()`: `Failed to merge "type" keyword schemas`. Leave such a schema out of the route's `response`.
+- Fastify also wraps a value in an array, so `string | string[]` rejects a single value and an array of one. It coerces in place, so a number in Effect's `Schema.Number` arrives as a string, and 0 and 1 in a nullable `$ref` to a number as booleans. It rejects null in a nullable `$ref` to a string, an array or an enum of numbers, and in a nullable union of types with a string or an array. A nullable `$ref` to a string also rejects an empty one.
+- fast-json-stringify, which writes Fastify's responses, stops at a nullable union of objects, such as `z.union([A, B]).nullable()`: `Failed to merge "type" keyword schemas`.
 - openapi-backend coerces an empty parameter to null only in a union with a null branch. So a nullable string with a `minLength` or an `enum` rejects `?q=`, which 3.1 accepts.
 
 ### kin-openapi (`openapi3filter`)
@@ -420,7 +420,7 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 ### libopenapi-validator 0.17, which vacuum and wiretap run (3.0 only)
 
 - Rejects null for a nullable string with several patterns, such as `z.string().startsWith("a").endsWith("z").nullable()`.
-- Rejects an empty parameter for a nullable number, enum or string with a `minLength`, which it takes as null from 3.1.
+- Rejects an empty parameter for a nullable integer, enum, or string with a `minLength`, which it takes from 3.1.
 
 ### `oas-validator` 5.0 and `openapi-enforcer` 1.23 (3.0 only)
 
