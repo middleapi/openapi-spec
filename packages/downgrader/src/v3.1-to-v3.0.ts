@@ -2302,11 +2302,11 @@ function scalarOneOf(out: Record<string, unknown>, ctx: Context): void {
     }
     oneOf.push(member)
   }
+  // An object among them, as in `string | Pet`, joins where that compiles.
+  // OpenAPI Generator writes the `anyOf` as the object alone, so its TypeScript,
+  // Rust and Swift clients lose or reject every other value.
   if (
     !(types.has('integer') && types.has('number')) &&
-    // An object among them, as in `string | Pet`, where that compiles. OpenAPI
-    // Generator writes the `anyOf` as the object alone, so its TypeScript, Rust
-    // and Swift clients lose or reject every other value.
     !(types.has('object') && !members.every((member) => isSafeBranch(member, ctx)))
   ) {
     delete out.anyOf
