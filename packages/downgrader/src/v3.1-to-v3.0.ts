@@ -1321,6 +1321,7 @@ function isNullBranch(
       name !== 'description' &&
       name !== 'example' &&
       !name.startsWith('x-') &&
+      Object.hasOwn(value, name) &&
       !repeats(out, value, name)
     ) {
       return false

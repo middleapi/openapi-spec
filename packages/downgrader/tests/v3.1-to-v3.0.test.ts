@@ -7968,6 +7968,17 @@ describe('unusual input', () => {
     expect(Object.getPrototypeOf(out.example)).toBe(Object.prototype)
   })
 
+  it('merges a nullable type beside an enumerable key on Object.prototype', () => {
+    const prototype = Object.prototype as Record<string, unknown>
+    prototype.polluted = 'yes'
+    try {
+      const out = downgradeSchemaV31ToV30({ anyOf: [{ type: 'string' }, { type: 'null' }] })
+      expect(JSON.stringify(out)).toBe('{"type":"string","nullable":true}')
+    } finally {
+      delete prototype.polluted
+    }
+  })
+
   it('takes a key that a frozen Object.prototype has', () => {
     const proto: any = Object.prototype
     Object.defineProperty(proto, 'frozen', { value: 1, configurable: true })
