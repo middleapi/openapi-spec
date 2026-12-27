@@ -1104,6 +1104,21 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
+    it('writes a map beside another type as a oneOf only where clients compile it', () => {
+      const keyFor = (type: 'array' | 'boolean' | 'integer' | 'number' | 'object' | 'string') =>
+        Object.keys(
+          downgradeSchemaV31ToV30({
+            anyOf: [{ type: 'string' }, { type: 'object', additionalProperties: { type } }],
+          }),
+        )
+      expect(keyFor('boolean')).toEqual(['oneOf'])
+      expect(keyFor('integer')).toEqual(['oneOf'])
+      expect(keyFor('string')).toEqual(['oneOf'])
+      expect(keyFor('array')).toEqual(['anyOf'])
+      expect(keyFor('number')).toEqual(['anyOf'])
+      expect(keyFor('object')).toEqual(['anyOf'])
+    })
+
     it('nests the type anyOf in allOf when the schema has its own anyOf', () => {
       expect(
         downgradeSchemaV31ToV30({
