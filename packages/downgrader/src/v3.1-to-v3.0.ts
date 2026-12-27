@@ -279,16 +279,19 @@ const SCHEMA_FIELDS = defineFields({
   anyOf: (item, ctx) =>
     Array.isArray(item) &&
     (item.some((branch) => holdsOnly(branch, 'contentMediaType')) ||
-      (item.length > 1 && item.every((branch) => holdsOnly(branch, 'format'))))
+      (item.length !== 1 && item.every((branch) => holdsOnly(branch, 'format'))))
       ? DROP
       : convertUnion(item, ctx),
   // An empty one rejects every value, which `finishSchema` keeps another way.
-  enum: (item) => (Array.isArray(item) && item.length === 0 ? DROP : clone(item)),
+  enum: (item) => (isEmptyList(item) ? DROP : clone(item)),
   // `finishSchema` builds it from a tuple.
   items: (item, ctx, schema) =>
     schema.prefixItems === undefined && !Array.isArray(item) ? convertStandalone(item, ctx) : DROP,
   not: convertSchema,
-  oneOf: convertUnion,
+  // Discord writes an enum with no known values as an empty union, which 3.1
+  // forbids. OpenAPI Generator reads one as an object, and oapi-codegen stops at
+  // one with no `type`.
+  oneOf: (item, ctx) => (isEmptyList(item) ? DROP : convertUnion(item, ctx)),
   properties: map(convertStandalone),
   readOnly: convertOneWay,
   // 3.0 requires at least one entry. Some write `required: true` on a property,
@@ -588,6 +591,10 @@ function hasOnly(value: Record<string, unknown>, test: (key: string) => boolean)
 // Whether `value` holds nothing but `names` and annotations.
 function isAnnotatedOnly(value: Record<string, unknown>, ...names: string[]): boolean {
   return hasOnly(value, (key) => names.includes(key) || isAnnotation(key))
+}
+
+function isEmptyList(value: unknown): boolean {
+  return Array.isArray(value) && value.length === 0
 }
 
 // The `$ref` of a schema that holds only annotations beside it, or nothing, as
@@ -2633,6 +2640,8 @@ function finishSchema(
       loosen(out, schema, ctx)) ||
     lost ||
     constOutsideEnum ||
+    isEmptyList(schema.oneOf) ||
+    isEmptyList(schema.anyOf) ||
     (hasOneWay && requiresOneWay(schema, ctx))
   // Written 3.0-style in a 3.1 document, `nullable` can only mean what it means
   // in 3.0.
@@ -2646,11 +2655,7 @@ function finishSchema(
     out.enum = [...out.enum, null]
     loose = true
   }
-  if (
-    type !== undefined &&
-    (schema.anyOf ?? schema.oneOf) !== undefined &&
-    repeatsType(schema, ctx)
-  ) {
+  if (type !== undefined && (out.anyOf ?? out.oneOf) !== undefined && repeatsType(schema, ctx)) {
     delete out.type
   } else if (type === 'null' || Array.isArray(type)) {
     convertType(out, type)

@@ -265,6 +265,7 @@ Unions that become another schema:
 
 - Literals of one type become one `enum`, as for `z.union([z.literal("a"), z.literal("b")])`. Beside other branches, there is one `enum` per type.
 - So do literals and enums of one type with annotations, as Discord documents an enum, but not beside other branches. A `description` moves to `x-enum-descriptions`, once for each value, and the titles to `x-enum-varnames`. Titles that cannot name a value in code, such as `Very low`, stand in for missing descriptions. Other annotations, such as `default` and `deprecated`, are removed.
+- An empty union, as Discord writes an enum with no known values, is removed. 3.1 forbids it.
 - A union of one branch, or an `allOf` of one schema, gives way to that schema when only annotations, a `format` that it lacks, or keywords that it repeats sit beside it. An annotation beside it wins. A `$ref` stays in an `allOf`.
 - A union that accepts any value is removed: one of all six types with nothing else in them, or with the union itself in its arrays and objects, as for `z.json()`, and one with a branch that held only `contentMediaType`, or whose branches all hold only `format`, as Zod 3 writes an IP address.
 
