@@ -5759,6 +5759,15 @@ describe('downgradeSchemaV31ToV30', () => {
         'list.items',
         { anyOf: pair.oneOf },
       )
+      // A list of types becomes an `anyOf`, so null is in the other union.
+      const mixed: OpenAPIV3_1.SchemaObject = {
+        type: ['integer', 'string'],
+        oneOf: [pet, { type: ['string', 'null'] }],
+      }
+      expect(convertUses(mixed, { list: { type: 'array', items: nullable } })).toHaveProperty(
+        'list.items',
+        pair,
+      )
       // The pair stays where the union does, or has more than annotations beside it.
       const lists: OpenAPIV3_1.SchemaObject = { anyOf: [pet, list] }
       expect(convertUses(lists, { list: { type: 'array', items: nullable } })).toEqual({

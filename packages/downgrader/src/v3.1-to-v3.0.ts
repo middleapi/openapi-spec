@@ -2476,7 +2476,7 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
         ? branches.length === 1
         : isNullBranch(branches[1], schema) &&
           elementUnions.has(input) &&
-          isAnnotatedOnly(union, 'anyOf', 'oneOf') &&
+          isAnnotatedOnly(union, union.anyOf ? 'anyOf' : 'oneOf') &&
           untypedRejectsNull(union, ctx, true)) &&
       isAnnotatedOnly(schema, key) &&
       !refTargets.has(input) &&
