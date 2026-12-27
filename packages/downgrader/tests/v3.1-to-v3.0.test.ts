@@ -5845,6 +5845,10 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(convertUse(primitive, { anyOf: [ref, cat] })).toEqual({
         oneOf: [{ type: 'boolean' }, number, text, cat, onlyNull],
       })
+      // The union around that one, only with null, joins it as it does an inline one.
+      expect(
+        convertUse(value, { items: { anyOf: [{ anyOf: [ref, cat] }, { type: 'null' }] } }),
+      ).toEqual({ items: { oneOf: [text, number, cat, onlyNull] } })
       // The `$ref` stays in a pair with null, as Kiota reads it there, and to a union
       // of objects, of branches that overlap, with null twice, or with more than annotations.
       for (const [kept, use] of [

@@ -3487,10 +3487,7 @@ function isArraySchema(schema: unknown): boolean {
 // a `$ref` to it there as null or not at all, its TypeScript client does not compile
 // one in a `oneOf`, and its Rust client writes an empty class for it. Returns the
 // unions around them.
-function joinNamed(
-  named: Map<object, Record<string, unknown>>,
-  ctx: Context,
-): readonly (typeof composed)[number][] {
+function joinNamed(named: Map<object, Record<string, unknown>>, ctx: Context): Set<unknown> {
   const unions = new Map<unknown, unknown[]>()
   for (const [input, schema] of named) {
     const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
@@ -3508,7 +3505,7 @@ function joinNamed(
     }
   }
   if (unions.size === 0) {
-    return []
+    return new Set()
   }
   const unionOf = (branch: unknown): unknown[] | undefined => {
     const ref = getRef(branch)
@@ -3534,7 +3531,7 @@ function joinNamed(
     const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
     schema[key] = (schema[key] as unknown[]).flatMap((branch) => unionOf(branch) ?? [branch])
   }
-  return places
+  return schemas
 }
 
 // Whether a part of `value`, at any depth, passes `test`.
@@ -3618,8 +3615,20 @@ function finishUnions(ctx: Context): void {
     }
     finish(schema, input, key)
   }
-  for (const { schema, input } of joinNamed(named, ctx)) {
-    finish(schema, input, schema.anyOf === undefined ? 'oneOf' : 'anyOf')
+  const joined = joinNamed(named, ctx)
+  if (joined.size > 0) {
+    for (const { schema, input } of composed) {
+      const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
+      const branches = schema[key]
+      // A pair with null can take the branches of a union in it only now.
+      if (
+        joined.has(schema) ||
+        (Array.isArray(branches) && branches.some((branch) => joined.has(branch)))
+      ) {
+        joined.add(schema)
+        finish(schema, input, key)
+      }
+    }
   }
   // Unions are done only here, after those around them took their branches.
   for (const { schema, input, key } of composed) {
