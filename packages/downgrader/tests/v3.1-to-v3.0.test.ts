@@ -4766,6 +4766,10 @@ describe('downgradeSchemaV31ToV30', () => {
         PetIds: { ...refTo('Ids'), title: 'Pets' },
         Secret: { type: 'string', writeOnly: true },
         ShownSecret: { ...refTo('Secret'), readOnly: true, default: 7 },
+        // Zod repeats all of the type that `Id.min(2)` narrows.
+        LongId: { ...refTo('Id'), type: 'string', minLength: 2, description: 'A long id' },
+        Price: { type: 'number', exclusiveMinimum: 0, maximum: 99 },
+        LowPrice: { ...refTo('Price'), type: 'number', exclusiveMinimum: 1, maximum: 9 },
       }
       const copied = convert({ components: { schemas } }).components?.schemas as any
       expect(copied).toEqual({
@@ -4777,11 +4781,14 @@ describe('downgradeSchemaV31ToV30', () => {
         Secret: schemas.Secret,
         // 3.0 forbids both `readOnly` and `writeOnly`, and a `default` of another type.
         ShownSecret: { type: 'string', readOnly: true },
+        LongId: { type: 'string', minLength: 2, description: 'A long id' },
+        Price: { type: 'number', minimum: 0, exclusiveMinimum: true, maximum: 99 },
+        LowPrice: { type: 'number', minimum: 1, exclusiveMinimum: true, maximum: 9 },
       })
       expect(copied.PetIds.items).not.toBe(copied.Ids.items)
     })
 
-    it('keeps the $ref of such a component to an object, enum or union, beside the same keyword or another member, or if another $ref points to it', () => {
+    it('keeps the $ref of such a component to an object, enum or union, beside a wider limit or another member, or if another $ref points to it', () => {
       const refTo = (name: string) => ({ $ref: `#/components/schemas/${name}` })
       const schemas: Record<string, OpenAPIV3_1.SchemaObject> = {
         Pet: { type: 'object', properties: { name: { type: 'string' } } },
@@ -4789,7 +4796,7 @@ describe('downgradeSchemaV31ToV30', () => {
         Kind: { type: 'string', enum: ['cat', 'dog'] },
         PetKind: { ...refTo('Kind'), description: 'The kind of a pet' },
         Name: { type: 'string', maxLength: 9 },
-        ShortName: { ...refTo('Name'), maxLength: 5 },
+        LongName: { ...refTo('Name'), maxLength: 12 },
         LowerName: { allOf: [refTo('Name'), { pattern: '^[a-z]+$' }, { pattern: '^.{2}' }] },
         // `typescript-fetch` does not compile a union with a date.
         Size: { oneOf: [{ type: 'string', format: 'date' }, { type: 'number' }] },
@@ -4797,14 +4804,27 @@ describe('downgradeSchemaV31ToV30', () => {
         // `PetName` holds what another `$ref` points to.
         PetName: { allOf: [refTo('Name')], description: 'A name' },
         OwnerName: refTo('PetName/allOf/0'),
+        // The exclusive limits of 3.0 would exclude 5 and 50 too.
+        Price: { type: 'number', exclusiveMinimum: 0 },
+        MinPrice: { ...refTo('Price'), minimum: 5 },
+        Share: { type: 'number', exclusiveMaximum: 99 },
+        MaxShare: { ...refTo('Share'), maximum: 50 },
+        Note: { type: ['string', 'null'] },
+        FullNote: { ...refTo('Note'), type: 'string' },
       }
       expect(convert({ components: { schemas } }).components?.schemas).toEqual({
         ...schemas,
         Cat: { allOf: [refTo('Pet')], description: 'A cat' },
         PetKind: { allOf: [refTo('Kind')], description: 'The kind of a pet' },
-        ShortName: { allOf: [refTo('Name')], maxLength: 5 },
+        LongName: { allOf: [refTo('Name')], maxLength: 12 },
         LowerName: { pattern: '^[a-z]+$', allOf: [refTo('Name'), { pattern: '^.{2}' }] },
         PetSize: { allOf: [refTo('Size')], description: 'The size of a pet' },
+        Price: { type: 'number', minimum: 0, exclusiveMinimum: true },
+        MinPrice: { allOf: [refTo('Price')], minimum: 5 },
+        Share: { type: 'number', maximum: 99, exclusiveMaximum: true },
+        MaxShare: { allOf: [refTo('Share')], maximum: 50 },
+        Note: { type: 'string', nullable: true },
+        FullNote: { type: 'string', allOf: [refTo('Note')] },
       })
     })
 

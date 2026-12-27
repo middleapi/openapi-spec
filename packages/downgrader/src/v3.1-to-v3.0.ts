@@ -3466,7 +3466,9 @@ function copyTarget(schema: Record<string, unknown>, target: Record<string, unkn
 
 // OpenAPI Generator reads a component that only adds to a `$ref` to a string,
 // number, boolean or array, such as a described id of another id, as anything. So
-// it becomes a copy of that. Two enums with the same values break its Go client.
+// it becomes a copy of that. Beside a limit of its own, such as `Name.max(5)`, where
+// Zod repeats all of `Name`, the Go, Rust and Java clients do not compile it. Two
+// enums with the same values break the Go client.
 function copyTargets(inputs: unknown, ctx: Context): void {
   const schemas = resolvePointer('#/components/schemas', ctx)
   for (const [name, schema] of isRecord(schemas) ? Object.entries(schemas) : []) {
@@ -3484,11 +3486,35 @@ function copyTargets(inputs: unknown, ctx: Context): void {
       typeof target.type === 'string' &&
       target.type !== 'object' &&
       target.enum === undefined &&
-      hasOnly(schema, (key) => key === 'allOf' || isAnnotation(key) || target[key] === undefined)
+      // Both must take null for the two together to do so.
+      (schema.type === undefined || schema.nullable === target.nullable) &&
+      hasOnly(
+        schema,
+        (key) =>
+          isAnnotation(key) ||
+          target[key] === undefined ||
+          repeats(target, schema, key) ||
+          narrows(schema, target, key),
+      )
     ) {
       copyTarget(schema, target)
     }
   }
+}
+
+// Whether a limit of `schema` rejects all that the same one of `target` rejects.
+function narrows(
+  schema: Record<string, unknown>,
+  target: Record<string, unknown>,
+  key: string,
+): boolean {
+  const exclusive = key === 'minimum' ? 'exclusiveMinimum' : 'exclusiveMaximum'
+  return (
+    Object.hasOwn(WIDEST, key) &&
+    WIDEST[key]!(schema[key] as number, target[key] as number) === target[key] &&
+    // Beside the limit of `schema`, that of `target` would exclude the wrong number.
+    (target[exclusive] === undefined || schema[exclusive] === true)
+  )
 }
 
 function isArraySchema(schema: unknown): boolean {
