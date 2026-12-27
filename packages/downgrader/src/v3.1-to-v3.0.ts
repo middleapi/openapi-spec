@@ -1809,11 +1809,58 @@ function mergeNullable(
     Object.assign(out, { ...other, ...out })
     return
   }
-  // The branch takes the place of the pair with `nullable: true`, when the schema
-  // around it has none of its keywords with another value. An annotation there, as
-  // Zod writes for a description after `.nullable()`, describes the pair as a
-  // whole, so it wins.
-  if (
+  if (replacesPair(other, out, key)) {
+    delete out[key]
+    // An annotation around the pair, as Zod writes for a description after
+    // `.nullable()`, describes the pair as a whole, so it wins.
+    Object.assign(out, { ...other, ...out, nullable: true })
+    // 3.0 needs null in an `enum` too, not only `nullable`.
+    if (Array.isArray(other.enum) && !other.enum.includes(null)) {
+      out.enum = [...other.enum, null]
+    }
+    if (Array.isArray(other.allOf)) {
+      // Limits alone take null, and Ajv throws on `nullable` without a `type`.
+      out.allOf = other.allOf.map((member) =>
+        member.type === undefined ? member : { ...member, nullable: true },
+      )
+    }
+    return
+  }
+  if (out.oneOf !== undefined) {
+    return
+  }
+  // The pair becomes a `oneOf` when the branch rejects null, as null then matches
+  // one branch only. NSwag reads that as nullable, and the `anyOf` as an empty
+  // class. A pair a `$ref` points to stays, since NSwag gives each `$ref` to a
+  // `oneOf` with null a type it never defines.
+  if (!isTarget && branchRejectsNull(other, ctx)) {
+    // Null once, since `oneOf` rejects a value that matches two branches.
+    out.oneOf = branches.slice(0, 2)
+    delete out.anyOf
+    exclusiveUnions.add(out)
+    return
+  }
+  // GitHub writes a nullable reference this way to a schema that already admits
+  // null, and Zod and Pydantic to a nullable one, which 3.0 writes as the `$ref`
+  // alone, or as an `allOf` of it beside annotations. NSwag reads the pair as an
+  // empty class, and oapi-codegen as a union.
+  const ref = getRef(other)
+  if (ref !== undefined && isAnnotatedOnly(out, 'anyOf') && admitsNull(resolvePointer(ref, ctx))) {
+    collapsedPairs.push([out, out.anyOf as unknown[]])
+    delete out.anyOf
+    Object.assign(out, isEmptyRecord(out) ? { $ref: ref } : { allOf: [{ $ref: ref }] })
+  }
+}
+
+// Whether a branch with `nullable: true` says the same as its pair with null. The
+// schema around the pair must have none of its keywords with another value, but for
+// annotations.
+function replacesPair(
+  other: Record<string, unknown>,
+  out: Record<string, unknown>,
+  key: 'anyOf' | 'oneOf',
+): boolean {
+  return (
     typeof other.type === 'string' &&
     // Zod writes a nullable nullish value as a nullable branch beside null.
     // Null matches both, which a `oneOf` rejects.
@@ -1838,50 +1885,13 @@ function mergeNullable(
     // `additionalProperties` reads the `properties` beside it.
     !(Object.hasOwn(other, 'additionalProperties') && Object.hasOwn(out, 'properties')) &&
     !(Object.hasOwn(other, 'properties') && Object.hasOwn(out, 'additionalProperties'))
-  ) {
-    delete out[key]
-    Object.assign(out, { ...other, ...out, nullable: true })
-    // 3.0 needs null in an `enum` too, not only `nullable`.
-    if (Array.isArray(other.enum) && !other.enum.includes(null)) {
-      out.enum = [...other.enum, null]
-    }
-    if (Array.isArray(other.allOf)) {
-      // Limits alone take null, and Ajv throws on `nullable` without a `type`.
-      out.allOf = other.allOf.map((member) =>
-        member.type === undefined ? member : { ...member, nullable: true },
-      )
-    }
-  } else if (out.oneOf === undefined) {
-    // The pair becomes a `oneOf` when the branch rejects null, as null then matches
-    // one branch only. NSwag reads that as nullable, and the `anyOf` as an empty
-    // class. A `$ref` rejects null when its target does, with or without a `type`,
-    // an inline union when each of its branches does, and an `allOf` when any of
-    // its members does, such as the `$ref` with siblings that Zod writes for a
-    // described reference, or either side of an intersection.
-    const ref = getRef(other)
-    // A pair a `$ref` points to stays, since NSwag gives each `$ref` to a `oneOf`
-    // with null a type it never defines.
-    if (!isTarget && branchRejectsNull(other, ctx)) {
-      // Null once, since `oneOf` rejects a value that matches two branches.
-      out.oneOf = branches.slice(0, 2)
-      delete out.anyOf
-      exclusiveUnions.add(out)
-    } else if (
-      ref !== undefined &&
-      isAnnotatedOnly(out, 'anyOf') &&
-      admitsNull(resolvePointer(ref, ctx))
-    ) {
-      // GitHub writes a nullable reference this way to a schema that already
-      // admits null, and Zod and Pydantic to a nullable one, which 3.0 writes as
-      // the `$ref` alone, or as an `allOf` of it beside annotations. NSwag reads
-      // the pair as an empty class, and oapi-codegen as a union.
-      collapsedPairs.push([out, out.anyOf as unknown[]])
-      delete out.anyOf
-      Object.assign(out, isEmptyRecord(out) ? { $ref: ref } : { allOf: [{ $ref: ref }] })
-    }
-  }
+  )
 }
 
+// A `$ref` rejects null when its target does, with or without a `type`, an inline
+// union when each of its branches does, and an `allOf` when any of its members
+// does, such as the `$ref` with siblings that Zod writes for a described
+// reference, or either side of an intersection.
 function branchRejectsNull(branch: unknown, ctx: Context): boolean {
   return (
     keptRejectsNull(branch, ctx) ||
