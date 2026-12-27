@@ -224,11 +224,13 @@ We tried 7.29.
 
 **`java`:**
 
-- With `native` or `jersey3`, coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`. With `native`, a FastAPI validation error with an index in its `loc`, such as `["body", 0]`, thus throws. Writing that `oneOf` as an `anyOf`, as 3.1 has it, helps, but it reads the index as `"0"`.
+- With `native`, coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`, and a FastAPI validation error with an index in its `loc`, such as `["body", 0]`, throws. `apiClient.setObjectMapper(JSON.getDefault().getMapper())` helps, as that mapper does not coerce, and `jersey3` uses it from the start.
 - With `native`, throws on every value of a `oneOf` of objects that only the names of their properties tell apart, such as `z.xor([z.strictObject({ a: z.string() }), z.strictObject({ b: z.string() })])` or a Rust enum by schemars, from 3.1 too. `failOnUnknownProperties=true` helps, but then a property that the document does not name throws too.
 - Does not compile an `anyOf` with a map in a branch, such as `z.union([z.string(), z.record(z.string(), z.number())])`, with its default library `okhttp-gson`. Most other unions with a map become a `oneOf`, which compiles.
 - With `native` or `jersey3`, rejects null in a tuple with a nullable member.
-- With `native`, throws on null in a property that is a nullable named union, such as `Pet.nullable()`, where `Pet` is a named `z.discriminatedUnion()`, from 3.1 too. In an array of them, it throws on every object.
+- With `resttemplate`, `restclient`, `webclient`, `feign` or `rest-assured`, reads no value of a union of types, such as `z.union([z.string(), z.number()])`, from 3.1 too. All but `feign` also reject all tags of a `z.discriminatedUnion()` but one. From 3.0 they throw on an array or map of a nullable `$ref` to an enum and on a tuple of several types too. `jersey3` reads all of these.
+- With `native` or `jersey3`, throws on null in a property that is a nullable named union, such as `Pet.nullable()`, where `Pet` is a named `z.discriminatedUnion()`, from 3.1 too. An array of them reads null, but throws from 3.1.
+- With `jersey3`, rejects the map in a union with a map of strings or of anything, such as `z.union([z.string(), z.record(z.string(), z.any())])`, which it reads from 3.1.
 - With `native`, does not compile a named string or a record in a query with `style: deepObject`, as oRPC 1.x writes them, from 3.1 too.
 
 **`kotlin`:**
