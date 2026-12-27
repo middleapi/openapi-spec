@@ -923,7 +923,21 @@ describe('downgradeSchemaV31ToV30', () => {
       })
       expect(key([text, ref])).toBe('oneOf')
       expect(key([ref, list(ref), none])).toBe('oneOf')
-      expect(key([ref, list({})])).toBe('oneOf')
+      expect(key([map({}), list(text)])).toBe('oneOf')
+      // Beside a map, the Rust client does not compile a `oneOf` with such a list.
+      for (const items of [
+        {},
+        { type: 'object' },
+        map(text),
+        { type: 'string', format: 'date-time' },
+        { type: 'string', format: 'uuid' },
+        { type: 'string', format: 'binary' },
+      ] satisfies OpenAPIV3_1.SchemaObject[]) {
+        expect(key([pet, list(items)])).toBe('oneOf')
+        expect(key([map({}), list(items)])).toBe('anyOf')
+        expect(key([map({}), { ...list(items), title: 'Items' }])).toBe('oneOf')
+        expect(key([text, map(text), list(ref)], items)).toBe('anyOf')
+      }
       expect(key([{ allOf: [ref, pet] }, { type: 'number' }])).toBe('oneOf')
       for (const values of [true, {}, text]) {
         expect(key([map(values), text])).toBe('oneOf')
