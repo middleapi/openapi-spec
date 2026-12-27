@@ -239,7 +239,9 @@ We tried 7.29.
 
 **`kotlin`:**
 
-- Sends a number with no `format`, such as `z.number()`, as a string, which `z.number().meta({ format: "double" })` helps, and it rejects every value of a union, such as `z.union([z.string(), z.number()])`. So it does from 3.1. With `serializationLibrary=kotlinx_serialization` and `generateOneOfAnyOfWrappers=true` it reads unions, but then does not compile one with a URL, a UUID or a number with no `format`, nor any `z.looseObject()`.
+- Sends a number with no `format`, such as `z.number()`, as a string, which `z.number().meta({ format: "double" })` helps, and it rejects every value of a union, such as `z.union([z.string(), z.number()])`. So it does from 3.1. It also rejects every tuple of several types, which it reads from 3.1. With `serializationLibrary=kotlinx_serialization` and `generateOneOfAnyOfWrappers=true` it reads unions, but then does not compile one with a URL, a UUID or a number with no `format`, nor any `z.looseObject()`.
+- With `serializationLibrary=gson` and `generateOneOfAnyOfWrappers=true`, reads such a union and tuple, but does not compile a number literal or a union with a URL, a map or a list of anything, and throws on null for a nullable enum or object, from 3.1 too.
+- With `serializationLibrary=jackson`, sends a number as one and reads enums of numbers. But it leaves out the properties that the schema names when it sends an object that allows others, such as a `z.looseObject()`, from 3.1 too. With `gson`, it throws on every such object.
 - Rejects every value of an enum of numbers, which `z.literal(5)` becomes too. In 3.1 it does so for one with `type: "integer"`, and does not compile Zod's literal.
 - Throws on every value of an object with a file, as Pydantic's `bytes` becomes, in a JSON body, from 3.1 too.
 
