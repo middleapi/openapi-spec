@@ -3616,6 +3616,7 @@ function finishUnions(ctx: Context): void {
     finish(schema, input, key)
   }
   const joined = joinNamed(named, ctx)
+  // Most documents have none.
   if (joined.size > 0) {
     for (const { schema, input } of composed) {
       const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
@@ -3625,7 +3626,6 @@ function finishUnions(ctx: Context): void {
         joined.has(schema) ||
         (Array.isArray(branches) && branches.some((branch) => joined.has(branch)))
       ) {
-        joined.add(schema)
         finish(schema, input, key)
       }
     }
