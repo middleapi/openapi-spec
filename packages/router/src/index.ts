@@ -31,8 +31,7 @@ interface RouteParam {
   readonly after: string
   /**
    * Tells params apart by the text around them, and sorts those with more of
-   * it first. `a`, which sorts last, for a param without any, unless it is a
-   * catch-all.
+   * it first. `a`, which sorts last, for a param without any.
    */
   readonly key: string
 }
@@ -404,15 +403,12 @@ function split(path: string, limit = Infinity): string[] {
   const segments: string[] = []
   let start = 1
   while (start < path.length && segments.length < limit) {
-    let end = path.indexOf('/', start)
-    if (end === -1) {
-      end = path.length
-    }
-
+    // Where the next segment starts, past the end if this is the last.
+    const next = path.indexOf('/', start) + 1 || path.length + 1
     // On its own line, as V8 then inlines the `push`.
-    const segment = path.slice(start, end)
+    const segment = path.slice(start, next - 1)
     segments.push(segment)
-    start = end + 1
+    start = next
   }
 
   return segments
