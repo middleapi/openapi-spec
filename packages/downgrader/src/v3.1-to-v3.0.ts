@@ -1461,7 +1461,7 @@ function isSameBranch(a: unknown, b: unknown): boolean {
   }
   for (const name in a) {
     if (
-      !Object.hasOwn(b, name) ||
+      (!Object.hasOwn(b, name) && Object.hasOwn(a, name)) ||
       // Each `{ type: "null" }` becomes its own `enum: [null]`, as Effect
       // writes null twice for a nullish union.
       (a[name] !== b[name] && !(isOnlyNull(a[name]) && isOnlyNull(b[name])))
@@ -1470,7 +1470,7 @@ function isSameBranch(a: unknown, b: unknown): boolean {
     }
   }
   for (const name in b) {
-    if (!Object.hasOwn(a, name)) {
+    if (!Object.hasOwn(a, name) && Object.hasOwn(b, name)) {
       return false
     }
   }
@@ -2910,7 +2910,7 @@ function convertContent(value: unknown, ctx: Context): unknown {
   if (isRecord(out)) {
     for (const name in out) {
       // Most bodies are JSON.
-      if (name !== 'application/json') {
+      if (name !== 'application/json' && Object.hasOwn(out, name)) {
         out[name] = markFile(name, out[name], (value as Record<string, unknown>)[name], ctx)
       }
     }
