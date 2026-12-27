@@ -376,15 +376,16 @@ function toSegment(text: string, index: number): Pattern {
 
 /**
  * Whether a decoded segment matches a param, with a non-empty value
- * between its texts. It slices nothing, as most segments it checks fail.
+ * between its texts. It slices nothing, as most segments it checks fail, and
+ * skips an empty text, as most params have none around them.
  * `lastIndexOf` from 0 is `startsWith`, but compares many chars at once in V8,
  * which `startsWith` compares one at a time.
  */
 function matchesParam({ before, after }: RouteParam, segment: string): boolean {
   return (
     segment.length - after.length > before.length &&
-    segment.lastIndexOf(before, 0) === 0 &&
-    segment.endsWith(after)
+    (!before || segment.lastIndexOf(before, 0) === 0) &&
+    (!after || segment.endsWith(after))
   )
 }
 
@@ -491,7 +492,9 @@ function toParams<T>(route: Route<T>, segments: readonly string[]): Record<strin
       value = segments.slice(index, segments.length - patterns.length + 1).join('/')
     }
 
-    value = value.slice(before.length, value.length - after.length)
+    if (before || after) {
+      value = value.slice(before.length, value.length - after.length)
+    }
 
     // Assigning `__proto__` would set the prototype, and assigning any other
     // inherited name throws once an app has frozen `Object.prototype`, where a
