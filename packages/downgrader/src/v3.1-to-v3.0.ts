@@ -142,6 +142,9 @@ const strict = new Set<unknown>()
 // two branches, so one in an `anyOf` can give way to its branches.
 const exclusiveUnions = new Set<unknown>()
 
+// Unions of the input that are the item of an array or the value of a map.
+const elementUnions = new Set<unknown>()
+
 // What `nullPair` made of each schema, so one met again converts once.
 const nullPairs = new Map<object, Record<string, unknown>>()
 
@@ -286,7 +289,7 @@ const SCHEMA_FIELDS = defineFields({
   enum: (item) => (isEmptyList(item) ? DROP : clone(item)),
   // `finishSchema` builds it from a tuple.
   items: (item, ctx, schema) =>
-    schema.prefixItems === undefined && !Array.isArray(item) ? convertStandalone(item, ctx) : DROP,
+    schema.prefixItems === undefined && !Array.isArray(item) ? convertElement(item, ctx) : DROP,
   not: convertSchema,
   // Discord writes an enum with no known values as an empty union, which 3.1
   // forbids. OpenAPI Generator reads one as an object, and oapi-codegen stops at
@@ -438,6 +441,14 @@ function isInlined(ref: string, ctx: Context): boolean {
     ref.lastIndexOf('/') === 20 &&
     !/%2f/i.test(ref)
   return !isNamed && isReplaced(ref, ctx)
+}
+
+// The item of an array, or the value of a map.
+function convertElement(value: unknown, ctx: Context): unknown {
+  if (isUnion(value)) {
+    elementUnions.add(value)
+  }
+  return convertStandalone(value, ctx)
 }
 
 function isReplaced(ref: string, ctx: Context): boolean {
@@ -851,7 +862,7 @@ function addAnyOf(out: Record<string, unknown>, variants: unknown[]): void {
 // 3.0 allows a boolean `additionalProperties`, unlike other subschemas. Code
 // generators read `{ not: {} }` there as a map of any value, but `false` as closed.
 function convertAdditional(value: unknown, ctx: Context): unknown {
-  const additional = typeof value === 'boolean' ? value : convertStandalone(value, ctx)
+  const additional = typeof value === 'boolean' ? value : convertElement(value, ctx)
   return matchesNothing(additional) ? false : additional
 }
 
@@ -2430,14 +2441,20 @@ function exclusiveType(branch: unknown, ctx: Context): unknown {
 // OpenAPI Generator writes as an empty class in TypeScript, Rust and Swift. It
 // stays where the `oneOf` makes a client that does not compile: in NSwag when an
 // `allOf` holds a `$ref` to it, or when it has no plain branch to go first, and in
-// `typescript-fetch` when a branch is not safe. A `$ref` with only a description or
-// the like, which is an `allOf` by now, gets a copy of the `oneOf` instead.
+// `typescript-fetch` when a branch is not safe.
+//
+// A `$ref` with only a description or the like, which is an `allOf` by now, gets a
+// copy of the `oneOf` instead, also of one in the input. So does one that may be
+// null in an array or map, where `typescript-fetch` does not compile the pair, and
+// OpenAPI Generator's C# client may read a string as null. Not in a property, where
+// `typescript-fetch` reads it, and Kiota reads a copy as only its first type.
 function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context): void {
-  for (const [input, { anyOf }] of schemas) {
+  for (const [input, { anyOf, oneOf }] of schemas) {
+    const branches = anyOf ?? oneOf
     if (
-      !Array.isArray(anyOf) ||
-      !anyOf.every((branch) => isSafeBranch(branch, ctx)) ||
-      !anyOf.some((branch) => isPlainScalar(branch, ctx))
+      !Array.isArray(branches) ||
+      !branches.every((branch) => isSafeBranch(branch, ctx)) ||
+      !branches.some((branch) => isPlainScalar(branch, ctx))
     ) {
       schemas.delete(input)
     }
@@ -2449,28 +2466,39 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
   const copies = new Map<Record<string, unknown>, Record<string, unknown>>()
   const members = new Set<unknown>()
   for (const { schema, input } of composed) {
-    const allOf = Array.isArray(schema.allOf) ? schema.allOf : []
-    const ref = getRef(allOf[0])
+    const key = schema.allOf ? 'allOf' : schema.oneOf ? 'oneOf' : 'anyOf'
+    const branches = Array.isArray(schema[key]) ? schema[key] : []
+    const ref = getRef(branches[0])
     const union = ref === undefined ? undefined : schemas.get(resolvePointer(ref, ctx) as object)
     if (
       union !== undefined &&
-      allOf.length === 1 &&
-      isAnnotatedOnly(schema, 'allOf') &&
+      (key === 'allOf'
+        ? branches.length === 1
+        : isNullBranch(branches[1], schema) &&
+          elementUnions.has(input) &&
+          isAnnotatedOnly(union, union.anyOf ? 'anyOf' : 'oneOf') &&
+          untypedRejectsNull(union, ctx, true)) &&
+      isAnnotatedOnly(schema, key) &&
       !refTargets.has(input) &&
       !branchTargets.has(input)
     ) {
       copies.set(schema, union)
-    } else {
-      allOf.forEach((member) => members.add(member))
+    } else if (key === 'allOf') {
+      branches.forEach((member) => members.add(member))
     }
   }
   // A union that holds such a place, as one that describes itself in a branch,
-  // is not copied, since the copy could miss what goes there.
+  // is not copied, since the copy could miss what goes there, or grow without end.
   for (const [schema, union] of copies) {
     const parts = new Set<unknown>([union])
     for (const part of parts) {
-      if (copies.has(part as Record<string, unknown>)) {
-        members.add((schema.allOf as unknown[])[0])
+      // A pair in the copy of an `allOf` may stay one, which is no harm.
+      if (
+        copies.has(part as Record<string, unknown>) &&
+        (schema.allOf === undefined || (part as Record<string, unknown>).allOf !== undefined)
+      ) {
+        copies.delete(schema)
+        members.add(Array.isArray(schema.allOf) ? schema.allOf[0] : undefined)
         break
       }
       if (typeof part === 'object' && part !== null) {
@@ -2495,8 +2523,14 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
     }
   }
   for (const [schema, union] of copies) {
-    if (exclusiveUnions.has(union)) {
+    if (Array.isArray(union.oneOf)) {
+      const pair = schema.oneOf ?? schema.anyOf
+      delete schema.oneOf
+      delete schema.anyOf
       copyTarget(schema, union)
+      if (Array.isArray(pair)) {
+        ;(schema.oneOf as unknown[]).push(pair[1])
+      }
     }
   }
 }
@@ -3627,6 +3661,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     collapsedPairs.length = 0
     LOOSE.clear()
     exclusiveUnions.clear()
+    elementUnions.clear()
     nullPairs.clear()
     schemaRoot = undefined
   }

@@ -4791,7 +4791,8 @@ describe('downgradeSchemaV31ToV30', () => {
         Name: { type: 'string', maxLength: 9 },
         ShortName: { ...refTo('Name'), maxLength: 5 },
         LowerName: { allOf: [refTo('Name'), { pattern: '^[a-z]+$' }, { pattern: '^.{2}' }] },
-        Size: { oneOf: [{ type: 'string' }, { type: 'number' }] },
+        // `typescript-fetch` does not compile a union with a date.
+        Size: { oneOf: [{ type: 'string', format: 'date' }, { type: 'number' }] },
         PetSize: { ...refTo('Size'), description: 'The size of a pet' },
         // `PetName` holds what another `$ref` points to.
         PetName: { allOf: [refTo('Name')], description: 'A name' },
@@ -5698,6 +5699,127 @@ describe('downgradeSchemaV31ToV30', () => {
         expect(schemas?.Owner).toEqual({ anyOf: [pet, text] })
         expect(schemas?.Described).toEqual({ description: 'd', allOf })
       }
+    })
+
+    it('copies such a oneOf to an array or map of a nullable $ref to it', () => {
+      const pet: OpenAPIV3_1.SchemaObject = { type: 'object', properties: { name: {} } }
+      const text: OpenAPIV3_1.SchemaObject = { type: 'string' }
+      const list: OpenAPIV3_1.SchemaObject = { type: 'array', items: {} }
+      const ref = { $ref: '#/components/schemas/Owner' }
+      const nullable: OpenAPIV3_1.SchemaObject = { anyOf: [ref, { type: 'null' }] }
+      const convertUses = (
+        owner: OpenAPIV3_1.SchemaObject,
+        uses: Record<string, OpenAPIV3_1.SchemaObject>,
+      ): unknown => {
+        const { Owner, Uses } = convert({
+          components: { schemas: { Owner: owner, Uses: { properties: uses } } },
+        }).components!.schemas! as any
+        return { Owner, ...Uses.properties }
+      }
+      const owner = { description: 'o', anyOf: [pet, text] }
+      const oneOf = [text, pet]
+      const pair = { oneOf: [ref, onlyNull] }
+      expect(
+        convertUses(owner, {
+          list: { type: 'array', items: nullable },
+          map: { type: 'object', additionalProperties: { ...nullable, description: 'd' } },
+          // `typescript-fetch` reads the pair there.
+          property: { ...nullable },
+        }),
+      ).toEqual({
+        Owner: { description: 'o', oneOf },
+        list: { type: 'array', items: { description: 'o', oneOf: [...oneOf, onlyNull] } },
+        map: {
+          type: 'object',
+          additionalProperties: { description: 'd', oneOf: [...oneOf, onlyNull] },
+        },
+        property: pair,
+      })
+      // As for a `oneOf` in the input.
+      const authored: OpenAPIV3_1.SchemaObject = { oneOf: [text, pet] }
+      expect(
+        convertUses(authored, {
+          list: { type: 'array', items: nullable },
+          described: { ...ref, description: 'd' },
+        }),
+      ).toEqual({
+        Owner: authored,
+        list: { type: 'array', items: { oneOf: [...oneOf, onlyNull] } },
+        described: { description: 'd', oneOf },
+      })
+      // Null would match both branches of a union that already takes it.
+      const withNull: OpenAPIV3_1.SchemaObject = { oneOf: [text, pet, { type: 'null' }] }
+      expect(convertUses(withNull, { list: { type: 'array', items: nullable } })).toEqual({
+        Owner: { oneOf: [...oneOf, onlyNull] },
+        list: { type: 'array', items: { anyOf: [ref, onlyNull] } },
+      })
+      // Its `not` would reject the null branch beside it.
+      const forbidden: OpenAPIV3_1.SchemaObject = { ...authored, not: { enum: [null] } }
+      expect(convertUses(forbidden, { list: { type: 'array', items: nullable } })).toHaveProperty(
+        'list.items',
+        { anyOf: pair.oneOf },
+      )
+      // A list of types becomes an `anyOf`, so null is in the other union.
+      const mixed: OpenAPIV3_1.SchemaObject = {
+        type: ['integer', 'string'],
+        oneOf: [pet, { type: ['string', 'null'] }],
+      }
+      expect(convertUses(mixed, { list: { type: 'array', items: nullable } })).toHaveProperty(
+        'list.items',
+        pair,
+      )
+      // The pair stays where the union does, or has more than annotations beside it.
+      const lists: OpenAPIV3_1.SchemaObject = { anyOf: [pet, list] }
+      expect(convertUses(lists, { list: { type: 'array', items: nullable } })).toEqual({
+        Owner: lists,
+        list: { type: 'array', items: pair },
+      })
+      const flag: OpenAPIV3_1.SchemaObject = { type: 'boolean' }
+      for (const branches of [
+        [ref, flag],
+        [ref, { type: 'null' }, flag],
+      ] as OpenAPIV3_1.SchemaObject[][]) {
+        const union = { type: 'array' as const, items: { oneOf: branches } }
+        expect(convertUses(owner, { list: union })).toHaveProperty('list.items.oneOf.0', ref)
+      }
+      const limited = { ...nullable, minLength: 1 }
+      expect(convertUses(owner, { list: { type: 'array', items: limited } })).toEqual({
+        Owner: { description: 'o', oneOf },
+        list: { type: 'array', items: { minLength: 1, ...pair } },
+      })
+      // An earlier conversion does not count.
+      expect(convertUses(owner, { property: nullable })).toHaveProperty('property', pair)
+      // So does one in the union itself, whose copies would grow without end.
+      const tree = (items: unknown): any => ({
+        type: 'object',
+        properties: { items: { type: 'array', items } },
+      })
+      const self = { anyOf: [tree(nullable), text] }
+      expect(
+        convertUses(self, {
+          list: { type: 'array', items: nullable },
+          described: { ...ref, description: 'd' },
+        }),
+      ).toEqual({
+        Owner: { oneOf: [text, tree(pair)] },
+        list: { type: 'array', items: pair },
+        described: { description: 'd', oneOf: [text, tree(pair)] },
+      })
+      const described = { allOf: [ref], description: 'd' }
+      const parent = {
+        oneOf: [text, { type: 'object', properties: { a: described, b: described } }],
+      }
+      expect(convertUses(parent as OpenAPIV3_1.SchemaObject, {})).toEqual({ Owner: parent })
+      // One in another union does not keep that union from a copy.
+      const schemas = {
+        Owner: owner,
+        Outer: { anyOf: [tree(nullable), text] },
+        Described: { $ref: '#/components/schemas/Outer', description: 'd' },
+      }
+      expect(convert({ components: { schemas } }).components?.schemas).toHaveProperty(
+        'Described.oneOf.0',
+        text,
+      )
     })
 
     it('keeps an anyOf for the $refs of its own conversion only', () => {
