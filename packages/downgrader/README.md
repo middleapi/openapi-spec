@@ -255,7 +255,7 @@ Some libraries mean to allow null, or an integer, but write a schema that reject
 - An `allOf` that ends with `{ type: "null" }`, as swagger-php writes a nullable one.
 - A nullable `enum` without null, such as `{ type: ["string", "null"], enum: ["a"] }`. It gains the null that its `type` names.
 - A `oneOf` of null and a schema that admits null, as ASP.NET writes a `JsonNode?`. Both match null, so it becomes an `anyOf`.
-- A `oneOf` with a plain `"integer"` and a plain `"number"`, as Litestar writes `int | float`. Both match an integer, so it becomes an `anyOf`.
+- A `oneOf` with a plain `"integer"` and a plain `"number"`, as Litestar writes `int | float`, also with null in their `type`. Both match an integer, so it becomes an `anyOf`.
 
 #### Unions
 

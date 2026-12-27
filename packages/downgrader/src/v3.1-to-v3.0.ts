@@ -1120,7 +1120,9 @@ function loosen(
   if (
     Array.isArray(oneOf) &&
     (oneOf.some(isLoose) ||
-      ['integer', 'number'].every((type) => oneOf.some((branch) => isPlain(branch, type))) ||
+      ['integer', 'number'].every((type) =>
+        oneOf.some((branch) => isPlain(branch, type, 'nullable')),
+      ) ||
       (oneOf.some((branch) => isNullBranch(branch, out)) &&
         (schema.oneOf as unknown[]).some((branch) => {
           const ref = getRef(branch)
@@ -1650,11 +1652,11 @@ function takesWholeType(
   )
 }
 
-function isPlain(branch: unknown, type: string): boolean {
+function isPlain(branch: unknown, type: string, other?: string): boolean {
   return (
     (branch as Unchecked)?.type === type &&
     isRecord(branch) &&
-    hasOnly(branch, (key) => key === 'type')
+    hasOnly(branch, (key) => key === 'type' || key === other)
   )
 }
 
