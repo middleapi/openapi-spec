@@ -5632,6 +5632,14 @@ describe('downgradeSchemaV31ToV30', () => {
         { description: 'd', allOf },
         { minLength: 1, allOf },
       ])
+      const both = { description: 'd', allOf: [ref, { $ref: '#/components/schemas/Uses' }] }
+      expect(convertUses(owner, { a: both })).toEqual([owner, both])
+      const first = { $ref: '#/components/schemas/Uses/properties/a/allOf/0' }
+      expect(convertUses(owner, { a: { description: 'd', allOf }, b: first })).toEqual([
+        owner,
+        { description: 'd', allOf },
+        first,
+      ])
       const self: OpenAPIV3_1.SchemaObject = {
         anyOf: [text, { type: 'object', properties: { owner: use } }],
       }
@@ -5639,17 +5647,19 @@ describe('downgradeSchemaV31ToV30', () => {
         { anyOf: [text, { type: 'object', properties: { owner: { description: 'd', allOf } } }] },
         { description: 'd', allOf },
       ])
-      const schemas = convert({
-        components: {
-          schemas: {
-            Owner: { anyOf: [pet, text] },
-            Described: use,
-            Use: { $ref: '#/components/schemas/Described', description: 'e' },
+      for (const described of [use, { description: 'd', allOf }]) {
+        const schemas = convert({
+          components: {
+            schemas: {
+              Owner: { anyOf: [pet, text] },
+              Described: described,
+              Use: { $ref: '#/components/schemas/Described', description: 'e' },
+            },
           },
-        },
-      }).components?.schemas
-      expect(schemas?.Owner).toEqual({ anyOf: [pet, text] })
-      expect(schemas?.Described).toEqual({ description: 'd', allOf })
+        }).components?.schemas
+        expect(schemas?.Owner).toEqual({ anyOf: [pet, text] })
+        expect(schemas?.Described).toEqual({ description: 'd', allOf })
+      }
     })
 
     it('keeps an anyOf for the $refs of its own conversion only', () => {
