@@ -1462,13 +1462,14 @@ function isSameBranch(a: unknown, b: unknown): boolean {
 // with one media type each, which all become the same binary string. A branch
 // equal to the one before it matches the same values, so it goes too, except in
 // a `oneOf`, which rejects a value that two branches match. Comparing only
-// neighbors, as oRPC writes them, keeps the cost linear. An integer beside a
-// number, as Pydantic writes `int | float`, is one of its values, so it goes as
-// well: code generators write a class for the union. A lone branch, as
-// Valibot also writes a union of one, takes the place of the union. A `$ref`,
-// whose siblings 3.0 ignores, moves to an `allOf` beside them. NSwag and
-// oapi-codegen then read a file upload, and `mergeNullable` a nullable one as a
-// pair. Returns whether several branches are left.
+// neighbors, as oRPC writes them, keeps the cost linear, and `distinct` finds
+// plain ones further apart. An integer beside a number, as Pydantic writes
+// `int | float`, is one of its values, so it goes as well: code generators write
+// a class for the union. A lone branch, as Valibot also writes a union of one,
+// takes the place of the union. A `$ref`, whose siblings 3.0 ignores, moves to an
+// `allOf` beside them. NSwag and oapi-codegen then read a file upload, and
+// `mergeNullable` a nullable one as a pair. Returns whether several branches are
+// left.
 function dropBranches(
   out: Record<string, unknown>,
   key: 'anyOf' | 'oneOf',
@@ -1492,7 +1493,8 @@ function dropBranches(
     }
   }
   const staysUnion = others.length > 1 || out.discriminator !== undefined
-  const matching = [...(staysUnion ? others.map(bareRef) : others), ...nulls]
+  const bare = staysUnion ? others.map(bareRef) : others
+  const matching = [...(key === 'anyOf' ? distinct(bare) : bare), ...nulls]
   const kept = matching.length === 0 ? branches.slice(0, 1) : matching
   if (takesAnyValue(kept, out, isSelf)) {
     delete out[key]
@@ -1514,6 +1516,17 @@ function dropBranches(
     joinChecks(out)
   }
   return false
+}
+
+// Drops a branch of only a `type` or a `$ref` that an earlier one also names, as
+// when a union inside another gives way to its branches.
+function distinct(branches: unknown[]): unknown[] {
+  const seen = new Set<unknown>()
+  return branches.filter((branch) => {
+    const keys = isRecord(branch) ? Object.keys(branch).join() : ''
+    const key = keys === 'type' || keys === '$ref' ? JSON.stringify(branch) : branch
+    return seen.size < seen.add(key).size
+  })
 }
 
 // Kiota and ogen read no type from an `allOf` in a union, as utoipa's described

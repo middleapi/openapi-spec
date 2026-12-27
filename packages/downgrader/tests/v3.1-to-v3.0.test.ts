@@ -4245,6 +4245,40 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(downgradeSchemaV31ToV30(one)).toEqual(one)
   })
 
+  it('names a type or a $ref once in an anyOf, as a tuple of a string and a union of a number and a string', () => {
+    const number = { type: 'number' } as const
+    const string = { type: 'string' } as const
+    // Pydantic's `tuple[str, float | str]`.
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'array',
+        prefixItems: [string, { anyOf: [number, string] }],
+      }),
+    ).toEqual({ type: 'array', items: {} })
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'array',
+        prefixItems: [string, { anyOf: [number, string] }],
+        maxItems: 2,
+      }),
+    ).toEqual({ type: 'array', maxItems: 2, items: { oneOf: [string, number] } })
+    const ref = { $ref: '#/components/schemas/A' }
+    expect(downgradeSchemaV31ToV30({ anyOf: [ref, string, { ...ref, description: 'd' }] })).toEqual(
+      {
+        anyOf: [ref, string],
+      },
+    )
+    // A file named `string`.
+    const file = { anyOf: [string, number, { $ref: 'string' }] }
+    expect(downgradeSchemaV31ToV30(file)).toEqual(file)
+    // Not a branch with other keywords, and not in a `oneOf`.
+    const long = { type: 'string', minLength: 9 } as const
+    const others = { anyOf: [string, number, long] }
+    expect(downgradeSchemaV31ToV30(others)).toEqual(others)
+    const one = { oneOf: [string, number, string] }
+    expect(downgradeSchemaV31ToV30(one)).toEqual(one)
+  })
+
   it('drops an anyOf branch equal to the one before it, as oRPC 1.x files with several media types become', () => {
     // oRPC 1.x's Zod 4 converter for `z.file().mime(['application/pdf', 'image/png'])`.
     const file: OpenAPIV3_1.SchemaObject = {
@@ -4270,7 +4304,7 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({
       oneOf: [binary, { type: 'integer' }, onlyNull],
     })
-    // Only neighbors are compared.
+    // Branches of several keywords are only compared with their neighbors.
     const [pdf, png] = file.anyOf!
     expect(downgradeSchemaV31ToV30({ anyOf: [pdf!, { type: 'integer' }, png!] })).toEqual({
       anyOf: [binary, { type: 'integer' }, binary],
