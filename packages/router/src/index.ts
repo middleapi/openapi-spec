@@ -243,7 +243,7 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
     }
 
     // The char after the text rules out most paths.
-    if ((pathname[text.length] ?? '/') === '/' && startsWith(pathname, text)) {
+    if ((pathname[text.length] ?? '/') === '/' && pathname.lastIndexOf(text, 0) === 0) {
       return matchesHead(rest, pathname, text.length + 1)
     }
 
@@ -422,25 +422,15 @@ function toSegment(text: string, index: number): Pattern {
 /**
  * Whether a decoded segment matches a param, with a non-empty value
  * between its texts. It slices nothing, as most segments it checks fail.
+ * `lastIndexOf` from 0 is `startsWith`, but compares many chars at once in V8,
+ * which `startsWith` compares one at a time.
  */
 function matchesParam({ before, after }: RouteParam, segment: string): boolean {
   return (
     segment.length - after.length > before.length &&
-    startsWith(segment, before) &&
+    segment.lastIndexOf(before, 0) === 0 &&
     segment.endsWith(after)
   )
-}
-
-/**
- * `text.startsWith(start)`, faster for a long `start`: V8 compares it a char at
- * a time, where `lastIndexOf` from 0 compares many at once. That is slow to find
- * no match in a long `text`, so the last char of `start` rules out most first.
- */
-function startsWith(text: string, start: string): boolean {
-  const last = start.length - 1
-  return last < 9
-    ? text.startsWith(start)
-    : text.charCodeAt(last) === start.charCodeAt(last) && text.lastIndexOf(start, 0) === 0
 }
 
 /** Whether a decoded segment matches `expected`. */
@@ -550,7 +540,7 @@ function matchesCatchAll<T>(
   const [param] = patterns
   return last === index
     ? matchesParam(param, segments[index]!)
-    : segments[last]!.endsWith(param.after) && startsWith(segments[index]!, param.before)
+    : segments[last]!.endsWith(param.after) && segments[index]!.lastIndexOf(param.before, 0) === 0
 }
 
 function toParams<T>(route: Route<T>, segments: readonly string[]): Record<string, string> {
