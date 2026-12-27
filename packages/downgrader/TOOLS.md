@@ -227,6 +227,7 @@ We tried 7.29.
 - Does not compile a union with a list or map of nullable strings, such as `z.union([z.string(), z.array(z.string().nullable())])`, from 3.1 too.
 - Does not compile an array item or map value that is a nullable named union with a `discriminator`, which oRPC does not write. From 3.1 it does. A `type: "object"` on the union helps, but then `typescript-fetch` does not compile it.
 - Does not compile two named enums that share a value, from 3.1 too. Pass `enumClassPrefix=true`.
+- Leaves out a required property of any value that is null, such as `z.unknown()`, from 3.1 too. So it does with `z.json()`, which it sends from 3.1.
 
 **`java`:**
 
