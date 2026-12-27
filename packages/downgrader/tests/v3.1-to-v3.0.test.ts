@@ -1759,6 +1759,15 @@ describe('downgradeSchemaV31ToV30', () => {
             b: { $ref: '#/properties/a/allOf/0' },
           },
         },
+        {
+          type: 'object',
+          properties: {
+            a: {
+              allOf: [{ oneOf: [{ type: 'string' }, { type: 'integer' }] }, { minLength: 1 }],
+            },
+            b: { $ref: '#/properties/a/allOf/1' },
+          },
+        },
       ]
       for (const schema of kept) {
         expect(downgradeSchemaV31ToV30(schema)).toStrictEqual(schema)
@@ -2106,6 +2115,12 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({ additionalProperties: false, anyOf: [open, { type: 'null' }] }),
       ).toEqual({ additionalProperties: false, oneOf: [open, onlyNull] })
+      const required: OpenAPIV3_1.SchemaObject = { type: 'object', required: ['b'] }
+      for (const beside of [{ properties }, { additionalProperties: false }]) {
+        expect(downgradeSchemaV31ToV30({ ...beside, anyOf: [required, { type: 'null' }] })).toEqual(
+          { ...beside, ...required, nullable: true },
+        )
+      }
       expect(
         downgradeSchemaV31ToV30({
           anyOf: [{ type: 'string', not: { minLength: 9 } }, { type: 'null' }],
