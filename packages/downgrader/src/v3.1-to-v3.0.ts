@@ -2450,6 +2450,21 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
       allOf.forEach((member) => members.add(member))
     }
   }
+  // A union that holds such a place, as one that describes itself in a branch,
+  // is not copied, since the copy could miss what goes there.
+  for (const [schema, union] of copies) {
+    const parts = new Set<unknown>([union])
+    for (const part of parts) {
+      if (copies.has(part as Record<string, unknown>)) {
+        copies.delete(schema)
+        members.add((schema.allOf as unknown[])[0])
+        break
+      }
+      if (typeof part === 'object' && part !== null) {
+        Object.values(part).forEach((item) => parts.add(item))
+      }
+    }
+  }
   for (const member of members) {
     const ref = isRecord(member) ? getRef(member) : undefined
     if (ref !== undefined) {
