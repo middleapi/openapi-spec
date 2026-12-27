@@ -1326,6 +1326,11 @@ describe('downgradeSchemaV31ToV30', () => {
         type: 'string',
         nullable: true,
       })
+      // Read to the letter, it matches nothing, so a `not` over it accepts everything.
+      expect(downgradeSchemaV31ToV30({ not: { type: 'string', oneOf: [] } })).toEqual({})
+      expect(
+        downgradeSchemaV31ToV30({ oneOf: [{ maxLength: 5, anyOf: [] }, { type: 'string' }] }),
+      ).toEqual({ anyOf: [{ maxLength: 5 }, { type: 'string' }] })
     })
 
     it('drops an integer beside a number in an anyOf, as Pydantic writes int | float', () => {

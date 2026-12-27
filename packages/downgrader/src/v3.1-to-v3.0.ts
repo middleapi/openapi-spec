@@ -2640,6 +2640,8 @@ function finishSchema(
       loosen(out, schema, ctx)) ||
     lost ||
     constOutsideEnum ||
+    isEmptyList(schema.oneOf) ||
+    isEmptyList(schema.anyOf) ||
     (hasOneWay && requiresOneWay(schema, ctx))
   // Written 3.0-style in a 3.1 document, `nullable` can only mean what it means
   // in 3.0.
