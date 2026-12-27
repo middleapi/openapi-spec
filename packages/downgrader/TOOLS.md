@@ -168,7 +168,7 @@ We tried 7.29.
 - `rust` and `spring` do not compile a required nullable one, and `rust-axum` none that is nullable and has a `pattern`.
 - `kotlin` with `kotlinx_serialization` reads it as an array of numbers.
 - `python` types it as `bytes | str`, but fails to send `bytes`. Give it the base64 string.
-- `java` with `native`, and `csharp`, do not compile a union with one.
+- `csharp` does not compile a union with one. From 3.1 it does.
 
 **Several clients:**
 
@@ -184,7 +184,7 @@ We tried 7.29.
 - `go`, `java` and `typescript-fetch` do not compile a `multipart/form-data` response, as oRPC 2.0 writes an object with a file, from 3.1 too. Pass `--global-property skipFormModel=false`.
 - `rust`, `swift6`, `kotlin` and the TypeScript clients write an `anyOf` of objects, such as `z.union([Cat, Dog])`, as one class with the fields of every branch, so `rust` rejects every value. So they do from 3.1. `z.discriminatedUnion()` writes a `oneOf`, which all but `kotlin` read as `Cat | Dog`. They read any other union with an object that stays an `anyOf` as that object too, such as `z.union([Pet, z.iso.date()])`, so a date becomes `{}` in `typescript-fetch`.
 - `typescript-fetch` does not compile most tagged unions that are an `anyOf`, and `rust` none without a `mapping`, from 3.1 too. With one, `rust` requires the fields of all branches. A `oneOf` becomes an `anyOf` if a branch loses a condition, such as the order of a tuple or a required `readOnly` property, and the tag is optional, as Pydantic's `kind: Literal["cat"] = "cat"` is, or any string, as springdoc and drf-spectacular write one. With a required tag that is a literal, such as `ChoiceField(choices=["cat"])` in Django, it stays a `oneOf`.
-- `rust`, `swift6`, `kotlin` and the TypeScript clients write a union of only strings or only numbers, such as `z.url().or(z.literal(""))` or `z.union([z.ipv4(), z.ipv6()])`, as an empty class, so `swift6` loses the value, and `rust` and `kotlin` reject it. So they do from 3.1. `z.url().or(z.literal("")).meta({ type: "string", anyOf: undefined })` helps, but leaves only `type: "string"`.
+- `rust`, `swift6`, `kotlin` and the TypeScript clients write a union of only strings or only numbers, such as `z.url().or(z.literal(""))`, `z.union([z.ipv4(), z.ipv6()])`, or ArkType 2's `string.uuid`, as an empty class, so `swift6` loses the value, and `rust` and `kotlin` reject it. So they do from 3.1. `z.url().or(z.literal("")).meta({ type: "string", anyOf: undefined })` helps, but leaves only `type: "string"`.
 - Most clients name the model of a union after its `title`. With a space in it, as in the `Pet Food` that Pydantic gives a property `pet_food: PetFood | str`, it replaces a component `PetFood`, from 3.1 too, and `typescript-fetch` does not compile. Another `title` helps.
 - `php` reads a value of a union other than of objects, such as `z.union([z.string(), z.number()])`, as an empty object, and `dart` does not compile a union without an object, both from 3.1 too.
 - `csharp` does not compile a `date` or `date-time` with a `pattern`, as Zod writes `z.iso.date()` and `z.iso.datetime()`, `php` rejects every value of one, and `ruby` throws on one, from 3.1 too.
@@ -198,7 +198,8 @@ We tried 7.29.
 
 - Does not compile a union with an `enum` in a branch.
 - Does not compile a union of two arrays or two maps, such as `z.union([z.array(z.string()), z.array(z.number())])`, from 3.1 too.
-- Does not compile a union of a file and an object, or of a file and another string, such as `z.union([z.file(), z.url()])`. From 3.1 it compiles only the first.
+- Does not compile a union of two strings, such as `z.union([z.ipv4(), z.ipv6()])` or `z.union([z.file(), z.url()])`, from 3.1 too.
+- Does not compile an array item or map value that is a nullable discriminated union, or a nullable union as the `.catchall()` of an object with properties. From 3.1 it does.
 - Does not compile `z.float32()`, from 3.1 too, as it writes the limits as a `decimal`.
 - Sends the C# names of an enum in an array or map, such as `Cat` for `"cat"` or `NUMBER_1` for `1`, and throws on a value that is no C# name, such as `"a-b"`. So it does from 3.1.
 - Throws on null in an array or map of numbers, booleans, dates or an enum, such as `z.array(z.number().nullable())`, from 3.1 too.
