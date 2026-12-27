@@ -434,7 +434,7 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
   const at = node.literals?.indexOf(segment) ?? -1
   let route = at === -1 ? undefined : find(node.literalNodes![at]!, segments, index + 1)
 
-  if (node.params) {
+  if (!route && node.params) {
     for (const param of node.params) {
       if (!route && matchesParam(param, segment)) {
         route = find(param.node, segments, index + 1)
@@ -442,7 +442,7 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
     }
   }
 
-  if (node.catchAlls) {
+  if (!route && node.catchAlls) {
     for (const catchAll of node.catchAlls) {
       if (!route && matchesCatchAll(catchAll, segments, index)) {
         route = catchAll
