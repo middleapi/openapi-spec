@@ -124,6 +124,7 @@ describe('createPrefixMatcher', () => {
       '/%257Bid%257D': false,
       '/1': false,
     })
+    expectPrefix('/a/%7Bid%7D', { '/%61/{id}': true, '/%61/1': false })
     expectPrefix('/v1^beta', {
       '/v1^beta/info': true,
       '/v1%5Ebeta/info': true,

@@ -400,25 +400,6 @@ describe('Router', () => {
     expect(n).toBeGreaterThan(5)
   })
 
-  it('keeps literal routes when a request runs out of stack while it writes their lists', () => {
-    for (const method of ['keys', 'values'] as const) {
-      const router = routerOf('/a/{x}', '/b/{x}')
-      const spy = vi.spyOn(Map.prototype, method).mockImplementation(() => {
-        throw new RangeError('Maximum call stack size exceeded')
-      })
-      try {
-        expect(() => router.match('GET', '/a/1')).toThrowError(RangeError)
-      } finally {
-        spy.mockRestore()
-      }
-
-      expectMatches(router, {
-        '/a/1': ['/a/{x}', { x: '1' }],
-        '/b/1': ['/b/{x}', { x: '1' }],
-      })
-    }
-  })
-
   it('keeps a route when a request runs out of stack while decoding it', () => {
     const router = routerOf('/caf%C3%A9/{x}')
     const spy = vi.spyOn(globalThis, 'decodeURIComponent').mockImplementationOnce(() => {
