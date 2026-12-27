@@ -2447,8 +2447,12 @@ function exclusiveType(branch: unknown, ctx: Context): unknown {
 // copy of the `oneOf` instead, also of one in the input. So does one that may be
 // null in an array or map, where `typescript-fetch` does not compile the pair, and
 // OpenAPI Generator's C# client may read a string as null. Not in a property, where
-// `typescript-fetch` reads it, and Kiota reads a copy as only its first type.
-function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context): void {
+// `typescript-fetch` reads it, and Kiota reads a copy as only its first type. Returns
+// each such place with its union.
+function namedOneOf(
+  schemas: Map<object, Record<string, unknown>>,
+  ctx: Context,
+): Map<Record<string, unknown>, Record<string, unknown>> {
   for (const [input, { anyOf, oneOf }] of schemas) {
     const branches = anyOf ?? oneOf
     if (
@@ -2459,11 +2463,11 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
       schemas.delete(input)
     }
   }
+  const copies = new Map<Record<string, unknown>, Record<string, unknown>>()
   if (schemas.size === 0) {
-    return
+    return copies
   }
   // `members` gets what the `$ref`s in it lead to while it is read.
-  const copies = new Map<Record<string, unknown>, Record<string, unknown>>()
   const members = new Set<unknown>()
   for (const { schema, input } of composed) {
     const key = schema.allOf ? 'allOf' : schema.oneOf ? 'oneOf' : 'anyOf'
@@ -2519,6 +2523,11 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
       oneOf.unshift(...oneOf.splice(first, 1))
     }
   }
+  return copies
+}
+
+// Puts a copy of each union in its places, once all that it holds is settled.
+function copyUnions(copies: Map<Record<string, unknown>, Record<string, unknown>>): void {
   for (const [schema, union] of copies) {
     if (Array.isArray(union.oneOf)) {
       const pair = schema.oneOf ?? schema.anyOf
@@ -3560,7 +3569,7 @@ function holds(value: unknown, test: (part: unknown) => boolean): boolean {
 
 // Finishes the unions and `allOf`s once the whole input is converted, since only
 // then is it known which of them a `$ref` points to, or into.
-function finishUnions(ctx: Context): void {
+function finishUnions(ctx: Context): ReturnType<typeof namedOneOf> {
   // Unions that a `$ref` points to.
   const named = new Map<object, Record<string, unknown>>()
   // Each `allOf` that holds a union.
@@ -3668,7 +3677,7 @@ function finishUnions(ctx: Context): void {
       joinChecks(schema)
     }
   }
-  namedOneOf(named, ctx)
+  return namedOneOf(named, ctx)
 }
 
 // Moves a union that only tells which `properties` are required together into
@@ -3702,7 +3711,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         refTargets.add(pair)
       }
     }
-    finishUnions(ctx)
+    const copies = finishUnions(ctx)
     // OpenAPI Generator writes an enum of only null as code that does not compile
     // in Java, C#, and Rust, and its TypeScript client stops at one, so a property
     // or component that only null matches rules out both booleans instead. Its
@@ -3728,6 +3737,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
       }
     }
     unsettled.forEach(settle)
+    copyUnions(copies)
     // A loop of such `$ref`s, which in 3.1 admits only null, would match
     // nothing, so each keeps its pair.
     const outCtx = createContext(out)

@@ -5819,6 +5819,30 @@ describe('downgradeSchemaV31ToV30', () => {
       )
     })
 
+    it('copies a named union only once all in it is finished', () => {
+      const none = { type: 'null' } as const
+      const thing = {
+        type: 'object',
+        properties: { none, text: { type: 'string', default: null } },
+      } as OpenAPIV3_1.SchemaObject
+      const ref = { $ref: '#/components/schemas/Value' }
+      const { Value, Use, List } = convert({
+        components: {
+          schemas: {
+            Value: { anyOf: [{ type: 'string' }, thing] },
+            Use: { type: 'object', properties: { a: { ...ref, description: 'd' } } },
+            List: { type: 'array', items: { anyOf: [ref, none] } },
+          },
+        },
+      }).components!.schemas as any
+      expect(Value.oneOf[1].properties).toEqual({
+        none: { type: 'boolean', nullable: true, not: { enum: [true, false] }, example: null },
+        text: { type: 'string' },
+      })
+      expect(Use.properties.a).toEqual({ description: 'd', ...Value })
+      expect(List.items).toEqual({ oneOf: [...Value.oneOf, onlyNull] })
+    })
+
     it('joins a named union with a union that holds a $ref to it', () => {
       const text: OpenAPIV3_1.SchemaObject = { type: 'string' }
       const number: OpenAPIV3_1.SchemaObject = { type: 'number' }
