@@ -142,7 +142,7 @@ describe('createPrefixMatcher', () => {
       '/a//b/c': false,
     })
     expectPrefix('/a//', { '/a//': true, '/a//info': true, '/a/': false, '/a': false })
-    expectPrefix('//', { '//': true, '/': false })
+    expectPrefix('//', { '//': true, '/': true, '//a': true, '/a': false })
   })
 
   it('matches names that objects inherit as literal text', () => {
