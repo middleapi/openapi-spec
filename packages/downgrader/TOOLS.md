@@ -249,6 +249,12 @@ We tried 7.29.
 
 - Reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one.
 
+**`python-fastapi`:**
+
+- Answers 422 to every value of a union of types, such as `z.union([z.string(), z.number()])`, and 500 to a `z.xor()` of objects, from 3.1 too. It also answers 422 to every tuple of several types, which it reads from 3.1.
+- Answers 500 to every array or map of a nullable `$ref` to an object, such as `z.array(User.nullable())`, which it reads from 3.1. Without an `id` on the object, it reads them.
+- Answers 500 to every `z.uuid()`, `z.iso.date()` and `z.iso.datetime()`, as it checks their `pattern` on an object, and imports a class that does not exist for a `z.looseObject()`, from 3.1 too.
+
 **`ruby`:**
 
 - Reads null in an array or map of strings, numbers or booleans, such as `z.array(z.string().nullable())`, as `""`, `0` or `false`, from 3.1 too.
