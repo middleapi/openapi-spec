@@ -370,9 +370,7 @@ function toSegment(text: string, index: number): Pattern {
   // The number sorts the param with more literal text first, as it always has
   // 10 digits, and JSON keeps one key from being the start of another.
   const key =
-    before || after || catchAll
-      ? 9e9 - before.length - after.length + JSON.stringify([before, after])
-      : 'a'
+    before || after ? 9e9 - (before + after).length + JSON.stringify([before, after]) : 'a'
   const name = parts[3]!
   return { name, index, catchAll, inherited: name in {}, before, after, key }
 }
