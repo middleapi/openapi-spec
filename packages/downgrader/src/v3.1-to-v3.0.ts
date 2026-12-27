@@ -197,6 +197,8 @@ const TYPE_KEYWORDS = new Map([
   ['object', ['additionalProperties', 'maxProperties', 'minProperties', 'properties', 'required']],
   ['string', ['maxLength', 'minLength', 'pattern']],
 ])
+// What `convertType` moves into the branches of a `type` list.
+const MOVED_KEYWORDS = new Set(['enum', ...TYPE_KEYWORDS.values()].flat())
 
 // What a member of an `allOf` can hold for `joinChecks`, besides annotations. Null passes each.
 const CHECKS = new Set([
@@ -1215,9 +1217,8 @@ function convertType(out: Record<string, unknown>, type: 'null' | string[]): voi
       }),
       ...(nullable ? [onlyNull()] : []),
     ])
-    // Deleting a key slows an object down, also one that it lacks.
-    for (const key of ['enum', ...TYPE_KEYWORDS.values()].flat()) {
-      if (out[key] !== undefined) {
+    for (const key in out) {
+      if (MOVED_KEYWORDS.has(key)) {
         delete out[key]
       }
     }
@@ -1288,6 +1289,9 @@ function canJoin(
   )
 }
 
+// A value read before `isRecord`, whose check costs more, as `getRef` does.
+type Unchecked = Record<string, unknown> | null | undefined
+
 // Only null matches the branch, as `{ type: "null" }` becomes, and its other
 // keywords repeat the schema around it, or only document null, as Lithic and
 // Mailgun write a `description` of the null case.
@@ -1296,8 +1300,8 @@ function isNullBranch(
   out: Record<string, unknown>,
 ): value is Record<string, unknown> {
   return (
+    (value as Unchecked)?.nullable === true &&
     isRecord(value) &&
-    value.nullable === true &&
     isOnlyNull(value.enum) &&
     Object.keys(value).every(
       (name) =>
@@ -1646,11 +1650,15 @@ function takesWholeType(
 }
 
 function isPlain(branch: unknown, type: string): boolean {
-  return isRecord(branch) && branch.type === type && hasOnly(branch, (key) => key === 'type')
+  return (
+    (branch as Unchecked)?.type === type &&
+    isRecord(branch) &&
+    hasOnly(branch, (key) => key === 'type')
+  )
 }
 
 function matchesNothing(branch: unknown): boolean {
-  return isRecord(branch) && isEmptyRecord(branch.not)
+  return isEmptyRecord((branch as Unchecked)?.not) && isRecord(branch)
 }
 
 // The member of a branch that is an `allOf` of one, as a described `$ref`
