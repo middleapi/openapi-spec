@@ -429,8 +429,9 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 
 ### Validators that coerce
 
-- Prism, express-openapi-validator and openapi-backend coerce parameters, and Fastify and Ruby's committee with openapi_parser before 2.8 bodies too, to each branch's `type`. So `1` or `"1"` matches two branches of the `oneOf` that `string | number` becomes, and is rejected.
+- Prism, express-openapi-validator, openapi-backend and exegesis coerce parameters, and Fastify and Ruby's committee with openapi_parser before 2.8 bodies too, to each branch's `type`. So `1` or `"1"` matches two branches of the `oneOf` that `string | number` becomes, and is rejected.
 - Fastify also wraps a value in an array, so `string | string[]` rejects a single value and an array of one. It coerces in place, so a number in Effect's `Schema.Number` arrives as a string, and 0 and 1 in a nullable `$ref` to a number as booleans. It rejects null in a nullable `$ref` to a string, an array or an enum of numbers, and in a nullable union of types with a string or an array. A nullable `$ref` to a string also rejects an empty one.
+- exegesis wraps a parameter in an array too, so `string | string[]` rejects a single value.
 - fast-json-stringify, which writes Fastify's responses, stops at a nullable union of objects, such as `z.union([A, B]).nullable()`: `Failed to merge "type" keyword schemas`.
 - PHP's `league/openapi-psr7-validator` 0.24 and Ruby's openapi_first 4.6 read a parameter with a `oneOf` as a string. So they reject a number or boolean where the union has no string, such as in a nullable `$ref` to a number, also from 3.1.
 - Atlassian's openapi-request-validator 3.0 for Java (once swagger-request-validator) reads a parameter without a `type`, so every `oneOf`, as JSON. So it rejects a plain string for `string | number` or a nullable `$ref` to a string. From 3.1 it takes one only where the `type` is a list.
