@@ -271,7 +271,7 @@ Unions that become another schema:
 Its branches:
 
 - One that matches nothing, such as the `{ not: {} }` that Zod writes for `undefined`, is dropped, unless no other is left.
-- Neighbors in an `anyOf` that become equal are kept once, unless they hold other schemas or a list. A plain `"integer"` beside a plain `"number"` goes too, since every integer is a number.
+- Neighbors in an `anyOf` that become equal are kept once, unless they hold other schemas or a list. So are those of only a `type` or a `$ref` further apart, as in `z.tuple([z.string(), z.union([z.number(), z.string()])])`. A plain `"integer"` beside a plain `"number"` goes too, since every integer is a number.
 - An `anyOf`, a `type` list, or a nullable `$ref` that is a branch of an `anyOf`, as for `a.or(b).or(c)`, gives way to its own branches, unless it adds other keywords.
 - A nullable one in an `anyOf`, as for `a.nullable().or(b)`, gives its null a branch of its own. Null goes last, since some tools take the first branch as the example or the type.
 - Those of a `type` list take the keywords that belong to their type, such as `items` for `"array"` and `pattern` for `"string"`. `format` stays beside them, and one such as `int64` is also written in the number branch.
