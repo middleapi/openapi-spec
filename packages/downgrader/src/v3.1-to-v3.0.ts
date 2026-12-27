@@ -2415,22 +2415,14 @@ function exclusiveType(branch: unknown, ctx: Context): unknown {
 // The same for a union that a `$ref` points to, as Zod writes a named one, which
 // OpenAPI Generator writes as an empty class in TypeScript, Rust and Swift. It
 // stays where the `oneOf` makes a client that does not compile: in NSwag when an
-// `allOf` holds a `$ref` to it, as a `$ref` with siblings becomes, or when its
-// first branch is an array or has an `enum` or `allOf`, and in `typescript-fetch`
-// when a branch is not safe.
+// `allOf` holds a `$ref` to it, as a `$ref` with siblings becomes, or when it has
+// no plain branch to go first, and in `typescript-fetch` when a branch is not safe.
 function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context): void {
   for (const [input, { anyOf }] of schemas) {
-    const first =
-      Array.isArray(anyOf) && anyOf.every((branch) => isSafeBranch(branch, ctx))
-        ? throughRef(anyOf[0], ctx)
-        : undefined
     if (
-      !isRecord(first) ||
-      !ONE_OF_TYPES.has(first.type as string) ||
-      first.type === 'array' ||
-      first.enum !== undefined ||
-      first.const !== undefined ||
-      first.allOf !== undefined
+      !Array.isArray(anyOf) ||
+      !anyOf.every((branch) => isSafeBranch(branch, ctx)) ||
+      !anyOf.some((branch) => isPlainScalar(branch, ctx))
     ) {
       schemas.delete(input)
     }
@@ -2449,7 +2441,27 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
       schemas.delete(nullPairs.get(target) ?? target)
     }
   }
-  schemas.forEach((schema) => scalarOneOf(schema, ctx))
+  for (const schema of schemas.values()) {
+    scalarOneOf(schema, ctx)
+    if (exclusiveUnions.has(schema)) {
+      const oneOf = schema.oneOf as unknown[]
+      const first = oneOf.findIndex((branch) => isPlainScalar(branch, ctx))
+      oneOf.unshift(...oneOf.splice(first, 1))
+    }
+  }
+}
+
+// Whether NSwag defines the type of a named `oneOf` with this branch first.
+function isPlainScalar(branch: unknown, ctx: Context): boolean {
+  const target = throughRef(branch, ctx)
+  return (
+    isRecord(target) &&
+    target.type !== 'array' &&
+    ONE_OF_TYPES.has(target.type as string) &&
+    target.enum === undefined &&
+    target.const === undefined &&
+    target.allOf === undefined
+  )
 }
 
 // Whether `typescript-fetch` compiles a `oneOf` with this branch beside others,
