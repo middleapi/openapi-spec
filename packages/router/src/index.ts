@@ -181,7 +181,7 @@ export class Router<T> {
       return undefined
     }
 
-    const segments = split(pathname, pathname.includes('%'))
+    const segments = pathname.includes('%') ? split(pathname).map(decode) : split(pathname)
     const found = find(root, segments, 0)
     return found && { data: found.data, params: found.params && toParams(found, segments) }
   }
@@ -229,7 +229,7 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   // The prefix's first segments that read the same decoded, none of them a param
   // or empty, so a path without a `%` has to start with them.
   const text = /^(?:\/[^/%{]+(?![^/]))*/.exec(prefix)![0]
-  const head = split(prefix, false).map(toSegment)
+  const head = split(prefix).map(toSegment)
 
   // oRPC tests each pending lazy router's prefix on every request, so the cheap
   // checks come first.
@@ -239,13 +239,13 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
 
 /** Whether the first segments of `pathname` match those in `head`. */
 function matchesHead(head: readonly Pattern[], pathname: string): boolean {
-  const segments = split(pathname, true, head.length)
+  const segments = split(pathname, head.length)
   for (let i = 0; i < head.length; i++) {
     const expected = head[i]!
     if (typeof expected !== 'string' && expected.catchAll) {
       return true
     }
-    if (i >= segments.length || !matchesPattern(expected, segments[i]!)) {
+    if (i >= segments.length || !matchesPattern(expected, decode(segments[i]!))) {
       return false
     }
   }
@@ -317,7 +317,7 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
  * the code V8 compiles for a cold start's first request.
  */
 function addCatchAll<T>(node: Node<T>, route: Route<T>, param: RouteParam): void {
-  const texts = split(route.path, false)
+  const texts = split(route.path)
   const patterns: [RouteParam, ...Pattern[]] = [param]
   let key = (param.after ? ':' : 'b') + param.key
   for (let i = param.index + 1; i < texts.length; i++) {
@@ -395,11 +395,11 @@ function matchesPattern(expected: Pattern, segment: string): boolean {
 }
 
 /**
- * Splits a path into at most `limit` segments, with none for a trailing slash,
- * and decodes each if `encoded`. A loop is faster than `path.split('/')`, which
- * V8 makes cheap only for strings it has interned, unlike request paths.
+ * Splits a path into at most `limit` segments, with none for a trailing slash.
+ * A loop is faster than `path.split('/')`, which V8 makes cheap only for strings
+ * it has interned, unlike request paths.
  */
-function split(path: string, encoded: boolean, limit = Infinity): string[] {
+function split(path: string, limit = Infinity): string[] {
   const segments: string[] = []
   let start = 1
   while (start < path.length && segments.length < limit) {
@@ -408,9 +408,8 @@ function split(path: string, encoded: boolean, limit = Infinity): string[] {
       end = path.length
     }
 
-    const text = path.slice(start, end)
     // On its own line, as V8 then inlines the `push`.
-    const segment = encoded ? decode(text) : text
+    const segment = path.slice(start, end)
     segments.push(segment)
     start = end + 1
   }
