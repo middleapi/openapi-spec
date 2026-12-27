@@ -2358,7 +2358,7 @@ function scalarOneOf(out: Record<string, unknown>, ctx: Context, isNearList = fa
   // then matches two branches. Not beside a list, since the Rust client does not
   // compile a `oneOf` with a list of anything, nor in one, as `string | (string |
   // object)[]`, where `typescript-fetch` does not compile a `oneOf`.
-  const takesAny = !isNearList && !members.some((member) => isList(throughRef(member, ctx)))
+  const takesAny = !isNearList && !members.some((member) => isArraySchema(throughRef(member, ctx)))
   // Effect writes null twice for a nullish value, which the `oneOf` takes
   // once, since null would match both.
   const oneOf: unknown[] = []
@@ -3447,7 +3447,7 @@ function copyTargets(inputs: unknown, ctx: Context): void {
   }
 }
 
-function isList(schema: unknown): boolean {
+function isArraySchema(schema: unknown): boolean {
   return isRecord(schema) && schema.type === 'array'
 }
 
@@ -3462,7 +3462,7 @@ function finishUnions(ctx: Context): void {
   const nearList = new Set<unknown>()
   for (const { schema, key } of composed) {
     const branches = (schema[key] as unknown[]).filter((branch) => !isNullBranch(branch, schema))
-    if (branches.length > 1 && branches.some(isList)) {
+    if (branches.length > 1 && branches.some(isArraySchema)) {
       for (const branch of branches as Record<string, unknown>[]) {
         nearList.add(branch).add(branch.items)
       }
