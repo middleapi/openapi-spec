@@ -2326,7 +2326,7 @@ const MAP_TYPES = new Set(['boolean', 'integer', 'string'])
 // `anyOf`, ArkType, Valibot and Pydantic as an `anyOf`, also with an array, as for
 // `string | string[]`, and Effect a number as an `anyOf` of it and the strings it
 // writes for NaN and the infinities.
-function scalarOneOf(out: Record<string, unknown>, ctx: Context, isListed = false): void {
+function scalarOneOf(out: Record<string, unknown>, ctx: Context, isNearList = false): void {
   const branches = out.anyOf
   // NSwag reads an `enum` beside an `anyOf` only.
   if (!Array.isArray(branches) || out.oneOf !== undefined || out.enum !== undefined) {
@@ -2358,12 +2358,7 @@ function scalarOneOf(out: Record<string, unknown>, ctx: Context, isListed = fals
   // then matches two branches. Not beside a list, since the Rust client does not
   // compile a `oneOf` with a list of anything, nor in one, as `string | (string |
   // object)[]`, where `typescript-fetch` does not compile a `oneOf`.
-  const takesAny =
-    !isListed &&
-    !members.some(
-      (member) =>
-        (throughRef(member, ctx) as Record<string, unknown> | undefined)?.type === 'array',
-    )
+  const takesAny = !isNearList && !members.some((member) => isList(throughRef(member, ctx)))
   // Effect writes null twice for a nullish value, which the `oneOf` takes
   // once, since null would match both.
   const oneOf: unknown[] = []
@@ -3452,6 +3447,10 @@ function copyTargets(inputs: unknown, ctx: Context): void {
   }
 }
 
+function isList(schema: unknown): boolean {
+  return isRecord(schema) && schema.type === 'array'
+}
+
 // Finishes the unions and `allOf`s once the whole input is converted, since only
 // then is it known which of them a `$ref` points to, or into.
 function finishUnions(ctx: Context): void {
@@ -3459,12 +3458,13 @@ function finishUnions(ctx: Context): void {
   const named = new Map<object, Record<string, unknown>>()
   // Each `allOf` that holds a union.
   const late = new Set<unknown>()
-  // The items of each list in a union.
-  const listed = new Set<unknown>()
+  // The branches of each union with a list, and what the list holds.
+  const nearList = new Set<unknown>()
   for (const { schema, key } of composed) {
-    for (const branch of schema[key] as unknown[]) {
-      if (isRecord(branch) && branch.type === 'array') {
-        listed.add(branch.items)
+    const branches = (schema[key] as unknown[]).filter((branch) => !isNullBranch(branch, schema))
+    if (branches.length > 1 && branches.some(isList)) {
+      for (const branch of branches as Record<string, unknown>[]) {
+        nearList.add(branch).add(branch.items)
       }
     }
   }
@@ -3511,7 +3511,7 @@ function finishUnions(ctx: Context): void {
       if (isTarget) {
         named.set(input, schema)
       } else {
-        scalarOneOf(schema, ctx, listed.has(schema))
+        scalarOneOf(schema, ctx, nearList.has(schema))
       }
     }
   }
