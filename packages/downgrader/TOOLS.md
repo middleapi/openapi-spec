@@ -256,6 +256,11 @@ We tried 7.29.
 - Does not compile a union with a list of maps, dates, UUIDs or anything, such as `z.union([z.string(), z.array(z.any())])`. From 3.1 it compiles, but the union is an empty struct that rejects every value. A `title` on the list helps, such as `z.array(z.any()).meta({ title: "Items" })`.
 - Rejects every value of a number literal in a property, such as `z.literal(5)`, and null in an array or map, such as `z.array(z.string().nullable())`, from 3.1 too.
 
+**`spring`:**
+
+- Reads no union of types, such as `z.union([z.string(), z.number()])`, from 3.1 too, and unions of objects only with a `discriminator`.
+- Throws on every array or map of a nullable `$ref` to an object, such as `z.array(User.nullable())`, and does not compile one of a union with a `discriminator`. From 3.1 it reads both. Without an `id` on the object, it reads the array. `useOneOfInterfaces=false` helps too, but then it reads no union with a `discriminator`.
+
 **`swift6`:**
 
 - Does not compile a union with a map of strings or of anything, or a list of such maps, such as `z.union([z.string(), z.record(z.string(), z.any())])`. From 3.1 it compiles, but the union is an empty struct. An `id` on the map and `--generate-alias-as-model` help.
