@@ -2235,7 +2235,7 @@ describe('downgradeSchemaV31ToV30', () => {
       // msgspec writes an `Enum` with no `type`.
       expect(pet({ enum: ['a', 1] })).toEqual({ oneOf: [ref, onlyNull] })
       expect(pet({ const: 'a' })).toEqual({ oneOf: [ref, onlyNull] })
-      expect(pet({ enum: ['a', null] })).toEqual({ anyOf: [ref, onlyNull] })
+      expect(pet({ enum: ['a', null] })).toEqual(ref)
       expect(pet({ const: null })).toEqual({ anyOf: [ref, onlyNull] })
       // 3.0 writes the `const` in place of the `enum`, so null passes it there.
       expect(pet({ enum: ['a'], const: null })).toEqual({ anyOf: [ref, onlyNull] })
@@ -2399,6 +2399,9 @@ describe('downgradeSchemaV31ToV30', () => {
       // ASP.NET writes some base classes as a tag alone.
       expect(convertPair({ discriminator: { propertyName: '$type' } }, [])).toEqual(ref)
       expect(convertPair({ type: ['string', 'null'], format: 'binary' }, [])).toEqual(ref)
+      // It writes a nullable enum of strings without a `type`.
+      expect(convertPair({ enum: ['On', 'Off', null] }, [])).toEqual(ref)
+      expect(convertPair({ enum: ['On', 'Off'] }, [])).toEqual({ oneOf: [ref, onlyNull] })
       expect(convertPair({ type: ['object', 'null'] }, [{ type: 'string' }])).toEqual({
         anyOf: [ref, { type: 'string' }, onlyNull],
       })
@@ -2418,6 +2421,9 @@ describe('downgradeSchemaV31ToV30', () => {
       // OpenStack writes null alone in a list too.
       expect(
         downgradeSchemaV31ToV30({ not: { oneOf: [{ type: ['null'] }, { type: 'string' }] } }),
+      ).toEqual({ not: { type: 'string', nullable: true } })
+      expect(
+        downgradeSchemaV31ToV30({ not: { oneOf: [{ enum: [null] }, { type: 'string' }] } }),
       ).toEqual({ not: { type: 'string', nullable: true } })
     })
 

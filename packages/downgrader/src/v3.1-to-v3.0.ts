@@ -1319,12 +1319,17 @@ function isNullBranch(
   )
 }
 
-// A 3.1 `type` that names `"null"`, with nothing beside it that null could fail.
-// An `enum` that lacks null gets it.
+// A 3.1 `type` that names `"null"`, or an `enum` of null and more without a
+// `type`, as ASP.NET writes a nullable one, with nothing beside it that null
+// could fail. An `enum` beside such a `type` that lacks null gets it.
 function acceptsNull(schema: unknown): boolean {
   return (
     isRecord(schema) &&
-    hasType(schema.type, 'null') &&
+    (hasType(schema.type, 'null') ||
+      (schema.type === undefined &&
+        Array.isArray(schema.enum) &&
+        schema.enum.length > 1 &&
+        schema.enum.includes(null))) &&
     schema.const === undefined &&
     !NOT_NULLABLE_KEYWORDS.some((name) => name !== 'enum' && schema[name] !== undefined)
   )
