@@ -61,9 +61,10 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // Assigning `__proto__` would set the prototype instead of adding a key, and
-// `constructor` would throw once an app froze `Object.prototype`.
+// `constructor` would throw once an app froze `Object.prototype`. `target`
+// inherits only from there, but asking it instead is slower in Bun.
 function setOwn(target: Record<string, unknown>, key: string, value: unknown): void {
-  if (key in target) {
+  if (key in Object.prototype) {
     Object.defineProperty(target, key, {
       configurable: true,
       enumerable: true,
