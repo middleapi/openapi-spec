@@ -4588,7 +4588,7 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(copied.PetIds.items).not.toBe(copied.Ids.items)
     })
 
-    it('keeps the $ref of such a component to an object, an enum, or a schema with the same keyword', () => {
+    it('keeps the $ref of such a component to an object or enum, beside the same keyword, or if another $ref points to it', () => {
       const refTo = (name: string) => ({ $ref: `#/components/schemas/${name}` })
       const schemas: Record<string, OpenAPIV3_1.SchemaObject> = {
         Pet: { type: 'object', properties: { name: { type: 'string' } } },
@@ -4597,6 +4597,9 @@ describe('downgradeSchemaV31ToV30', () => {
         PetKind: { ...refTo('Kind'), description: 'The kind of a pet' },
         Name: { type: 'string', maxLength: 9 },
         ShortName: { ...refTo('Name'), maxLength: 5 },
+        // `PetName` holds what another `$ref` points to.
+        PetName: { allOf: [refTo('Name')], description: 'A name' },
+        OwnerName: refTo('PetName/allOf/0'),
       }
       expect(convert({ components: { schemas } }).components?.schemas).toEqual({
         ...schemas,

@@ -3307,10 +3307,15 @@ function settle(schema: Record<string, unknown>): void {
 // OpenAPI Generator reads a component that only adds to a `$ref` to a string,
 // number, boolean or array, such as a described id of another id, as anything. So
 // it becomes a copy of that. Two enums with the same values break its Go client.
-function copyTargets(ctx: Context): void {
+function copyTargets(inputs: unknown, ctx: Context): void {
   const schemas = resolvePointer('#/components/schemas', ctx)
-  for (const schema of isRecord(schemas) ? Object.values(schemas) : []) {
-    if (!isRecord(schema) || !Array.isArray(schema.allOf) || schema.allOf.length !== 1) {
+  for (const [name, schema] of isRecord(schemas) ? Object.entries(schemas) : []) {
+    if (
+      !isRecord(schema) ||
+      !Array.isArray(schema.allOf) ||
+      schema.allOf.length !== 1 ||
+      branchTargets.has((inputs as Record<string, object>)[name]!)
+    ) {
       continue
     }
     const target = throughRef(schema.allOf[0], ctx)
@@ -3453,7 +3458,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
       delete schema.allOf
       schema.anyOf = anyOf
     }
-    copyTargets(outCtx)
+    copyTargets(resolvePointer('#/components/schemas', ctx), outCtx)
     return out
   } finally {
     // Cleared even when conversion throws, so nothing keeps the input alive.
