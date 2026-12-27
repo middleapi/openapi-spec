@@ -261,7 +261,8 @@ function matchesHead(head: readonly Pattern[], pathname: string): boolean {
  * they wait again or end. One loop, as a call per route would look hot to V8 and
  * get optimized during a cold start.
  */
-function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
+function expand<T>(node: Node<T>, index: number): void {
+  const pending = node.pending!
   // The segment of the previous route as written, what it reads as, and the
   // child it leads to, as routes added one after the other often share it.
   let previous: string | undefined
@@ -281,16 +282,15 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
       if (typeof segment === 'string') {
         const literals = (node.literals ??= [])
         const nodes = (node.literalNodes ??= [])
-        const at = literals.indexOf(segment)
+        let at = literals.indexOf(segment)
         if (at === -1) {
-          child = { ...EMPTY_NODE }
+          at = literals.length
           // The text goes last, so that running out of stack in `push` leaves no
           // text without its node.
-          nodes[literals.length] = child
+          nodes[at] = { ...EMPTY_NODE }
           literals.push(segment)
-        } else {
-          child = nodes[at]!
         }
+        child = nodes[at]!
       } else if (!segment.catchAll) {
         // A catch-all param leads to no child.
         child = insert((node.params ??= []), { ...segment, node: { ...EMPTY_NODE } }).node
@@ -363,15 +363,14 @@ function toSegment(text: string, index: number): Pattern {
     return decode(text)
   }
 
+  const name = parts[3]!
   const before = decode(parts[1]!)
   const after = decode(parts[4]!)
-  const catchAll = parts[2] === '+'
   // The number sorts the param with more literal text first, as it always has
   // 10 digits, and JSON keeps one key from being the start of another.
   const key =
     before || after ? 9e9 - (before + after).length + JSON.stringify([before, after]) : 'a'
-  const name = parts[3]!
-  return { name, index, catchAll, inherited: name in {}, before, after, key }
+  return { name, index, catchAll: parts[2] === '+', inherited: name in {}, before, after, key }
 }
 
 /**
@@ -429,7 +428,7 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
   }
 
   if (node.pending) {
-    expand(node, node.pending, index)
+    expand(node, index)
   }
 
   const segment = segments[index]!
