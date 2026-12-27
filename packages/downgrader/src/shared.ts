@@ -163,10 +163,14 @@ export function convertObject(
       continue
     }
     const field = fields.get(key)
-    const converted =
-      field === undefined ? clone(item) : field === DROP ? DROP : field(item, ctx, value)
-    if (converted !== DROP) {
-      setOwn(out, key, converted)
+    if (field === undefined) {
+      setOwn(out, key, clone(item))
+    } else if (field !== DROP) {
+      const converted = field(item, ctx, value)
+      if (converted !== DROP) {
+        // No field has a name that needs `setOwn`.
+        out[key] = converted
+      }
     }
   }
   finish?.(out, value, ctx)
