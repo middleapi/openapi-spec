@@ -192,6 +192,7 @@ We tried 7.29.
 - `csharp` does not compile a `date` or `date-time` with a `pattern`, as Zod writes `z.iso.date()` and `z.iso.datetime()`, `php` rejects every value of one, and `ruby` throws on one, from 3.1 too.
 - `csharp`, `php`, `python`, `kotlin` and `dart` fail on an array or map of arrays of an enum, such as `z.record(z.string(), z.array(z.enum(["a"])))`, and `kotlin` and `dart` on a map of an enum. With an `id` on the enum, `csharp`, `php` and `kotlin` read it.
 - `php` and `python` reject null in an array or map of an inline nullable enum, such as `z.array(z.enum(["a"]).nullable())`, from 3.1 too.
+- `python` matches a property's `pattern` only from the start of the text, so it rejects `a@b` for `z.string().includes("@")`, from 3.1 too. `z.string().regex(/.*@/)` helps.
 - `python` throws on a list or map of a union of types when it is a branch of another union, such as `z.union([z.string(), z.array(z.union([z.string(), z.number()]))])`, from 3.1 too. It also throws on a tuple of several types as such a branch, but reads that one from 3.1.
 - `rust` and `go` do not compile an array item or map value that is a described `$ref` to an array or map, such as `z.array(Tags.describe("a"))`, where `Tags` is a named array. `kotlin` does not compile the map value. In 3.1, only the map value fails.
 - `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response, nor an array or map of it, nor an array of it in a query.
