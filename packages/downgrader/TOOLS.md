@@ -263,7 +263,7 @@ We tried 7.29.
 
 - Read no union of types, such as `z.union([z.string(), z.number()])`, from 3.1 too, and a union of objects only with a `discriminator`, with which `kotlin-spring` does not compile it.
 - Throw on every array or map of a nullable `$ref` to an object, such as `z.array(User.nullable())`, which they read from 3.1. Without an `id` on the object, they read it. An array of a nullable union with a `discriminator` does not compile, which it does from 3.1 in `spring`.
-- `useDeductionForOneOfInterfaces=true` makes them read such an array or map, and a `oneOf` of objects without a `discriminator`, as a `z.discriminatedUnion()` is. But if an array or map holds a nullable `$ref` to an enum, they then throw on that enum everywhere.
+- `useDeductionForOneOfInterfaces=true` makes them read such an array or map, and a `oneOf` of objects without a `discriminator`, as a `z.discriminatedUnion()` is. But if an array or map holds a nullable `$ref` to an enum, they then throw on that enum everywhere. In `spring`, `useOneOfInterfaces=false` helps without that cost, but then no union with a `discriminator` is read.
 - Throw on every tuple of several types, such as `z.tuple([z.string(), z.number()])`, which they read from 3.1.
 - `kotlin-spring` leaves out the properties that the schema names when it sends an object that allows others, such as a `z.looseObject()`, from 3.1 too.
 
