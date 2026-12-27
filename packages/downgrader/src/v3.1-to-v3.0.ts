@@ -1483,7 +1483,8 @@ function dropBranches(
   const hasNumber = key === 'anyOf' && branches.some((branch) => isPlain(branch, 'number'))
   // Null goes last. Before the others, mock servers and documentation answer with
   // it, and the `unknown` of Hey API's Zod schemas matches first. It is a copy,
-  // since a null shared with a property is rewritten there.
+  // since a null shared with a property is rewritten there, and a YAML dump
+  // writes an alias for a list that two places share.
   const others: unknown[] = []
   const nulls: unknown[] = []
   for (const branch of branches) {
@@ -1493,7 +1494,7 @@ function dropBranches(
     const isNull = isNullBranch(branch, out)
     const group = isNull ? nulls : others
     if (key === 'oneOf' || !isSameBranch(group.at(-1), branch)) {
-      group.push(isNull ? { ...branch } : branch)
+      group.push(isNull ? { ...branch, enum: [null] } : branch)
     }
   }
   const staysUnion = others.length > 1 || out.discriminator !== undefined
