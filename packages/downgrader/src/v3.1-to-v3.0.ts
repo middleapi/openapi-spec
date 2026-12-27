@@ -728,7 +728,11 @@ function convertTuple(
     const known = variants.get(key)
     variants.set(key, known === undefined || jsonKey(known) === itemKey ? item : bare)
   }
-  const [first, ...rest] = Array.from(variants.values(), (item) => convertSchema(item, ctx))
+  const distinctItems = [...variants.values()]
+  const joined = distinctItems.length > 1 ? joinLimits(distinctItems) : undefined
+  const [first, ...rest] = (joined ? [joined] : distinctItems).map((item) =>
+    convertSchema(item, ctx),
+  )
   if (rest.length === 0) {
     out.items = first
   } else {
@@ -737,12 +741,47 @@ function convertTuple(
     composed.push({ schema: union, input: prefixItems, key: 'anyOf' })
     out.items = union
   }
-  return closed && rest.length === 0 && !isLoose(first)
+  return closed && !joined && rest.length === 0 && !isLoose(first)
+}
+
+const WIDEST: Record<string, (...limits: number[]) => number> = {
+  minimum: Math.min,
+  exclusiveMinimum: Math.min,
+  minLength: Math.min,
+  maximum: Math.max,
+  exclusiveMaximum: Math.max,
+  maxLength: Math.max,
+}
+
+// Schemas that differ only in their limits, as a latitude and a longitude do,
+// become one with the widest: many code generators write an empty class for a
+// union of them. A limit that one of them lacks is dropped.
+function joinLimits(schemas: unknown[]): unknown {
+  const others = schemas.map((schema) =>
+    omitKeys(schema, (key) => isAnnotation(key) || Object.hasOwn(WIDEST, key)),
+  )
+  if (new Set(others.map(jsonKey)).size > 1) {
+    return undefined
+  }
+  const joined = others[0] as Record<string, unknown>
+  for (const [key, widest] of Object.entries(WIDEST)) {
+    const limits = schemas.map((schema) => (schema as Record<string, unknown>)[key])
+    if (limits.every((limit) => typeof limit === 'number')) {
+      joined[key] = widest(...limits)
+    }
+  }
+  return joined
 }
 
 function withoutAnnotations(schema: unknown): unknown {
   return isRecord(schema) && Object.keys(schema).some(isAnnotation)
-    ? Object.fromEntries(Object.entries(schema).filter(([key]) => !isAnnotation(key)))
+    ? omitKeys(schema, isAnnotation)
+    : schema
+}
+
+function omitKeys(schema: unknown, omits: (key: string) => boolean): unknown {
+  return isRecord(schema)
+    ? Object.fromEntries(Object.entries(schema).filter(([key]) => !omits(key)))
     : schema
 }
 

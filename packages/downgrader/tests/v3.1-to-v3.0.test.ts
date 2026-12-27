@@ -4146,6 +4146,64 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('gives items of a tuple that differ only in limits the widest', () => {
+    const tuple = (...prefixItems: OpenAPIV3_1.SchemaObject[]): OpenAPIV3_1.SchemaObject => ({
+      type: 'array',
+      prefixItems,
+      items: false,
+    })
+    const items = (...prefixItems: OpenAPIV3_1.SchemaObject[]): unknown =>
+      (downgradeSchemaV31ToV30(tuple(...prefixItems)) as { items?: unknown }).items
+
+    expect(
+      items(
+        { type: 'number', minimum: -90, maximum: 90, description: 'Latitude' },
+        { type: 'number', minimum: -180, maximum: 180, description: 'Longitude' },
+      ),
+    ).toEqual({ type: 'number', minimum: -180, maximum: 180 })
+    expect(
+      items(
+        { type: 'string', minLength: 1, maxLength: 5 },
+        { type: 'string', minLength: 2, maxLength: 3 },
+      ),
+    ).toEqual({ type: 'string', minLength: 1, maxLength: 5 })
+    // A limit that one of them lacks, or writes as another keyword, is dropped.
+    expect(
+      items({ type: 'integer', minimum: 1, maximum: 9 }, { type: 'integer', exclusiveMinimum: 0 }),
+    ).toEqual({ type: 'integer' })
+    expect(
+      items(
+        { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 1 },
+        { type: 'number', exclusiveMinimum: 2, exclusiveMaximum: 3 },
+      ),
+    ).toEqual({
+      type: 'number',
+      minimum: 0,
+      exclusiveMinimum: true,
+      maximum: 3,
+      exclusiveMaximum: true,
+    })
+    // Anything else that differs keeps them apart.
+    expect(
+      items({ type: 'string', pattern: 'a', minLength: 1 }, { type: 'string', pattern: 'b' }),
+    ).toEqual({
+      anyOf: [
+        { type: 'string', pattern: 'a', minLength: 1 },
+        { type: 'string', pattern: 'b' },
+      ],
+      type: 'string',
+    })
+
+    expect(items(false, { type: 'number', minimum: 1 })).toEqual({ type: 'number', minimum: 1 })
+
+    // The result is looser, so a `not` around it is dropped.
+    expect(
+      downgradeSchemaV31ToV30({
+        not: tuple({ type: 'number', minimum: 0 }, { type: 'number', minimum: 1 }),
+      }),
+    ).toEqual({})
+  })
+
   it.each<[OpenAPIV3_1.SchemaObjectFields, OpenAPIV3_0.SchemaObject]>([
     // As ArkType emits a tuple with an optional item.
     [
