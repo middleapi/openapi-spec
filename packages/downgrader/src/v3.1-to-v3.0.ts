@@ -2613,6 +2613,12 @@ function finishSchema(
     Array.isArray(schema.enum) &&
     !includesJson(schema.enum, schema.const)
   const lost = isRare && finishRare(out, schema, ctx)
+  // A `format` says nothing more about a single string, but oapi-codegen stops
+  // at an `enum` with one, as ArkType 2 writes for the nil UUID in a union, and
+  // OpenAPI Generator's C# and TypeScript clients do not compile.
+  if (typeof schema.const === 'string') {
+    delete out.format
+  }
   // Most schemas have no `oneOf` or `not`, in a document where nothing is loose.
   let loose =
     ((LOOSE.size > 0 || out.oneOf !== undefined || out.not !== undefined) &&
