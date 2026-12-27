@@ -1333,6 +1333,16 @@ describe('downgradeSchemaV31ToV30', () => {
         ...number,
         nullable: true,
       })
+      // Null can also be in either type, or in both, which rejects null too.
+      const nullableInteger: OpenAPIV3_1.SchemaObject = { type: ['integer', 'null'] }
+      const nullableNumber: OpenAPIV3_1.SchemaObject = { type: ['number', 'null'] }
+      for (const oneOf of [
+        [nullableInteger, nullableNumber],
+        [nullableInteger, number],
+        [integer, nullableNumber],
+      ]) {
+        expect(downgradeSchemaV31ToV30({ oneOf })).toEqual({ ...number, nullable: true })
+      }
       expect(downgradeSchemaV31ToV30({ not: { oneOf: [integer, number] } })).toEqual({})
       // Each means something else, or says more.
       for (const schema of [
