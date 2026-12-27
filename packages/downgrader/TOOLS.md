@@ -242,7 +242,7 @@ We tried 7.29.
 - With `native` or `jersey3`, rejects null in a tuple with a nullable member.
 - With `resttemplate`, `restclient`, `webclient`, `feign` or `rest-assured`, reads no value of a union of types, such as `z.union([z.string(), z.number()])`, from 3.1 too. All but `feign` also reject all tags of a `z.discriminatedUnion()` but one. From 3.0 they throw on an array or map of a nullable `$ref` to an enum and on a tuple of several types too. `jersey3` reads all of these.
 - With `native` or `jersey3`, throws on null in a property that is a nullable named union, such as `Pet.nullable()`, where `Pet` is a named `z.discriminatedUnion()`, from 3.1 too. An array of them reads null, but throws from 3.1.
-- With `jersey3`, rejects the map in a union with a map of strings or of anything, such as `z.union([z.string(), z.record(z.string(), z.any())])`, which it reads from 3.1.
+- With `jersey3`, rejects the map in a union with a map of strings, whole numbers, booleans or anything, such as `z.union([z.string(), z.record(z.string(), z.any())])`, which it reads from 3.1.
 - With `native`, does not compile a named string or a record in a query with `style: deepObject`, as oRPC 1.x writes them, from 3.1 too.
 
 **`kotlin`:**
@@ -288,7 +288,7 @@ We tried 7.29.
 
 **`swift6`:**
 
-- Does not compile a union with a map of strings or of anything, or a list of such maps, such as `z.union([z.string(), z.record(z.string(), z.any())])`. From 3.1 it compiles, but the union is an empty struct. An `id` on the map and `--generate-alias-as-model` help.
+- Does not compile a union with a map of strings, whole numbers, booleans or anything, or a list of such maps, such as `z.union([z.string(), z.record(z.string(), z.any())])`. From 3.1 it compiles, but the union is an empty struct. An `id` on the map and `--generate-alias-as-model` help.
 - Does not compile an array or map of a named array or map, such as `z.array(Tags)`, where `Tags` is a named array, from 3.1 too, unless you pass `--generate-alias-as-model`.
 - Does not compile an array of a number literal or an enum of numbers, such as `z.array(z.literal(5))`, from 3.1 too.
 - Throws on null in an array of a nullable named union, such as `Pet.nullable()`, where `Pet` is a named `z.discriminatedUnion()`. From 3.1 it does not.

@@ -2316,6 +2316,7 @@ function enumNotes(
 }
 
 const ONE_OF_TYPES = new Set(['array', 'boolean', 'integer', 'number', 'string'])
+const MAP_TYPES = new Set(['boolean', 'integer', 'string'])
 
 // Writes an `anyOf` of different types as a `oneOf`. No value has two of these
 // types but an integer, which is a number too, and only a null branch lets null
@@ -2388,9 +2389,8 @@ function scalarOneOf(out: Record<string, unknown>, ctx: Context): void {
 // The type of every value that a branch takes, also through a `$ref`. An object
 // that names no properties, such as `{ type: "object" }`, has none, since
 // OpenAPI Generator's Java client also reads a string as one, which then matches
-// two branches. Nor does one with a union in it, or a map of anything but strings
-// or any value, as `typescript-fetch` or the Java client does not compile such a
-// `oneOf`.
+// two branches. Nor does one with a union in it, or a map of numbers, objects or
+// lists, as `typescript-fetch` or the Java client does not compile such a `oneOf`.
 function exclusiveType(branch: unknown, ctx: Context): unknown {
   const target = throughRef(branch, ctx)
   if (!isRecord(branch) || !isRecord(target) || target.nullable === true) {
@@ -2407,7 +2407,7 @@ function exclusiveType(branch: unknown, ctx: Context): unknown {
     (allOf !== undefined ||
       (isRecord(properties) && !isEmptyRecord(properties)) ||
       other === true ||
-      (isRecord(other) && (isEmptyRecord(other) || other.type === 'string')))
+      (isRecord(other) && (isEmptyRecord(other) || MAP_TYPES.has(other.type as string))))
     ? 'object'
     : undefined
 }
