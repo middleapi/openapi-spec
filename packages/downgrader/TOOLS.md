@@ -337,6 +337,7 @@ We tried 7.29.
 - Its Zod client calls `.nullable().regex()` for a nullable string with two patterns, such as `z.string().regex(/a/).regex(/b/).nullable()`, so the file it writes throws on import.
 - Does not compile a record of literals of two types, such as `z.record(z.string(), z.literal(["a", 1]))`, or of a nullable `$ref` to an enum, such as `z.record(z.string(), Color.nullable())`. From 3.1 it does.
 - Does not compile a form field that is a nullable `$ref` to an array or object, such as `z.object({ tags: Tags.nullable() })` with a named `Tags`. From 3.1 it does.
+- Its `fetch` client sends a nullable array in a query, such as FastAPI's `tags: list[str] | None`, as `tags=a,b`, not `tags=a&tags=b`. From 3.1 it repeats the name, unless null is in a `type` list.
 
 ### progenitor 0.17 (3.0 only)
 
