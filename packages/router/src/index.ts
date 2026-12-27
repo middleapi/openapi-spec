@@ -31,7 +31,8 @@ interface RouteParam {
   readonly after: string
   /**
    * Tells params apart by the text around them, and sorts those with more of
-   * it first. Empty for a param without any, unless it is a catch-all.
+   * it first. `a`, which sorts last, for a param without any, unless it is a
+   * catch-all.
    */
   readonly key: string
 }
@@ -53,23 +54,20 @@ interface CatchAll<T> extends Route<T> {
   readonly key: string
 }
 
-/** A param with text around it at a node, with the child it leads to. */
-interface TemplateChild<T> extends RouteParam {
+/** A param at a node, with the child it leads to. */
+interface ParamChild<T> extends RouteParam {
   readonly node: Node<T>
 }
 
 interface Node<T> {
   /**
-   * The texts of the literal children. Lists, not a map, as few nodes have more
-   * than 50, and V8, from Node 26 on, takes 160 to 300 ns to look up a text in a
-   * map that it has not seen before, such as an id.
+   * The text of each literal child, followed by the child. A list, not a map,
+   * as few nodes have more than 50, and V8, from Node 26 on, takes 160 to 300 ns
+   * to look up a text in a map that it has not seen before, such as an id.
    */
-  literals: string[] | undefined
-  /** The literal children, in the order of `literals`. */
-  literalNodes: Node<T>[] | undefined
-  /** The children for params with text around them, most specific first. */
-  templates: TemplateChild<T>[] | undefined
-  param: Node<T> | undefined
+  literals: (string | Node<T>)[] | undefined
+  /** The children for params, those with more text around them first. */
+  params: ParamChild<T>[] | undefined
   /** The routes whose catch-all param starts here, most specific first. */
   catchAlls: CatchAll<T>[] | undefined
   route: Route<T> | undefined
@@ -107,9 +105,7 @@ const PARAM = /\{(\+?)([\w-]+)\}/
 /** Nodes are copies of this, which V8 makes in one step, where an object literal adds each key in turn. */
 const EMPTY_NODE: Readonly<Node<never>> = {
   literals: undefined,
-  literalNodes: undefined,
-  templates: undefined,
-  param: undefined,
+  params: undefined,
   catchAlls: undefined,
   route: undefined,
   pending: undefined,
@@ -178,7 +174,7 @@ export class Router<T> {
     const root = this.methods.get(method)
     // `split` takes the first char for a `/`, so `*users/1`, which Node accepts
     // in a request, would match `/users/{id}`.
-    if (root === undefined || pathname[0] !== '/') {
+    if (!root || pathname[0] !== '/') {
       return undefined
     }
 
@@ -228,63 +224,27 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
     rejectParams(prefix)
   }
   // The prefix's first segments that read the same decoded, none of them a param
-  // or empty, so a path that starts with them has nothing there to decode.
+  // or empty, so a path without a `%` has to start with them.
   const text = /^(?:\/[^/%{]+(?![^/]))*/.exec(prefix)![0]
   const head = split(prefix, false).map(toSegment)
-  // Those after `text`, none for most prefixes.
-  const rest = split(prefix.slice(text.length), false).map(toSegment)
 
   // oRPC tests each pending lazy router's prefix on every request, so the cheap
   // checks come first.
-  return (pathname) => {
-    // Decoding makes no path longer.
-    if (pathname.length < text.length) {
-      return false
-    }
-
-    // The char after the text rules out most paths.
-    if ((pathname[text.length] ?? '/') === '/' && pathname.lastIndexOf(text, 0) === 0) {
-      return matchesHead(rest, pathname, text.length + 1)
-    }
-
-    // Else only a path with a `%` where the text would be can decode to it.
-    return (
-      pathname.includes('%') &&
-      pathname.indexOf('%') < text.length &&
-      matchesHead(head, pathname, 1)
-    )
-  }
+  return (pathname) =>
+    (pathname.lastIndexOf(text, 0) === 0 || pathname.includes('%')) && matchesHead(head, pathname)
 }
 
-/** Whether the segments of `pathname` from `start` on match those in `head`. */
-function matchesHead(head: readonly Pattern[], pathname: string, start: number): boolean {
-  for (const expected of head) {
-    if (typeof expected === 'string') {
-      // The first char rules out most literals without slicing the path.
-      if (pathname[start] !== (expected[0] ?? '/') && pathname[start] !== '%') {
-        return false
-      }
-    } else if (expected.catchAll) {
+/** Whether the first segments of `pathname` match those in `head`. */
+function matchesHead(head: readonly Pattern[], pathname: string): boolean {
+  const segments = split(pathname, true, head.length)
+  for (let i = 0; i < head.length; i++) {
+    const expected = head[i]!
+    if (typeof expected !== 'string' && expected.catchAll) {
       return true
     }
-
-    let end = pathname.indexOf('/', start)
-    if (end === -1) {
-      end = pathname.length
-    }
-
-    // A param without text around it takes any segment that is not empty, so
-    // only the others slice and decode it. Past the end of the path, `end` is
-    // before `start`.
-    if (
-      typeof expected === 'string' || expected.key
-        ? !matchesPattern(expected, decode(pathname.slice(start, end)))
-        : end <= start
-    ) {
+    if (i >= segments.length || !matchesPattern(expected, segments[i]!)) {
       return false
     }
-
-    start = end + 1
   }
 
   return true
@@ -301,10 +261,6 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
   let previous: string | undefined
   let segment!: Pattern
   let child!: Node<T>
-  // The literal children, by text. They go back to the lists of the node at the
-  // end, as adding thousands to a list one by one, each looked for first, is slow.
-  const literals = new Map(node.literals?.map((text, i) => [text, node.literalNodes![i]!]))
-
   for (let p = 0; p < pending.length; p += 2) {
     const route = pending[p] as Route<T>
     const { path } = route
@@ -317,13 +273,15 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
       previous = text
       segment = toSegment(text, index)
       if (typeof segment === 'string') {
-        child = literals.get(segment) ?? { ...EMPTY_NODE }
-        literals.set(segment, child)
-      } else if (!segment.key) {
-        child = node.param ??= { ...EMPTY_NODE }
+        const literals = (node.literals ??= [])
+        const at = literals.indexOf(segment)
+        child = at === -1 ? { ...EMPTY_NODE } : (literals[at + 1] as Node<T>)
+        if (at === -1) {
+          literals.push(segment, child)
+        }
       } else if (!segment.catchAll) {
-        // A catch-all param, which always has a key, leads to no child.
-        child = insert((node.templates ??= []), { ...segment, node: { ...EMPTY_NODE } }).node
+        // A catch-all param leads to no child.
+        child = insert((node.params ??= []), { ...segment, node: { ...EMPTY_NODE } }).node
       }
     }
 
@@ -341,17 +299,8 @@ function expand<T>(node: Node<T>, pending: unknown[], index: number): void {
     }
   }
 
-  // Both lists are made before either is set, so that a full stack, which stops
-  // only calls, leaves them in step.
-  if (literals.size > 0) {
-    const texts = [...literals.keys()]
-    const nodes = [...literals.values()]
-    node.literals = texts
-    node.literalNodes = nodes
-  }
-
   // Cleared last, so that a request that runs out of stack above loses no
-  // routes: the next one adds them all again. A param may then be in `params`
+  // routes: the next one adds them all again. A route may then have a param
   // twice, which reads the same value twice.
   node.pending = undefined
 }
@@ -371,7 +320,7 @@ function addCatchAll<T>(node: Node<T>, route: Route<T>, param: RouteParam): void
       key = JSON.stringify(segment) + key
     } else {
       route.params!.push(segment)
-      key = (segment.key || 'a') + key
+      key = segment.key + key
     }
   }
 
@@ -379,18 +328,17 @@ function addCatchAll<T>(node: Node<T>, route: Route<T>, param: RouteParam): void
 }
 
 /**
- * Adds `entry` to templates or catch-alls, which are sorted by `key`, most
- * specific first. Returns it, or the one already there with the same key. On
- * Google's APIs, looking from the end takes half as many comparisons.
+ * Adds `entry` to params or catch-alls, which are sorted by `key`, most
+ * specific first. Returns it, or the one already there with the same key.
  */
 function insert<E extends { readonly key: string }>(sorted: E[], entry: E): E {
-  let index = sorted.length - 1
-  while (index >= 0 && sorted[index]!.key > entry.key) {
-    index--
+  let index = 0
+  while (index < sorted.length && sorted[index]!.key < entry.key) {
+    index++
   }
 
   if (sorted[index]?.key !== entry.key) {
-    sorted.splice(++index, 0, entry)
+    sorted.splice(index, 0, entry)
   }
   return sorted[index]!
 }
@@ -414,7 +362,7 @@ function toSegment(text: string, index: number): Pattern {
   const key =
     before || after || catchAll
       ? 9e9 - before.length - after.length + JSON.stringify([before, after])
-      : ''
+      : 'a'
   const name = parts[2]!
   return { name, index, catchAll, inherited: name in {}, before, after, key }
 }
@@ -439,24 +387,21 @@ function matchesPattern(expected: Pattern, segment: string): boolean {
 }
 
 /**
- * Splits a path into segments, with none for a trailing slash, and decodes each
- * if `encoded`. A loop is faster than `path.split('/')`, which V8 makes cheap
- * only for strings it has interned, unlike request paths.
+ * Splits a path into at most `limit` segments, with none for a trailing slash,
+ * and decodes each if `encoded`. A loop is faster than `path.split('/')`, which
+ * V8 makes cheap only for strings it has interned, unlike request paths.
  */
-function split(path: string, encoded: boolean): string[] {
+function split(path: string, encoded: boolean, limit = Infinity): string[] {
   const segments: string[] = []
   let start = 1
-  while (start < path.length) {
+  while (start < path.length && segments.length < limit) {
     let end = path.indexOf('/', start)
     if (end === -1) {
       end = path.length
     }
 
-    // Each value is ready before `segments.push` is read: V8 inlines the push
-    // only when no call, such as to `decode`, runs between the two.
     const segment = path.slice(start, end)
-    const value = encoded ? decode(segment) : segment
-    segments.push(value)
+    segments.push(encoded ? decode(segment) : segment)
     start = end + 1
   }
 
@@ -467,53 +412,28 @@ function decode(text: string): string {
   return text.includes('%') && ENCODED.test(text) ? decodeURIComponent(text) : text
 }
 
-// Compares with `undefined`, as V8 takes up to 10% longer for a path with params
-// when it has to tell whether each node and route is truthy.
 function find<T>(node: Node<T>, segments: readonly string[], index: number): Route<T> | undefined {
   if (index === segments.length) {
     return node.route
   }
 
-  if (node.pending !== undefined) {
+  if (node.pending) {
     expand(node, node.pending, index)
   }
 
   const segment = segments[index]!
   const at = node.literals?.indexOf(segment) ?? -1
-  if (at !== -1) {
-    const route = find(node.literalNodes![at]!, segments, index + 1)
-    if (route !== undefined) {
-      return route
-    }
-  }
+  let route = at === -1 ? undefined : find(node.literals![at + 1] as Node<T>, segments, index + 1)
 
-  if (node.templates !== undefined) {
-    for (const template of node.templates) {
-      if (matchesParam(template, segment)) {
-        const route = find(template.node, segments, index + 1)
-        if (route !== undefined) {
-          return route
-        }
+  if (node.params) {
+    for (const param of node.params) {
+      if (!route && matchesParam(param, segment)) {
+        route = find(param.node, segments, index + 1)
       }
     }
   }
 
-  if (node.param !== undefined && segment !== '') {
-    const route = find(node.param, segments, index + 1)
-    if (route !== undefined) {
-      return route
-    }
-  }
-
-  if (node.catchAlls !== undefined) {
-    for (const route of node.catchAlls) {
-      if (matchesCatchAll(route, segments, index)) {
-        return route
-      }
-    }
-  }
-
-  return undefined
+  return route ?? node.catchAlls?.find((entry) => matchesCatchAll(entry, segments, index))
 }
 
 function matchesCatchAll<T>(
@@ -549,13 +469,9 @@ function toParams<T>(route: Route<T>, segments: readonly string[]): Record<strin
   for (const { name, index, catchAll, inherited, before, after } of route.params!) {
     let value = segments.at(index)!
 
-    // Faster than `segments.slice(index, last + 1).join('/')`. A template
-    // literal would call `ToString` on each segment, which is already a string.
     if (catchAll) {
-      const last = segments.length - (route as CatchAll<T>).patterns.length
-      for (let i = index + 1; i <= last; i++) {
-        value += '/' + segments[i]
-      }
+      const { patterns } = route as CatchAll<T>
+      value = segments.slice(index, segments.length - patterns.length + 1).join('/')
     }
 
     value = value.slice(before.length, value.length - after.length)
