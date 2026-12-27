@@ -5632,6 +5632,14 @@ describe('downgradeSchemaV31ToV30', () => {
         { description: 'd', allOf },
         { minLength: 1, allOf },
       ])
+      const both = { description: 'd', allOf: [ref, { $ref: '#/components/schemas/Uses' }] }
+      expect(convertUses(owner, { a: both })).toEqual([owner, both])
+      const first = { $ref: '#/components/schemas/Uses/properties/a/allOf/0' }
+      expect(convertUses(owner, { a: { description: 'd', allOf }, b: first })).toEqual([
+        owner,
+        { description: 'd', allOf },
+        first,
+      ])
       const self: OpenAPIV3_1.SchemaObject = {
         anyOf: [text, { type: 'object', properties: { owner: use } }],
       }

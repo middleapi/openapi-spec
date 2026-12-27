@@ -2442,7 +2442,6 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
       union !== undefined &&
       allOf.length === 1 &&
       isAnnotatedOnly(schema, 'allOf') &&
-      !refTargets.has(input) &&
       !branchTargets.has(input)
     ) {
       copies.set(schema, union)
@@ -2456,7 +2455,6 @@ function namedOneOf(schemas: Map<object, Record<string, unknown>>, ctx: Context)
     const parts = new Set<unknown>([union])
     for (const part of parts) {
       if (copies.has(part as Record<string, unknown>)) {
-        copies.delete(schema)
         members.add((schema.allOf as unknown[])[0])
         break
       }
