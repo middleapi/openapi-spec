@@ -493,16 +493,16 @@ function refOr(convert: Convert): Convert {
   return self
 }
 
-// A discriminator picks only among named components, not the targets that
-// replace `$ref`s into `$defs`, as Pydantic and msgspec write a tagged union.
-// Its `mapping` into them would dangle, which validators that follow it reject.
-// Nor does it pick an inline branch, as OpenAI and ImageKit write, where
-// oapi-codegen stops, and OpenAPI Generator leaves the branch out. Inline
-// branches of a base with `properties` only restrict what extends it.
-// Beside none of `oneOf`, `anyOf` and `allOf`, it does nothing, as Pydantic
-// writes one beside the `$ref` of a tagged union with a single member, but 3.0
-// tools would apply it to the `allOf` the `$ref` becomes, or the `anyOf` a
-// `type` list does, and reject what lacks the tag.
+// Whether a discriminator still picks a branch in 3.0. Beside none of `oneOf`,
+// `anyOf` and `allOf`, it does nothing, as Pydantic writes one beside the `$ref`
+// of a tagged union with a single member, but 3.0 tools would apply it to the
+// `allOf` the `$ref` becomes, or the `anyOf` a `type` list does, and reject what
+// lacks the tag. It picks only among named components, not the targets that
+// replace `$ref`s into `$defs`, as Pydantic and msgspec write a tagged union. Its
+// `mapping` into them would dangle, which validators that follow it reject. Nor
+// does it pick an inline branch, as OpenAI and ImageKit write, where oapi-codegen
+// stops, and OpenAPI Generator leaves the branch out. Inline branches of a base
+// with `properties` only restrict what extends it.
 function keepsDiscriminator(schema: Record<string, unknown>, ctx: Context): boolean {
   const { type } = schema
   return (
@@ -537,15 +537,14 @@ function convertBranch(value: unknown, ctx: Context): unknown {
     : convertSchema(value, ctx)
 }
 
-// Keywords 3.0 removes that restrict nothing, such as identifiers and the
-// `definitions` zod-to-json-schema writes, count as missing beside a `$ref`, as
-// does a 3.0-style `nullable`, which means nothing in 3.1, and which 3.0 keeps
-// only beside a single `type`, as aide writes it, and a `discriminator`, which
-// does nothing there, as Exa writes it. One that the target holds too, such as
-// the `type` that Better Auth and OpenAI write, or all of them, as Zod writes for
-// a named schema described twice, restricts nothing more, unless a 3.0-style
-// `nullable` lets the target take null in 3.0. The `$ref` then stays bare, not
-// an `allOf` with nothing beside it.
+// Whether a key beside a `$ref` restricts nothing, so that the `$ref` can stay
+// bare, not in an `allOf` with nothing beside it: an identifier, or the
+// `definitions` zod-to-json-schema writes; a `discriminator`, as Exa writes; a
+// 3.0-style `nullable`, which means nothing in 3.1, and which 3.0 keeps only
+// beside a single `type`, as aide writes it; or a keyword that the target holds
+// too, such as the `type` that Better Auth and OpenAI write, or all of them, as
+// Zod writes for a named schema described twice, unless a 3.0-style `nullable`
+// lets the target take null in 3.0.
 function isRemovedBesideRef(value: Record<string, unknown>, key: string, ctx: Context): boolean {
   return (
     IDENTIFIER_KEYWORDS.has(key) ||
@@ -608,14 +607,14 @@ function getAnnotatedRef(value: unknown, ctx: Context): string | undefined {
     : undefined
 }
 
-// 3.0 reads an `allOf` that holds a `$ref` to a schema with a `discriminator`
-// as one of the schemas the discriminator picks among, so openapi-typescript
-// leaves out the tag, and Hey API pins it to the name of the schema around it
-// when the target has no `oneOf`. So a `$ref` to one beside only annotations,
-// as OpenAI and Adyen describe a property holding a tagged union, stays the
-// bare `$ref`, as a branch does. Hey API pins the tag of a subtype too, one
-// whose `allOf` holds a `$ref` to such a schema, as the NPP API describes a
-// GeoJSON point.
+// Whether `value` is a `$ref` beside only annotations to a schema with a
+// `discriminator`, as OpenAI and Adyen describe a property holding a tagged
+// union. It stays a bare `$ref`, as a branch does. 3.0 reads an `allOf` that
+// holds it as one of the schemas the discriminator picks among, so
+// openapi-typescript leaves out the tag, and Hey API pins it to the name of the
+// schema around it when the target has no `oneOf`. Hey API pins the tag of a
+// subtype too, one whose `allOf` holds a `$ref` to such a schema, as the NPP API
+// describes a GeoJSON point.
 function isTaggedRef(value: unknown, ctx: Context): boolean {
   return getAnnotatedRef(value, ctx) !== undefined && isTagged({ allOf: [value] }, ctx, new Set())
 }
@@ -1398,14 +1397,10 @@ function keptRejectsNull(schema: unknown, ctx: Context): boolean {
   )
 }
 
-// A schema with no `type` that rejects null all the same: an `enum` or
-// `const` without null, as msgspec writes an `Enum`, an `allOf` with a member
-// that rejects null, as OData writes a derived object, or a union whose
-// branches each do, as Zod writes a registered union. Unless `isInline`, a
-// `oneOf` with an object branch, as Zod writes a discriminated union, and
-// GitHub and Notion a tagged one, does not count, since NSwag writes a type it
-// never defines for a nullable `$ref` to one, where the `anyOf` pair gives an
-// empty class, though it reads an inline one as its first branch.
+// Whether a schema with no `type` rejects null all the same: an `enum` or `const`
+// without null, as msgspec writes an `Enum`, an `allOf` with a member that
+// rejects null, as OData writes a derived object, or a union whose branches each
+// do, as Zod writes a registered union.
 function untypedRejectsNull(schema: unknown, ctx: Context, isInline = false): boolean {
   if (!isRecord(schema) || schema.type !== undefined) {
     return false
@@ -1414,6 +1409,11 @@ function untypedRejectsNull(schema: unknown, ctx: Context, isInline = false): bo
   if (schema.const !== undefined) {
     return schema.const !== null
   }
+  // Unless `isInline`, a `oneOf` with an object branch, as Zod writes a
+  // discriminated union, and GitHub and Notion a tagged one, does not count.
+  // NSwag writes a type it never defines for a nullable `$ref` to one, where the
+  // `anyOf` pair gives an empty class, though it reads an inline one as its first
+  // branch.
   const branches = schema.anyOf ?? schema.oneOf
   return (
     (Array.isArray(schema.enum) && !schema.enum.includes(null)) ||
@@ -1728,15 +1728,12 @@ function hasTypeOf(member: unknown, schema: Record<string, unknown>): boolean {
   return isRecord(member) && member.type === schema.type && member.nullable === schema.nullable
 }
 
-// Zod writes a string with several patterns, and Effect the checks after a
-// description, as members of an `allOf` that have no `type`, which code
-// generators read as a value of any type. Zod's `.and()` and TypeBox's
-// `Intersect` write the `type` in each member instead, and malli's `:and` in one
-// beside a `{}`, which NSwag and Kiota read as a class. Each joins the schema
-// when none of its keywords is taken there, and gets the schema's `type` when one
-// is. One of only annotations or checks, as authors write beside a `$ref`, joins
-// any schema. So does an empty one, such as one that held only the `if` and `then`
-// 3.0 lacks, which Redocly warns on.
+// Moves the members of an `allOf` into the schema around it where they fit. Zod
+// writes a string with several patterns, and Effect the checks after a
+// description, as members that have no `type`, which code generators read as a
+// value of any type. Zod's `.and()` and TypeBox's `Intersect` write the `type` in
+// each member instead, and malli's `:and` in one beside a `{}`, which NSwag and
+// Kiota read as a class.
 function joinChecks(schema: Record<string, unknown>): void {
   if (!Array.isArray(schema.allOf)) {
     return
@@ -1757,6 +1754,9 @@ function joinChecks(schema: Record<string, unknown>): void {
   const isChecked = isCheckedType(type)
   const members: unknown[] = []
   for (const member of allOf) {
+    // A member of only annotations or checks, as authors write beside a `$ref`, joins
+    // any schema. So does an empty one, such as one that held only the `if` and
+    // `then` 3.0 lacks, which Redocly warns on.
     const joins =
       isCheck(member) || (isChecked && hasTypeOf(member, schema) && isCheck(member, type))
     if (
@@ -1767,6 +1767,7 @@ function joinChecks(schema: Record<string, unknown>): void {
     ) {
       Object.assign(schema, member)
     } else if (joins && isChecked) {
+      // It stays, as a keyword of it is taken, and gets the schema's `type`.
       members.push({ type, ...(nullable === true && { nullable }), ...member })
     } else {
       members.push(member)
@@ -2188,14 +2189,12 @@ function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void 
 }
 
 // Discord and schemars write an enum with documented values as a union of
-// `const`s that each have a `title` or a `description`. When every branch is
-// one, or an enum, or null, those move to the extensions that code generators
-// read, with one item per value. Other annotations go, such as the `default` of
-// each `const` in OpenAI's document, since beside the union openapi-typescript
-// and Orval read only its `type`, and OpenAPI Generator's Java client does not
-// compile. OpenAPI Generator writes the names as they are, so a
-// `title` such as `Very low`, `class`, Python's `None`, or Rust's `Self`
-// describes its value instead.
+// `const`s that each have a `title` or a `description`. When every branch is one,
+// or an enum, or null, those move to the extensions that code generators read,
+// with one item per value. Other annotations go, such as the `default` of each
+// `const` in OpenAI's document, since beside the union openapi-typescript and
+// Orval read only its `type`, and OpenAPI Generator's Java client does not
+// compile.
 function enumNotes(
   out: Record<string, unknown>,
   branches: unknown[],
@@ -2232,6 +2231,8 @@ function enumNotes(
       }
     }
   }
+  // OpenAPI Generator writes the names as they are, so a `title` such as `class`,
+  // `Very low`, Python's `None`, or Rust's `Self` describes its value instead.
   const areNames =
     new Set(titles).size === titles.length &&
     titles.every(
@@ -3106,16 +3107,10 @@ function inFirst(holders: [pointer: string, schema: unknown][], ref: string): st
   return holder && `${holder[0]}${ref.slice(1)}`
 }
 
-// TypeBox writes a recursive schema, also in an Elysia document, with a `$ref`
-// to the `$id` of a schema around it or in the `$defs` around it. 3.0 has no
-// `$id`, so each such `$ref`, or one to the `$id` of a component, becomes a
-// JSON Pointer here, in place, and so does each `$recursiveRef: "#"` in a
-// schema with `$recursiveAnchor: true`, as OpenAI writes a recursive filter.
-// Validators still follow these keywords of 2019-09. A schema that Zod or
-// Pydantic wrote on its own, put into a document as it is, means itself by `#`,
-// not the document, and its own `$defs` by `#/$defs/…`, as does any schema with
-// an `$id`. FastAPI also puts one into a property. Returns whether any `$ref`
-// changed.
+// Writes each `$ref` to an `$id`, which 3.0 lacks, or into the `$defs` of an
+// inner schema as a JSON Pointer from the root, in place. Returns whether any
+// changed. TypeBox writes a recursive schema, also in an Elysia document, with a
+// `$ref` to the `$id` of a schema around it or in the `$defs` around it.
 function pointInnerRefs(
   node: Record<string, unknown>,
   pointer: string,
@@ -3128,9 +3123,14 @@ function pointInnerRefs(
   if (typeof node.$id === 'string') {
     inner.push([node.$id, pointer])
   }
+  // A schema that Zod or Pydantic wrote on its own, put into a document as it is,
+  // means itself by `#`, not the document, and its own `$defs` by `#/$defs/…`, as
+  // does any schema with an `$id`. FastAPI also puts one into a property.
   if (outer('#') === undefined ? WHOLE_SCHEMA.test(pointer) : typeof node.$id === 'string') {
     inner.push(['#', pointer])
   }
+  // OpenAI writes a recursive filter with this and `$recursiveRef: "#"`.
+  // Validators still follow these keywords of 2019-09.
   if (node.$recursiveAnchor === true && WHOLE_SCHEMA.test(pointer)) {
     inner.push([RECURSIVE, pointer])
   }
