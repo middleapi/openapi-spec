@@ -381,7 +381,7 @@ function negateRequired(schema: Record<string, unknown>): void {
             branch,
             (name) =>
               name === 'required' ||
-              name === 'not' ||
+              (name === 'not' && rulesOutRequired(branch.not)) ||
               isAnnotation(name) ||
               (name === 'type' && branch.type === schema.type),
           ),
@@ -407,10 +407,24 @@ function negateRequired(schema: Record<string, unknown>): void {
   }
 }
 
+// Whether a `not` holds one `required`, or an `anyOf` of them. One of a whole
+// schema can hold such a union again, and would be repeated at each level.
+function rulesOutRequired(not: unknown): boolean {
+  return (
+    isRequired(not) ||
+    (isRecord(not) &&
+      hasOnly(not, (name) => name === 'anyOf') &&
+      (not.anyOf as unknown[]).every(isRequired))
+  )
+}
+
+function isRequired(schema: unknown): boolean {
+  return isRecord(schema) && hasOnly(schema, (name) => name === 'required')
+}
+
 // Writes "none of these" as an `allOf`, not as a `not` of an `anyOf`.
 function withoutUnionInNot(branch: Record<string, unknown>): unknown {
   const { not, ...rest } = branch
-  return isRecord(not) && Array.isArray(not.anyOf) && hasOnly(not, (name) => name === 'anyOf')
-    ? { ...rest, allOf: not.anyOf.map((none) => ({ not: none })) }
-    : branch
+  const none = (not as Record<string, unknown> | undefined)?.anyOf as unknown[] | undefined
+  return none === undefined ? branch : { ...rest, allOf: none.map((one) => ({ not: one })) }
 }

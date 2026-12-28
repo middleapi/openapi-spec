@@ -844,16 +844,13 @@ describe('downgradeSchemaV31ToV30', () => {
       ],
     })
 
-    // A `not` that says more than an `anyOf` stays.
-    const more: OpenAPIV3_1.SchemaObject = { not: { anyOf: either, minProperties: 2 } }
-    expect(
-      downgradeSchemaV31ToV30({ type: 'object', properties, anyOf: [id, more] }),
-    ).toHaveProperty('not', { allOf: [{ not: id }, { not: more }] })
-
     // A branch that says more, or no `properties` beside the union.
     const kept: OpenAPIV3_1.SchemaObject[] = [
       { type: 'object', properties, anyOf: [...either, { minProperties: 2 }] },
       { properties, anyOf: [...either, { type: 'object', required: ['name'] }] },
+      // A whole schema in a `not`, which can hold such a union again.
+      { type: 'object', properties, oneOf: [id, { not: { type: 'object', minProperties: 2 } }] },
+      { type: 'object', properties, oneOf: [id, { not: { anyOf: either, minProperties: 2 } }] },
       { type: 'object', anyOf: either },
     ]
     for (const schema of kept) {
