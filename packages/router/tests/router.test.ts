@@ -64,6 +64,9 @@ describe('Router', () => {
         '/.',
         '/./ping',
         '/../ping',
+        '/a/../ping',
+        '/a/%2F',
+        '/a%20',
         '/*',
         '/(x)',
         '/items:batchGet',
@@ -82,6 +85,8 @@ describe('Router', () => {
         '/anything': undefined,
         '/x': undefined,
         '/itemsfoo': undefined,
+        '/a': undefined,
+        '/a/': undefined,
         '/f/1/id}': ['/f/{+p}/id}', { p: '1' }],
         '/f/1/id': undefined,
         '/id}/1': ['/id}/{x}', { x: '1' }],
@@ -107,6 +112,7 @@ describe('Router', () => {
         // a second slash is an empty segment
         '/ping//': undefined,
         '///': undefined,
+        '////': undefined,
         '/a/1//': undefined,
         '/b/1//': undefined,
         // an encoded slash is not a trailing slash
@@ -120,6 +126,17 @@ describe('Router', () => {
         '//a/b': undefined,
         '/a//c': ['/a//c'],
         '/a/c': undefined,
+      })
+      expectMatches(routerOf('//d', '///e', '/f//g//h', '/%69//j/', '///', '////'), {
+        '//d': ['//d'],
+        '/d': undefined,
+        '///e': ['///e'],
+        '//e': undefined,
+        '/f//g//h': ['/f//g//h'],
+        '/i//j': ['/%69//j/'],
+        '///': ['///'],
+        '////': ['////'],
+        '//': undefined,
       })
 
       // `/` has one empty segment, and `//` the same one and a trailing slash
@@ -217,6 +234,7 @@ describe('Router', () => {
         '/files/..%2Fetc': ['/files/{+path}', { path: '../etc' }],
         [`/files/${long}`]: ['/files/{+path}', { path: long }],
         '/files///': ['/files/{+path}', { path: '/' }],
+        '/files////': ['/files/{+path}', { path: '//' }],
         '/files': undefined,
         '/files/': undefined,
         '/files//': undefined,
