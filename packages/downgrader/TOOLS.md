@@ -186,7 +186,8 @@ We tried 7.29.
 - `go` and `java` with `native` do not compile a union of only strings, such as `z.union([z.ipv4(), z.ipv6()])`, as a whole JSON body. From 3.1 they do.
 - `go`, `java` and `typescript-fetch` do not compile a `multipart/form-data` response, as oRPC 2.0 writes an object with a file, from 3.1 too. Pass `--global-property skipFormModel=false`.
 - `python`, `go`, `java`, `csharp` and `rust` read no value of a named `oneOf` of one type, such as a named `z.xor([z.email(), z.literal("")])`. From 3.1, `go` and `csharp` read most and `python` and `java` some. `z.union()` helps, but not in `csharp` and `rust`.
-- `rust`, `swift6`, `kotlin` and the TypeScript clients write an `anyOf` of objects, such as `z.union([Cat, Dog])`, as one class with the fields of every branch, so `rust` rejects every value. So they do from 3.1. `z.discriminatedUnion()` writes a `oneOf`, which all but `kotlin` read as `Cat | Dog`. They read any other union with an object that stays an `anyOf` as that object too, such as `z.union([Pet, z.iso.date()])`, so a date becomes `{}` in `typescript-fetch`. So they read one of another type and several objects, such as `z.union([z.string(), Text, Image])`, where `rust` rejects a string and `typescript-fetch` sends it as `{}`. `z.xor([z.string(), Text, Image])` helps `rust` and `typescript-fetch`, as it writes a `oneOf`. But then `java` rejects objects that no literal tag tells apart, and NSwag reads only the string.
+- `rust`, `swift6`, `kotlin` and the TypeScript clients write an `anyOf` of objects, such as `z.union([Cat, Dog])`, as one class with the fields of every branch, so `rust` rejects every value. So they do from 3.1. `z.discriminatedUnion()` writes a `oneOf`, which all but `kotlin` read as `Cat | Dog`.
+- The same clients read any other union with an object that stays an `anyOf` as that object, such as `z.union([Pet, z.iso.date()])`, so a date becomes `{}` in `typescript-fetch`. So they read one of another type and several objects, such as `z.union([z.string(), Text, Image])`, where `rust` rejects a string and `typescript-fetch` sends it as `{}`. `z.xor([z.string(), Text, Image])` helps `rust` and `typescript-fetch`, as it writes a `oneOf`. But then `java` rejects objects that no literal tag tells apart, and NSwag reads only the string.
 - `python`, `go`, `rust`, `csharp` and `java` with `native` cannot read an object joined with a union of objects, such as `z.intersection(Base, z.discriminatedUnion("type", [Text, Image]))`: they lose the fields of `Base` or reject every value, from 3.1 too. Zod writes whole objects there by itself unless one of the parts is named. Then `z.discriminatedUnion("type", [Base.extend(Text.shape), Base.extend(Image.shape)])` helps.
 - `typescript-fetch` does not compile most unions with a `discriminator` that are an `anyOf`, and `rust` requires the fields of all branches there. So they do from 3.1 with a `mapping`, which the downgrader adds. Without one, `typescript-fetch` compiles and `rust` does not. A `oneOf` becomes an `anyOf` if a branch loses a condition, such as the order of a tuple or a required `readOnly` property, and the tag is optional, as Pydantic's `kind: Literal["cat"] = "cat"` is, or any string, as springdoc and drf-spectacular write one. With a required tag that is a literal, such as `ChoiceField(choices=["cat"])` in Django, it stays a `oneOf`.
 - `rust`, `swift6`, `kotlin` and the TypeScript clients write a union of only strings or only numbers, such as `z.url().or(z.literal(""))`, `z.union([z.ipv4(), z.ipv6()])`, or ArkType 2's `string.uuid`, as an empty class, so `swift6` loses the value, and `rust` and `kotlin` reject it. So they do from 3.1. `z.url().or(z.literal("")).meta({ type: "string", anyOf: undefined })` helps, but leaves only `type: "string"`.
@@ -195,12 +196,8 @@ We tried 7.29.
 - `csharp` does not compile a `date` or `date-time` with a `pattern`, as Zod writes `z.iso.date()` and `z.iso.datetime()`, `php` rejects every value of one, and `ruby` throws on one, from 3.1 too.
 - `csharp`, `php`, `python`, `kotlin` and `dart` fail on an array or map of arrays of an enum, such as `z.record(z.string(), z.array(z.enum(["a"])))`, and `kotlin` and `dart` on a map of an enum. With an `id` on the enum, `csharp`, `php` and `kotlin` read it.
 - `php` and `python` reject null in an array or map of an inline nullable enum, such as `z.array(z.enum(["a"]).nullable())`, from 3.1 too. `--inline-schema-options RESOLVE_INLINE_ENUMS=true` helps with an array in `python`, but not in a document with a schema that is only null.
-- `python` matches a property's `pattern` only from the start of the text, so it rejects `a@b` for `z.string().includes("@")`, from 3.1 too. `z.string().regex(/.*@/)` helps.
-- `python` throws on a list or map of a union of types when it is a branch of another union, such as `z.union([z.string(), z.array(z.union([z.string(), z.number()]))])`, from 3.1 too. It also throws on a tuple of several types as such a branch, but reads that one from 3.1.
-- `python` reads a list of objects of several kinds when it is a branch of another union, such as `z.union([z.string(), z.array(z.discriminatedUnion("type", [Text, Image]))])`, but sends keys of its own wrapper class, such as `"oneof_schema_1_validator"`, for each object, from 3.1 too.
 - `rust` and `go` do not compile an array item or map value that is a described `$ref` to an array or map, such as `z.array(Tags.describe("a"))`, where `Tags` is a named array. `kotlin` does not compile the map value. `java` compiles neither an array nor a map of a described `$ref` to a named `z.int()`. In 3.1, only the map value fails.
 - `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response, nor an array or map of it, nor an array of it in a query.
-- `php` throws on an array or map of a described `$ref` to an object or enum, such as `z.array(User.describe("a"))`, from 3.1 only on the map. `rust-server` writes no code for such an array.
 
 **`csharp`:**
 
@@ -265,6 +262,13 @@ We tried 7.29.
 **`php`:**
 
 - Reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one.
+- Throws on an array or map of a described `$ref` to an object or enum, such as `z.array(User.describe("a"))`, from 3.1 only on the map.
+
+**`python`:**
+
+- Matches a property's `pattern` only from the start of the text, so it rejects `a@b` for `z.string().includes("@")`, from 3.1 too. `z.string().regex(/.*@/)` helps.
+- Throws on a list or map of a union of types when it is a branch of another union, such as `z.union([z.string(), z.array(z.union([z.string(), z.number()]))])`, from 3.1 too. It also throws on a tuple of several types as such a branch, but reads that one from 3.1.
+- Reads a list of objects of several kinds when it is a branch of another union, such as `z.union([z.string(), z.array(z.discriminatedUnion("type", [Text, Image]))])`, but sends keys of its own wrapper class, such as `"oneof_schema_1_validator"`, for each object, from 3.1 too.
 
 **`python-fastapi`:**
 
@@ -283,9 +287,13 @@ We tried 7.29.
 
 - Does not compile a `oneOf` with an array whose `title` has a space.
 - Does not compile a union with a list of maps, dates, UUIDs, files or anything, such as `z.union([z.string(), z.array(z.any())])`. From 3.1 it compiles, but the union is an empty struct that rejects every value. A `title` on the list helps, such as `z.array(z.any()).meta({ title: "Items" })`.
-- Rejects every value of a union of only strings or only numbers, such as `z.union([z.string(), z.enum(["small", "large"])])`, from 3.1 too. `z.string().meta({ examples: ["small", "large"] })` helps. `--openapi-normalizer SIMPLIFY_ANYOF_STRING_AND_ENUM_STRING=true` does not, as only the two values of the enum are left.
+- Rejects every value of a string with known values, such as `z.union([z.string(), z.enum(["small", "large"])])`, as of any union of only strings. `z.string().meta({ examples: ["small", "large"] })` helps. `--openapi-normalizer SIMPLIFY_ANYOF_STRING_AND_ENUM_STRING=true` does not, as only the two values of the enum are left.
 - Rejects every value of a number literal or enum in an array or map, such as `z.array(z.literal(5))`, and in a property of one with a fraction, such as `z.literal(1.5)`, from 3.1 too. It reads `z.literal(5)` in a property only from 3.0. `--inline-schema-options RESOLVE_INLINE_ENUMS=true` helps with the array and the map.
 - Rejects null in an array or map, such as `z.array(z.string().nullable())`, from 3.1 too.
+
+**`rust-server`:**
+
+- Writes no code for an array of a described `$ref` to an object or enum, such as `z.array(User.describe("a"))`.
 
 **`spring` and `kotlin-spring`:**
 
