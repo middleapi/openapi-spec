@@ -284,7 +284,7 @@ Its branches:
 
 - One that matches nothing, such as the `{ not: {} }` that Zod writes for `undefined`, is dropped, unless no other is left.
 - Equal ones in an `anyOf` are kept once, unless they hold other schemas or a list, or are apart and hold more than a `type` or a `$ref`. A plain `"integer"` beside a plain `"number"` goes too, since every integer is a number.
-- An `anyOf` in another, as for `a.or(b).or(c)`, gives way to its own branches, unless it adds other keywords. In any union, so does a `type` list, a nullable `$ref`, or a `oneOf`, as Zod writes a `z.discriminatedUnion()`, if no value matches two of its branches. Kiota skips a union in another, and OpenAPI Generator's TypeScript client does not compile a `oneOf` in another.
+- An `anyOf` in another, as for `a.or(b).or(c)`, gives way to its own branches, unless it adds other keywords. So does a `oneOf` in any union, as Zod writes a `z.discriminatedUnion()`, if no value matches two of its branches. A `type` list or a nullable `$ref` counts as the union it becomes. Kiota skips a union in another, and OpenAPI Generator's TypeScript client does not compile a `oneOf` in another.
 - Null gets one branch of its own in an `anyOf`, as for `a.nullable().or(b)`. It goes last, since some tools take the first branch as the example or the type.
 - Those of a `type` list take the keywords that belong to their type, such as `items` for `"array"` and `pattern` for `"string"`. `format` stays beside them, and one such as `int64` is also written in the number branch.
 - Those that hold only `pattern`, `format`, or bounds beside a scalar `type`, as in `{ type: "string", oneOf: [{ format: "ipv4" }, { format: "ipv6" }] }`, get that `type`.

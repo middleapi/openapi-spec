@@ -184,12 +184,15 @@ function joinUnions(out: Record<string, unknown>, ctx: Context): unknown[] {
 // `z.discriminatedUnion()`. Kiota skips a union inside another, and OpenAPI
 // Generator's TypeScript client does not compile a `oneOf` inside another. A `oneOf`
 // stays if a value could match two of its branches. If one could in 3.0 only, it got
-// looser, so a `oneOf` around it is an `anyOf` by now.
+// looser, so a `oneOf` around it is an `anyOf` by now. The branches of the other
+// gave way before it did, but for a union beside only null, one level further in.
+// Going no deeper ends at an input object that holds itself.
 function joinNested(
   out: Record<string, unknown>,
   branches: unknown[],
   outer: 'anyOf' | 'oneOf',
   ctx: Context,
+  isInner = false,
 ): unknown[] {
   return branches.flatMap((branch) => {
     if (!isRecord(branch)) {
@@ -200,7 +203,9 @@ function joinNested(
     return Array.isArray(inner) &&
       hasOnly(branch, (name) => name === key || repeats(out, branch, name)) &&
       (key === 'anyOf' || exclusiveUnions.has(branch) || isDisjoint(inner, ctx))
-      ? joinNested(out, inner, outer, ctx)
+      ? isInner
+        ? inner
+        : joinNested(out, inner, outer, ctx, true)
       : [branch]
   })
 }
