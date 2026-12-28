@@ -35,7 +35,10 @@ describe('downgradeSchemaV31ToV30', () => {
         oneOf: [{ type: 'string' }, { type: 'number' }],
       })
       expect(
-        downgradeSchemaV31ToV30({ anyOf: [{ minimum: 0 }], oneOf: [{ prefixItems: [true] }, {}] }),
+        downgradeSchemaV31ToV30({
+          anyOf: [{ minimum: 0 }],
+          oneOf: [{ prefixItems: [{ type: 'string' }] }, {}],
+        }),
       ).toEqual({ anyOf: [{ minimum: 0 }], allOf: [{ anyOf: [{ items: {} }, {}] }] })
     })
 
@@ -375,6 +378,30 @@ describe('downgradeSchemaV31ToV30', () => {
           { properties: { pair: { type: 'array', items: {}, minItems: 2, maxItems: 2 } } },
         ],
       })
+    })
+
+    it('excludes a list with one item or more, written as a tuple', () => {
+      // As zod emits z.tuple([z.string()]).rest(z.string()).
+      const strings: OpenAPIV3_1.SchemaObject = {
+        type: 'array',
+        prefixItems: [{ type: 'string' }],
+        items: { type: 'string' },
+        minItems: 1,
+      }
+      expect(downgradeSchemaV31ToV30({ not: strings })).toEqual({
+        not: { type: 'array', items: { type: 'string' }, minItems: 1 },
+      })
+      // As zod emits z.tuple([z.any()]).rest(z.any()).
+      const anything: OpenAPIV3_1.SchemaObject = {
+        type: 'array',
+        prefixItems: [{}],
+        items: {},
+        minItems: 1,
+      }
+      expect(downgradeSchemaV31ToV30({ not: anything })).toEqual({
+        not: { type: 'array', items: {}, minItems: 1 },
+      })
+      expect(downgradeSchemaV31ToV30({ not: { ...strings, items: {} } })).toEqual({})
     })
 
     it('includes a tuple with an item that lost a restriction, even beside an equal item', () => {
