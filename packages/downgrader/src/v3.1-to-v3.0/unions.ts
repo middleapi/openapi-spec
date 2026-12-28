@@ -460,7 +460,6 @@ export function joinNullable(
     Object.assign(schema, { ...notes, ...schema, [key]: [...own, nullBranch] })
   }
 }
-const MAP_TYPES = new Set(['boolean', 'integer', 'string'])
 
 // Writes an `anyOf` of different types as a `oneOf`. No value has two of these
 // types but an integer, which is a number too, and only a null branch lets null
@@ -543,6 +542,8 @@ export function scalarOneOf(out: Record<string, unknown>, ctx: Context, isNearLi
     exclusiveUnions.add(out)
   }
 }
+
+const MAP_TYPES = new Set(['boolean', 'integer', 'string'])
 
 // The type of every value that a branch takes, also through a `$ref`. An object
 // that names no properties, such as `{ type: "object" }`, has none, since
