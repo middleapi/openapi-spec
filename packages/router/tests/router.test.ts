@@ -232,6 +232,9 @@ describe('Router', () => {
         '/blobs/a/b/v2': ['/blobs/{+path}/{version}', { path: 'a/b', version: 'v2' }],
         '/a/b/c%2Fd/': ['/{name}/{+rest}', { name: 'a', rest: 'b/c/d' }],
       })
+
+      // Fewer segments than the route needs.
+      expectMatches(routerOf('/{+path}/{id}/{version}'), { '/a': undefined, '/a/b': undefined })
     })
 
     it('compares each segment before it', () => {
@@ -320,10 +323,10 @@ describe('Router', () => {
     })
 
     it('accepts braces around nothing or around a `/` next to a param', () => {
-      expectMatches(routerOf('/{}}{a}', '/{a}{/}{b}', '/{+a/}/{+b}/{+c/}'), {
-        '/{}}1': ['/{}}{a}', { a: '1' }],
+      expectMatches(routerOf('/{}}{a}b}', '/{a}{/}{b}', '/{+a/}/{+b}/{+c/}+d}'), {
+        '/{}}1b}': ['/{}}{a}b}', { a: '1' }],
         '/1{/}2': ['/{a}{/}{b}', { a: '1', b: '2' }],
-        '/{+a/}/1/2/{+c/}': ['/{+a/}/{+b}/{+c/}', { b: '1/2' }],
+        '/{+a/}/1/2/{+c/}+d}': ['/{+a/}/{+b}/{+c/}+d}', { b: '1/2' }],
       })
     })
   })
@@ -348,20 +351,25 @@ describe('Router', () => {
   })
 
   it('keeps routes and their order when a request runs out of stack anywhere while it builds their nodes', () => {
-    // Throws right after the nth `push`, for each n until a request makes fewer,
-    // as a full stack can throw at any call.
+    // Throws at the nth step, for each n until a request takes fewer, where the
+    // start and the end of a `push` are a step each, as a full stack can throw at
+    // any call.
     const { push } = Array.prototype
     let n = 0
-    let calls: number
+    let steps: number
     do {
       const router = routerOf('/a/{x}/d', '/b/{x}/d', '/{x}/d', '/{x}.json/d')
       n++
-      calls = 0
-      const throwing = function (this: unknown[], ...items: unknown[]): number {
-        const length = push.apply(this, items)
-        if (++calls === n) {
+      steps = 0
+      const step = () => {
+        if (++steps === n) {
           throw new RangeError('Maximum call stack size exceeded')
         }
+      }
+      const throwing = function (this: unknown[], ...items: unknown[]): number {
+        step()
+        const length = push.apply(this, items)
+        step()
         return length
       }
       Reflect.defineProperty(Array.prototype, 'push', { value: throwing })
@@ -376,9 +384,9 @@ describe('Router', () => {
         '/1/d': ['/{x}/d', { x: '1' }],
         '/1.json/d': ['/{x}.json/d', { x: '1' }],
       })
-    } while (calls >= n)
+    } while (steps >= n)
 
-    expect(n).toBeGreaterThan(5)
+    expect(n).toBeGreaterThan(10)
   })
 
   it('keeps a route when a request runs out of stack while decoding it', () => {
