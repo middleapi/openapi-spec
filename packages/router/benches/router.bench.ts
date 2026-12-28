@@ -79,7 +79,7 @@ compare(
   templateRequests(100),
 )
 
-// This router builds a method's tree on its first request that needs one.
+// This router builds a method's tree as its requests reach it.
 function compareAdd(name: string, routes: Routes, requests: Requests): void {
   describe(name, () => {
     bench('@openapi-spec/router', () => {
