@@ -352,6 +352,16 @@ describe('downgradeSchemaV31ToV30', () => {
       ).toStrictEqual({
         oneOf: [{ type: 'object', additionalProperties: true }, { type: 'string' }],
       })
+      expect(
+        downgradeSchemaV31ToV30({
+          allOf: [{ anyOf: [{ type: 'object' }, { type: 'string' }] }, { required: ['a'] }],
+        }),
+      ).toStrictEqual({
+        allOf: [
+          { oneOf: [{ type: 'object', additionalProperties: true }, { type: 'string' }] },
+          { required: ['a'] },
+        ],
+      })
     })
 
     it('writes a map beside another type as a oneOf only where clients compile it', () => {

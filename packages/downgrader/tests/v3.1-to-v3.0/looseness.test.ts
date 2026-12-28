@@ -314,10 +314,24 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({ not: { properties: { a: lost, b: { type: 'string' } } } }),
       ).toEqual({})
+      expect(downgradeSchemaV31ToV30({ not: { additionalProperties: lost } })).toEqual({})
       expect(downgradeSchemaV31ToV30({ not: { not: lost } })).toEqual({})
       expect(
         downgradeSchemaV31ToV30({ not: { anyOf: [{ minimum: 0 }], oneOf: [lost, {}] } }),
       ).toEqual({})
+    })
+
+    it('stays in the schema that loses it, beside others that keep all of theirs', () => {
+      const text = { type: 'string' } as const
+      const kept = {
+        a: { not: { allOf: [{ properties: { a: text } }, { required: ['a'] }] } },
+        b: { not: { anyOf: [text, { minimum: 0 }] } },
+        c: { not: { properties: { a: text } } },
+      }
+      const lost = { type: 'object', propertyNames: { pattern: '^a' } } as const
+      expect(downgradeSchemaV31ToV30({ properties: { lost, ...kept } })).toEqual({
+        properties: { lost: { type: 'object' }, ...kept },
+      })
     })
 
     it('excludes keywords that restrict nothing, and tuples converted exactly', () => {

@@ -311,6 +311,33 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(mapped([], {})).toEqual({ propertyName })
     })
 
+    it('writes the mapping of a recursive union that a union before it leads to, as OpenAI writes a filter', () => {
+      const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+      const schemas = convert({
+        components: {
+          schemas: {
+            Filters: { anyOf: [ref('Compound'), ref('Missing')] },
+            Compound: {
+              type: 'object',
+              required: ['type'],
+              properties: {
+                type: { type: 'string', enum: ['and', 'or'] },
+                filters: {
+                  type: 'array',
+                  items: { oneOf: [ref('Compound')], discriminator: { propertyName: 'type' } },
+                },
+              },
+            },
+          },
+        },
+      }).components?.schemas
+      const mapping = { and: ref('Compound').$ref, or: ref('Compound').$ref }
+      expect(schemas).toHaveProperty('Compound.properties.filters.items.discriminator', {
+        propertyName: 'type',
+        mapping,
+      })
+    })
+
     it('removes a discriminator over an inline branch, as OpenAI and ImageKit write one', () => {
       const ref = { $ref: '#/components/schemas/Cat' }
       const inline = { type: 'object', properties: { kind: { type: 'string' } } } as const
