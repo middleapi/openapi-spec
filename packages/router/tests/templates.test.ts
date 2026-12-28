@@ -275,6 +275,7 @@ describe('a catch-all param with text around it', () => {
       '/xxx': ['/x{+p}x', { p: 'x' }],
       '/xa/bx': ['/x{+p}x', { p: 'a/b' }],
       '/xx': undefined,
+      '/aax': undefined,
     })
   })
 
