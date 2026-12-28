@@ -143,8 +143,13 @@ const NONE: readonly never[] = []
  * - A route with the same method and segments as an earlier one is ignored.
  */
 export class Router<T> {
+  /**
+   * The methods with a route. A list, not a map, for the reason at `literals`, as
+   * Cloudflare Workers and Deno give each request a new string for its method.
+   */
+  private readonly methods: string[] = []
   /** The tree of each method's routes, which wait at its root until a request. */
-  private readonly methods = new Map<string, Node<T>>()
+  private readonly roots: Node<T>[] = []
 
   /**
    * Adds a route for requests with exactly this `method`.
@@ -157,12 +162,13 @@ export class Router<T> {
     if (path.includes('{') && UNUSUAL_BRACE.test(path)) {
       rejectParams(path)
     }
-    let root = this.methods.get(method)
-    if (!root) {
-      root = { ...EMPTY_NODE }
-      this.methods.set(method, root)
+    let at = this.methods.indexOf(method)
+    if (at === -1) {
+      at = this.methods.length
+      this.roots[at] = { ...EMPTY_NODE }
+      this.methods.push(method)
     }
-    ;(root.pending ??= []).push({ path, data, params: undefined }, 1)
+    ;(this.roots[at]!.pending ??= []).push({ path, data, params: undefined }, 1)
   }
 
   /**
@@ -171,15 +177,15 @@ export class Router<T> {
    * even if one with another method does.
    */
   match(method: string, pathname: `/${string}`): RouterMatch<T> | undefined {
-    const root = this.methods.get(method)
+    const at = this.methods.indexOf(method)
     // `split` takes the first char for a `/`, so `*users/1`, which Node accepts
     // in a request, would match `/users/{id}`.
-    if (!root || pathname[0] !== '/') {
+    if (at === -1 || pathname[0] !== '/') {
       return undefined
     }
 
     const segments = pathname.includes('%') ? split(pathname).map(decode) : split(pathname)
-    const found = find(root, segments, 0)
+    const found = find(this.roots[at]!, segments, 0)
     return found && { data: found.data, params: found.params && toParams(found, segments) }
   }
 }
