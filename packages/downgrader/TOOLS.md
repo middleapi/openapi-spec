@@ -566,7 +566,7 @@ These notes are from their documentation in December 2026. We have not run them.
 
 ### Prism 5
 
-- With `--dynamic`, answers with both an `id` and an `email` where a `oneOf` allows only one of them, since the downgrader writes such a union as a `not`, and with any value in a property that is only null (`z.null()`). From 3.1 it gets both right. Its fixed answers have every property of such an object, where they were `{}`.
+- With `--dynamic`, answers with both an `id` and an `email` where a `oneOf` allows only one of them, since the downgrader writes such a union as a `not`, and with any value in a property that is only null (`z.null()`). From 3.1 it gets both right. Without `--dynamic`, it answers with both properties too, and from 3.1 with `{}`, which has neither.
 
 ### WireMock.Net.OpenApiParser 2.39
 
