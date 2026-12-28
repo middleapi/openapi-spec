@@ -249,6 +249,7 @@ describe('params with text around them in a segment', () => {
       '/x1/api': false,
     })
     expectPrefix('/files/{name}%2Ejson', { '/files/report.json': true, '/files/report.xml': false })
+    expectPrefix('/{b}/a{a}', { '/1/ab': true, '/1/a': false, '/1/b': false })
   })
 })
 
