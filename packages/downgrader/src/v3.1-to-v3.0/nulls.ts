@@ -14,7 +14,7 @@ import {
   takesWholeType,
   withoutUndefined,
 } from './keywords'
-import { getAnnotatedRef, isInlined } from './references'
+import { getAnnotatedRef, isInlined, wholeOf } from './references'
 import { cutHolders, nullPairs, unsettled } from './state'
 
 // The schema that a chain of `$ref`s from `value` ends at. A `$ref` back into
@@ -144,6 +144,11 @@ export function throughRef(schema: unknown, ctx: Context): unknown {
   let target = schema
   if (ref !== undefined && nullPair(schema) === undefined) {
     target = cutHolders.has(schema) ? undefined : resolvePointer(ref, ctx)
+    // A schema that is only a `$ref` into its own `$defs` becomes that definition.
+    const whole = getRef(target)
+    if (whole !== undefined && wholeOf(whole, ctx) !== undefined) {
+      target = resolvePointer(whole, ctx)
+    }
   }
   return nullPair(target) === undefined ? target : undefined
 }
