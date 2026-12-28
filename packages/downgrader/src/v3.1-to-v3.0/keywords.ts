@@ -125,7 +125,8 @@ export const TYPE_KEYWORDS = new Map([
 // What `convertType` moves into the branches of a `type` list.
 export const MOVED_KEYWORDS = new Set(['enum', ...TYPE_KEYWORDS.values()].flat())
 
-// What a member of an `allOf` can hold for `joinChecks`, besides annotations. Null passes each.
+// What a member of an `allOf` can hold for `joinChecks`, besides annotations, and
+// a union of one can have beside it for `unwrap`. Null passes each.
 export const CHECKS = new Set([
   ...NUMBER_KEYWORDS,
   'format',
