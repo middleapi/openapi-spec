@@ -82,8 +82,8 @@ interface Node<T> {
 
 /**
  * A `{` that does not open `{name}` or `{+name}` as the last `{` of its
- * segment, or `{+` twice. Few paths have either, so this one test saves the
- * others those in `rejectParams`.
+ * segment, or `{+` twice. Few paths have either, so most need only this test,
+ * not those in `rejectParams`.
  */
 const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?![^/]*\{))|\{\+[^]*\{\+/
 
@@ -198,12 +198,10 @@ function rejectParams(path: string): void {
       `OpenAPI path "${path}" has an unsupported param name. Use ASCII letters, digits, "_", and "-".`,
     )
   } else if (/(\{\+?[\w-]+\}[^/]*){2}/.test(path)) {
-    // Two `{name}` or `{+name}` params with no `/` between them.
     throw new TypeError(
       `OpenAPI path "${path}" has more than one param in a segment. Use one per segment.`,
     )
   } else if (/(\{\+[\w-]+\}[^]*){2}/.test(path)) {
-    // Two `{+name}` catch-all params.
     throw new TypeError(
       `OpenAPI path "${path}" has more than one catch-all param ({+name}). Use one per path.`,
     )
@@ -490,12 +488,11 @@ function toParams<T>(route: Route<T>, segments: readonly string[]): Record<strin
   for (const { name, index, catchAll, inherited, before, after } of route.params!) {
     let value = segments.at(index)!
 
-    if (catchAll) {
-      const { patterns } = route as CatchAll<T>
-      // Faster than slicing and joining, as most values have few segments.
-      for (let i = index + 1; i <= segments.length - patterns.length; i++) {
-        value += '/' + segments[i]!
-      }
+    // The last segment of the value, which has more than one only for a catch-all.
+    const last = catchAll ? segments.length - (route as CatchAll<T>).patterns.length : index
+    // Faster than slicing and joining, as most values have few segments.
+    for (let i = index + 1; i <= last; i++) {
+      value += '/' + segments[i]!
     }
 
     if (before || after) {
