@@ -257,17 +257,13 @@ function settleUnion(
 ): void {
   const isBranchTarget = branchTargets.has(input)
   const isTarget = refTargets.has(input)
-  // Most unions are of `$ref`s or objects, and share no scalar type.
-  const first = (schema[key] as unknown[] | undefined)?.[0]
-  if (isRecord(first) && first.type !== undefined && first.type !== 'object') {
-    typeUnion(schema, key, isBranchTarget)
-  }
+  typeUnion(schema, key, isBranchTarget)
   const branches = schema.anyOf ?? schema.oneOf
   // Most unions have no null, which comes last.
   if (Array.isArray(branches) && isNullBranch(branches.at(-1), schema)) {
     const [inner] = branches
     // A cycle of objects, where the union holds itself, stays.
-    if (!isBranchTarget && branches.length === 2 && isUnion(inner) && inner !== schema) {
+    if (!isBranchTarget && branches.length === 2 && inner !== schema) {
       dropOuterNull(schema, ctx, isTarget)
       joinNullable(schema, ctx, isTarget)
     }
