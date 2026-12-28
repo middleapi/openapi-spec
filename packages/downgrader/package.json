@@ -58,7 +58,7 @@
     }
   },
   "scripts": {
-    "prepack": "tsdown"
+    "prepack": "tsdown --no-unbundle"
   },
   "dependencies": {
     "@openapi-spec/types": "workspace:^"

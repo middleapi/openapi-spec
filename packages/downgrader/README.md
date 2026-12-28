@@ -259,7 +259,7 @@ Some libraries mean to allow null, or an integer, but write a schema that reject
 
 #### Unions
 
-Code generators read a small union better than a large one, and a `oneOf` better than an `anyOf`. So a union is simplified where it keeps accepting the same values. The comments in the [source](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/src/v3.1-to-v3.0.ts) say which generator needs what.
+Code generators read a small union better than a large one, and a `oneOf` better than an `anyOf`. So a union is simplified where it keeps accepting the same values. The comments in the [source](https://github.com/middleapi/openapi-spec/tree/main/packages/downgrader/src/v3.1-to-v3.0) say which generator needs what.
 
 Unions that become another schema:
 

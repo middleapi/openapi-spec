@@ -10,6 +10,7 @@ const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as {
 
 export default defineConfig({
   entry: Object.values(pkg.exports).filter((path) => path.startsWith('./src/')),
+  // The downgrader's `prepack` turns this off, as its many small files are slower to import.
   unbundle: true,
   deps: {
     neverBundle: true,
