@@ -219,8 +219,8 @@ describe('names that objects inherit', () => {
       Reflect.defineProperty(Object.prototype, 'constructor', { writable: true })
     })
 
-    expectMatches(routerOf('/{season}/{constructor}'), {
-      '/2026/mclaren': ['/{season}/{constructor}', { season: '2026', constructor: 'mclaren' }],
+    expectMatches(routerOf('/{constructor}/{season}'), {
+      '/mclaren/2026': ['/{constructor}/{season}', { constructor: 'mclaren', season: '2026' }],
     })
   })
 
