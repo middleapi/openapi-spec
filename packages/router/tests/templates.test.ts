@@ -250,6 +250,7 @@ describe('a catch-all param with text around it', () => {
       '/files/xa.json': ['/files/x{+path}.json', { path: 'a' }],
       '/files/xa/b.json': ['/files/x{+path}.json', { path: 'a/b' }],
       '/files/xa/b.json/c.json': ['/files/x{+path}.json', { path: 'a/b.json/c' }],
+      '/files/xa/xb.json': ['/files/x{+path}.json', { path: 'a/xb' }],
       '/files/xa%2Fb.json': ['/files/x{+path}.json', { path: 'a/b' }],
       '/files/xa/b%2Ejson': ['/files/x{+path}.json', { path: 'a/b' }],
       '/files/x/.json': ['/files/x{+path}.json', { path: '/' }],
@@ -270,12 +271,17 @@ describe('a catch-all param with text around it', () => {
   })
 
   it('matches text on one side only', () => {
-    expectMatches(routerOf('/a/v{+rest}', '/b/{+rest}:raw'), {
-      '/a/v1/x': ['/a/v{+rest}', { rest: '1/x' }],
-      '/a/v': undefined,
-      '/a/x/v1': undefined,
+    expectMatches(routerOf('/a/ver{+rest}', '/b/{+rest}:raw'), {
+      '/a/ver1/x': ['/a/ver{+rest}', { rest: '1/x' }],
+      '/a/ver': undefined,
+      '/a/x/ver1': undefined,
+      '/a/vir1/x': undefined,
+      '/a/VER1/x': undefined,
       '/b/x/y:raw': ['/b/{+rest}:raw', { rest: 'x/y' }],
+      '/b//y:raw': ['/b/{+rest}:raw', { rest: '/y' }],
       '/b/x:raw/y': undefined,
+      '/b/x/y:row': undefined,
+      '/b/x/y:RAW': undefined,
     })
   })
 
@@ -294,7 +300,10 @@ describe('a catch-all param with text around it', () => {
     expectMatches(router, {
       '/f/xa/b.json/v1/raw': ['/f/x{+path}.json/{version}/raw', { path: 'a/b', version: 'v1' }],
       '/f/xa.json/v1/raw': ['/f/x{+path}.json/{version}/raw', { path: 'a', version: 'v1' }],
+      '/f/xa/v1/raw': undefined,
       '/f/xa/b/v1/raw': undefined,
+      '/f/a.json/v1/raw': undefined,
+      '/f/a/b.json/v1/raw': undefined,
       '/f/xa.json/v1/log': undefined,
       '/f/xa.json/raw': undefined,
       '/g/a/b.tar/c.gz': ['/g/{+p}.tar/{name}.gz', { p: 'a/b', name: 'c' }],
@@ -321,6 +330,32 @@ describe('a catch-all param with text around it', () => {
         '/f/a/b.gz': ['/f/{+p}.gz', { p: 'a/b' }],
         '/f/xa/b': ['/f/x{+p}', { p: 'a/b' }],
         '/f/a/b': ['/f/{+p}', { p: 'a/b' }],
+      })
+    }
+  })
+
+  it('ranks its text by the length on both sides together', () => {
+    const paths = [
+      '/f/a{+p}',
+      '/f/ab{+p}',
+      '/f/{+p}n',
+      '/f/{+p}an',
+      '/f/ab{+p}n',
+      '/f/cd{+p}n',
+      '/f/{+p}.json',
+      '/f/{+p}.jpeg',
+    ] as const
+
+    for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
+      expectMatches(router, {
+        '/f/ab1/2.json': ['/f/{+p}.json', { p: 'ab1/2' }],
+        '/f/ab1/2.jpeg': ['/f/{+p}.jpeg', { p: 'ab1/2' }],
+        '/f/ab1/2an': ['/f/ab{+p}n', { p: '1/2a' }],
+        '/f/cd1/2n': ['/f/cd{+p}n', { p: '1/2' }],
+        '/f/1/2an': ['/f/{+p}an', { p: '1/2' }],
+        '/f/1/2n': ['/f/{+p}n', { p: '1/2' }],
+        '/f/ab1/2': ['/f/ab{+p}', { p: '1/2' }],
+        '/f/a1/2': ['/f/a{+p}', { p: '1/2' }],
       })
     }
   })
