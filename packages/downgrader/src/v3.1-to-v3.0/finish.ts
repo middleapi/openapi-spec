@@ -17,6 +17,7 @@ import {
   isOfType,
   isUnion,
   jsonKey,
+  omitKeys,
   repeats,
 } from './keywords'
 import { branchRejectsNull, isNullBranch, throughRef } from './nulls'
@@ -451,9 +452,11 @@ function violations(
     jsonKey(none[0]!.not) ===
       jsonKey({ anyOf: some.map(({ required, not }) => ({ required, not })) })
   const all = (mayBeNone ? some : checks).map(withoutUnionInNot)
+  // Each branch is in many pairs, so those leave out its title and description.
+  const bare = all.map((check) => omitKeys(check, isAnnotation))
   const pairs =
     key === 'oneOf'
-      ? all.flatMap((check, i) => all.slice(i + 1).map((other) => ({ allOf: [check, other] })))
+      ? bare.flatMap((check, i) => bare.slice(i + 1).map((other) => ({ allOf: [check, other] })))
       : []
   return mayBeNone ? pairs : [{ allOf: all.map((not) => ({ not })) }, ...pairs]
 }

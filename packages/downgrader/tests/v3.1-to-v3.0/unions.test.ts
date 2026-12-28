@@ -795,9 +795,10 @@ describe('downgradeSchemaV31ToV30', () => {
         not: {
           allOf: [
             { not: { allOf: [{ not: id }, { not: email }, { not: typed }] } },
-            { not: { allOf: [id, email] } },
+            // Each title is told once.
+            { not: { allOf: [id, { required: ['email'] }] } },
             { not: { allOf: [id, typed] } },
-            { not: { allOf: [email, typed] } },
+            { not: { allOf: [{ required: ['email'] }, typed] } },
           ],
         },
       },
