@@ -963,6 +963,13 @@ describe('downgradeSchemaV31ToV30', () => {
     const object = { type: 'object', properties } as const
     expect(downgradeSchemaV31ToV30({ ...object, anyOf })).toEqual(object)
     expect(downgradeSchemaV31ToV30({ ...object, allOf: [{ anyOf }] })).toEqual(object)
+    // As a `oneOf`, it rules out `b`.
+    const [any, byB] = [{ type: 'object' }, { required: ['b'] }]
+    const none = { allOf: [{ not: any }, { not: byB }] }
+    expect(downgradeSchemaV31ToV30({ ...object, oneOf: anyOf })).toEqual({
+      ...object,
+      not: { not: { allOf: [{ not: none }, { not: { allOf: [any, byB] } }] } },
+    })
     // The `type` of that branch rejects null.
     expect(downgradeSchemaV31ToV30({ ...object, type: ['object', 'null'], anyOf })).toEqual({
       ...object,
