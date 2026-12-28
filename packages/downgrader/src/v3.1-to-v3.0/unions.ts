@@ -241,8 +241,9 @@ export function mergeNullable(
     // An annotation around the pair, as Zod writes for a description after
     // `.nullable()`, describes the pair as a whole, so it wins.
     Object.assign(out, { ...other, ...out, nullable: true })
-    // 3.0 needs null in an `enum` too, not only `nullable`.
-    if (Array.isArray(other.enum) && !other.enum.includes(null)) {
+    // 3.0 needs null in an `enum` too, not only `nullable`. An `enum` around the
+    // pair that lacks null rejects it.
+    if (Array.isArray(other.enum) && out.enum === other.enum && !other.enum.includes(null)) {
       out.enum = [...other.enum, null]
     }
     if (Array.isArray(other.allOf)) {
@@ -302,17 +303,23 @@ function replacesPair(
           other.allOf.every((member) => isCheck(member, other.type) && !hasEnum(member))
         ),
     ) &&
-    // A `type` or `allOf` beside the pair rejects the null that this one admits.
+    // A `type` or `allOf` beside the pair rejects the null that this one admits, but
+    // the `type` of an `enum`, as Pydantic writes one given for an `Optional[str]`,
+    // leaves null to the `enum`.
     Object.keys(other).every(
       (name) =>
         !Object.hasOwn(out, name) ||
         isAnnotation(name) ||
-        (name !== 'type' && name !== 'allOf' && repeats(out, other, name)),
+        ((name === 'type' ? leavesNullToEnum(out) : name !== 'allOf') && repeats(out, other, name)),
     ) &&
     // `additionalProperties` reads the `properties` beside it.
     !(Object.hasOwn(other, 'additionalProperties') && Object.hasOwn(out, 'properties')) &&
     !(Object.hasOwn(other, 'properties') && Object.hasOwn(out, 'additionalProperties'))
   )
+}
+
+function leavesNullToEnum({ enum: values, nullable }: Record<string, unknown>): boolean {
+  return Array.isArray(values) && (nullable === true || !values.includes(null))
 }
 
 // A pair of null and a union with a null branch of its own, as OpenAI writes

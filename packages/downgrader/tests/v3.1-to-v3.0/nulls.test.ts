@@ -1347,10 +1347,29 @@ describe('downgradeSchemaV31ToV30', () => {
       })
       // An `enum` around the pair may reject null.
       const around = downgradeSchemaV31ToV30({ enum: ['a', 'b'], anyOf: pair })
-      expect(around).toEqual({
+      expect(around).toEqual({ type: 'string', enum: ['a', 'b'], nullable: true })
+    })
+
+    it('merges a pair with null into the enum around it, as Pydantic writes one for an Optional', () => {
+      const nullType: OpenAPIV3_1.SchemaObject = { type: 'null' }
+      const pair: OpenAPIV3_1.SchemaObject[] = [{ type: 'string' }, nullType]
+      expect(
+        downgradeSchemaV31ToV30({ enum: ['a', null], anyOf: pair, title: 'A', default: null }),
+      ).toEqual({ type: 'string', enum: ['a', null], nullable: true, title: 'A', default: null })
+      expect(
+        downgradeSchemaV31ToV30({ enum: [1], oneOf: [{ type: 'integer', minimum: 0 }, nullType] }),
+      ).toEqual({ type: 'integer', enum: [1], minimum: 0, nullable: true })
+      // The `type` around it rejects the null in the `enum`.
+      expect(downgradeSchemaV31ToV30({ type: 'string', enum: ['a', null], anyOf: pair })).toEqual({
         type: 'string',
-        enum: ['a', 'b'],
-        oneOf: [{ type: 'string', enum: ['a', 'b'] }, onlyNull],
+        enum: ['a', null],
+        oneOf: [{ type: 'string' }, onlyNull],
+      })
+      // Its values are of another type.
+      expect(downgradeSchemaV31ToV30({ enum: [1], anyOf: pair })).toEqual({
+        type: 'integer',
+        enum: [1],
+        oneOf: [{ type: 'string' }, onlyNull],
       })
     })
 
