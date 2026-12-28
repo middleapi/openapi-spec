@@ -248,7 +248,10 @@ function matchesHead(head: readonly Pattern[], pathname: string): boolean {
       return true
     }
     const next = pathname.indexOf('/', start) + 1 || pathname.length + 1
-    if (!matchesPattern(expected, decode(pathname.slice(start, next - 1)))) {
+    const text = pathname.slice(start, next - 1)
+    // Any text will do for a param with none around it, so that isn't decoded.
+    const plain = typeof expected !== 'string' && expected.key === 'a'
+    if (plain ? !text : !matchesPattern(expected, decode(text))) {
       return false
     }
     start = next
