@@ -495,7 +495,7 @@ function toParams<T>(route: Route<T>, segments: readonly string[]): Record<strin
 
     if (catchAll) {
       const { patterns } = route as CatchAll<T>
-      // Faster than to join a slice, as most values have few segments.
+      // Faster than slicing and joining, as most values have few segments.
       for (let i = index + 1; i <= segments.length - patterns.length; i++) {
         value += '/' + segments[i]!
       }

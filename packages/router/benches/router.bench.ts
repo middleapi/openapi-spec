@@ -78,6 +78,11 @@ compare(
   templateRoutes(100),
   templateRequests(100),
 )
+// Too few of the requests above match a catch-all param to show that it got slower.
+compare('match, catch-all params', restRoutes(0), [
+  ['GET', '/api/v1/files/docs/guide/intro.md'],
+  ['GET', '/api/v1/files/docs/guide/intro.md/raw'],
+])
 
 // This router builds a method's tree as its requests reach it.
 function compareAdd(name: string, routes: Routes, requests: Requests): void {
