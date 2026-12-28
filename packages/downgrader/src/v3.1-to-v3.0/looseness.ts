@@ -1,0 +1,114 @@
+// Which converted schemas accept more than their input, and what that asks of a
+// `not` or `oneOf` around them.
+
+import type { Context } from '../shared'
+import { getRef, isRecord, resolvePointer } from '../shared'
+import { addAnyOf } from './all-of'
+import { isAlone, isDisjoint, isOneWay, partsOf } from './disjoint'
+import { isPlain } from './keywords'
+import { admitsNull, isNullBranch } from './nulls'
+import { knownLoose, LOOSE, metUnfinished, state, strict } from './state'
+
+export function isLooseUnfinished(schema: unknown, ctx: Context): boolean {
+  if (!metUnfinished.has(schema)) {
+    metUnfinished.add(schema)
+    state.hasOneWay ||= isOneWay(schema, ctx)
+  }
+  return knownLoose.has(schema)
+}
+
+export function markLoose(schema: unknown): void {
+  if (metUnfinished.has(schema)) {
+    knownLoose.add(schema)
+  }
+}
+
+// `.` matches no line break, so a name that holds one had no schema to match.
+export const MATCHES_ALL = /^(?:\^?(?:\.\*|\(\.\*\)|\[\\s\\S\]\*)\$?)?$/
+
+export function loosened(out: object): object {
+  LOOSE.add(out)
+  return out
+}
+
+export function isLoose(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && LOOSE.has(value)
+}
+
+// Whether 3.0 lets a request or a response leave out a property that 2020-12
+// requires everywhere, also one that another member of an `allOf` holds.
+export function requiresOneWay(schema: Record<string, unknown>, ctx: Context): boolean {
+  if (schema.required === undefined && isAlone(schema)) {
+    return false
+  }
+  const parts = partsOf(schema, ctx)
+  const names = new Set(parts.flatMap(({ required }) => (required ?? []) as unknown[]))
+  return (
+    names.size > 0 &&
+    parts.some(({ properties, additionalProperties }) =>
+      isRecord(properties)
+        ? Object.keys(properties).some((name) => names.has(name) && isOneWay(properties[name], ctx))
+        : isOneWay(additionalProperties, ctx),
+    )
+  )
+}
+
+// A schema that lost a restriction accepts more values. A `not` over it would
+// then reject values the original accepts, and so would a `oneOf` whose
+// branches may now overlap, so the `not` is removed and the `oneOf` becomes
+// an `anyOf`, unless no two branches can match the same value. Returns
+// whether the schema is loosened by what it holds.
+export function loosen(
+  out: Record<string, unknown>,
+  schema: Record<string, unknown>,
+  ctx: Context,
+): boolean {
+  let loose = false
+  if (isLoose(out.not)) {
+    delete out.not
+    loose = true
+  } else if (metUnfinished.size > 0) {
+    strict.add(schema.not)
+  }
+  // drf-spectacular writes a nullable JSON field as a `oneOf` of null and `{}`,
+  // and ASP.NET a `$ref` to a schema that admits null, such as `JsonNode?`.
+  // Both match null, so the `oneOf` rejects it, as one of a plain integer and a
+  // plain number, which Litestar writes for `int | float`, rejects an integer.
+  const { oneOf } = out
+  if (
+    Array.isArray(oneOf) &&
+    (oneOf.some(isLoose) ||
+      ['integer', 'number'].every((type) =>
+        oneOf.some((branch) => isPlain(branch, type, 'nullable')),
+      ) ||
+      (oneOf.some((branch) => isNullBranch(branch, out)) &&
+        (schema.oneOf as unknown[]).some((branch) => {
+          const ref = getRef(branch)
+          const target = ref === undefined ? branch : resolvePointer(ref, ctx)
+          // `type: ["null"]`, as OpenStack writes it, is null alone too.
+          return admitsNull(target) && String((target as { type?: unknown }).type) !== 'null'
+        })))
+  ) {
+    if (!isDisjoint(schema.oneOf as unknown[], ctx)) {
+      addAnyOf(out, oneOf)
+      delete out.oneOf
+    }
+    loose = true
+  } else if (metUnfinished.size > 0) {
+    strict.add(schema.oneOf)
+  }
+  return (
+    loose ||
+    holdsLoose(out) ||
+    (Array.isArray(out.allOf) && out.allOf.some(isLoose)) ||
+    (Array.isArray(out.anyOf) && out.anyOf.some(isLoose))
+  )
+}
+
+export function holdsLoose(out: Record<string, unknown>): boolean {
+  return (
+    isLoose(out.items) ||
+    isLoose(out.additionalProperties) ||
+    (isRecord(out.properties) && Object.values(out.properties).some(isLoose))
+  )
+}
