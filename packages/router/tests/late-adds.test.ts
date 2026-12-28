@@ -99,6 +99,36 @@ describe('routes added after requests', () => {
     })
   })
 
+  it('adds routes one at a time to a node deep in the tree, with requests after each', () => {
+    const expected: Record<`/${string}`, Expected> = {
+      '/a/b/c/d': ['/a/b/c/d'],
+      '/a/b/c/d/e': ['/a/b/c/d/e'],
+      '/a/b/c/1.json': ['/a/b/c/{x}.json', { x: '1' }],
+      '/a/b/c/1': ['/a/b/c/{x}', { x: '1' }],
+      '/a/b/c/1/e': ['/a/b/c/{x}/e', { x: '1' }],
+      '/a/b/c/1/2': ['/a/b/c/{+p}', { p: '1/2' }],
+      '/a/b/c/1/2/e': ['/a/b/c/{+p}/e', { p: '1/2' }],
+      '/a/b/c/1/2.json': ['/a/b/c/{+p}.json', { p: '1/2' }],
+    }
+    const requests = Object.keys(expected) as `/${string}`[]
+    const routes = Object.values(expected).map((match) => match![0] as `/${string}`)
+
+    for (const order of [routes, routes.toReversed()]) {
+      // the first builds only the node at `/a/b/c`, and the second those after it too
+      for (const warmup of [['/a/b/c/x'], requests] as const) {
+        const router = new Router<string>()
+        for (const path of order) {
+          router.add('GET', path, path)
+          router.add('GET', path, 'duplicate')
+          for (const request of warmup) {
+            router.match('GET', request)
+          }
+        }
+        expectMatches(router, expected)
+      }
+    }
+  })
+
   it('gives the same results whatever order routes are added in, with requests between them', () => {
     const routes: `/${string}`[] = [
       '/a/{x}',
@@ -107,11 +137,10 @@ describe('routes added after requests', () => {
       '/{z}/b/c',
       '/a/%7Bb%7D/{w}',
       '/a/%7Bb%7D/c',
-      '/a/b',
     ]
     const expected: Record<`/${string}`, Expected> = {
       '/a/1': ['/a/{x}', { x: '1' }],
-      '/a/b': ['/a/b'],
+      '/a/b': ['/a/{x}', { x: 'b' }],
       '/a/b/1': ['/a/b/{y}', { y: '1' }],
       '/a/b/c': ['/a/b/{y}', { y: 'c' }],
       '/a/1/c': ['/a/{+p}/c', { p: '1' }],

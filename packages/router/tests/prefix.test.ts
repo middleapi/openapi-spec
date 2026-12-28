@@ -76,6 +76,7 @@ describe('createPrefixMatcher', () => {
       '/files/v1a/b': true,
       '/files/a': false,
       '/files/x1a': false,
+      '/files/x1/files/v1': false,
     })
     expectPrefix('/{+path}', { '/': true, '//': true, '/a': true, '/a/b%2F': true })
   })
@@ -89,6 +90,9 @@ describe('createPrefixMatcher', () => {
       '/o/a/b//c/d': false,
       '/o/a/b/1/cx/d': false,
       '/o/a/b/1/c/dx': false,
+      '/o/a/b/1/c': false,
+      '/o/a/b/1': false,
+      '/o/a/b': false,
     })
     expectPrefix('/api/v1/users', {
       '/api/v1/users': true,
@@ -102,6 +106,12 @@ describe('createPrefixMatcher', () => {
       '/%61/bx/c/d': false,
       '/%61/b/cx/d': false,
       '/%61/b/c/dx': false,
+    })
+    const long = '/{x}/a'.repeat(500) as `/${string}`
+    expectPrefix(long, {
+      [`${'/1/a'.repeat(500)}/b`]: true,
+      [`${'/1/a'.repeat(499)}/1/b`]: false,
+      [`${'/1/a'.repeat(499)}/1`]: false,
     })
   })
 
@@ -139,6 +149,7 @@ describe('createPrefixMatcher', () => {
 
   it('keeps empty segments and encoded slashes in a prefix', () => {
     expectPrefix('/x%2Fy', { '/x%2Fy': true, '/x%2fy/z': true, '/x/y': false })
+    expectPrefix('/x/y', { '/x%2Fy': false, '/x/y/a%2Fb': true })
     expectPrefix('/a//b%2Fc', {
       '/a//b%2Fc': true,
       '/a//b%2fc/info': true,

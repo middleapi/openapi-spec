@@ -19,6 +19,8 @@ describe('params with text around them in a segment', () => {
       '/files/%2541.json': ['/files/{name}.json', { name: '%41' }],
       '/files/a.b.json': ['/files/{name}.json', { name: 'a.b' }],
       '/files/report%2Ejson': ['/files/{name}.json', { name: 'report' }],
+      '/files/%20.json': ['/files/{name}.json', { name: ' ' }],
+      '/files/a.json.json': ['/files/{name}.json', { name: 'a.json' }],
       '/files/.json': undefined,
       '/files/report.JSON': undefined,
       '/files/report.xml': undefined,
@@ -28,6 +30,7 @@ describe('params with text around them in a segment', () => {
       '/apps/:publish': undefined,
       '/v2/ping': ['/v{version}/ping', { version: '2' }],
       '/v/ping': undefined,
+      '/V2/ping': undefined,
       '/reports/getEmailActivityCounts(period=D7)': [
         '/reports/getEmailActivityCounts(period={period})',
         { period: 'D7' },
@@ -39,19 +42,22 @@ describe('params with text around them in a segment', () => {
       '/xxx': ['/x{id}x', { id: 'x' }],
       '/xx': undefined,
       '/x': undefined,
+      '/abbabb1': ['/abb{id}', { id: 'abb1' }],
       // starts like `abb`, and has it further on
       '/axb-abb1': undefined,
     })
   })
 
   it('matches text around the param however the route percent-encodes it', () => {
-    const router = routerOf('/files/{name}%2Ejson', '/caf%C3%A9/{+path}/{id}%3Araw')
+    const router = routerOf('/files/{name}%2Ejson', '/caf%C3%A9/{+path}/{id}%3Araw', '/p/{x}%2541')
 
     expectMatches(router, {
       '/files/report.json': ['/files/{name}%2Ejson', { name: 'report' }],
       '/files/report%2ejson': ['/files/{name}%2Ejson', { name: 'report' }],
       '/files/report%2Exml': undefined,
       '/caf%C3%A9/a/b/1:raw': ['/caf%C3%A9/{+path}/{id}%3Araw', { path: 'a/b', id: '1' }],
+      '/p/1%2541': ['/p/{x}%2541', { x: '1' }],
+      '/p/1A': undefined,
     })
   })
 
@@ -99,6 +105,8 @@ describe('params with text around them in a segment', () => {
       '/f/me.json',
       '/f/{}.json',
       '/f/{+rest}',
+      '/g/{x}%63',
+      '/g/ab{x}',
     )
 
     expectMatches(router, {
@@ -110,6 +118,9 @@ describe('params with text around them in a segment', () => {
       '/f/xyn': ['/f/x{b}n', { b: 'y' }],
       '/f/you': ['/f/{x}', { x: 'you' }],
       '/f/a/b': ['/f/{+rest}', { rest: 'a/b' }],
+      // counted decoded, on either side
+      '/g/ab1c': ['/g/ab{x}', { x: '1c' }],
+      '/g/1c': ['/g/{x}%63', { x: '1' }],
     })
   })
 
@@ -144,6 +155,7 @@ describe('params with text around them in a segment', () => {
     const router = routerOf(
       '/{x}.json',
       '/{x}.yaml',
+      '/{x}.JSON',
       '/ab{x}',
       '/{x}ab',
       '/a{x}b',
@@ -159,6 +171,7 @@ describe('params with text around them in a segment', () => {
     expectMatches(router, {
       '/1.json': ['/{x}.json', { x: '1' }],
       '/1.yaml': ['/{x}.yaml', { x: '1' }],
+      '/1.JSON': ['/{x}.JSON', { x: '1' }],
       '/ab1': ['/ab{x}', { x: '1' }],
       '/1ab': ['/{x}ab', { x: '1' }],
       '/a1b': ['/a{x}b', { x: '1' }],
@@ -245,6 +258,7 @@ describe('a catch-all param with text around it', () => {
       '/files/xa.json': ['/files/x{+path}.json', { path: 'a' }],
       '/files/xa/b.json': ['/files/x{+path}.json', { path: 'a/b' }],
       '/files/xa/b.json/c.json': ['/files/x{+path}.json', { path: 'a/b.json/c' }],
+      '/files/xa/xb.json': ['/files/x{+path}.json', { path: 'a/xb' }],
       '/files/xa%2Fb.json': ['/files/x{+path}.json', { path: 'a/b' }],
       '/files/xa/b%2Ejson': ['/files/x{+path}.json', { path: 'a/b' }],
       '/files/x/.json': ['/files/x{+path}.json', { path: '/' }],
@@ -265,12 +279,17 @@ describe('a catch-all param with text around it', () => {
   })
 
   it('matches text on one side only', () => {
-    expectMatches(routerOf('/a/v{+rest}', '/b/{+rest}:raw'), {
-      '/a/v1/x': ['/a/v{+rest}', { rest: '1/x' }],
-      '/a/v': undefined,
-      '/a/x/v1': undefined,
+    expectMatches(routerOf('/a/ver{+rest}', '/b/{+rest}:raw'), {
+      '/a/ver1/x': ['/a/ver{+rest}', { rest: '1/x' }],
+      '/a/ver': undefined,
+      '/a/x/ver1': undefined,
+      '/a/vir1/x': undefined,
+      '/a/VER1/x': undefined,
       '/b/x/y:raw': ['/b/{+rest}:raw', { rest: 'x/y' }],
+      '/b//y:raw': ['/b/{+rest}:raw', { rest: '/y' }],
       '/b/x:raw/y': undefined,
+      '/b/x/y:row': undefined,
+      '/b/x/y:RAW': undefined,
     })
   })
 
@@ -289,7 +308,10 @@ describe('a catch-all param with text around it', () => {
     expectMatches(router, {
       '/f/xa/b.json/v1/raw': ['/f/x{+path}.json/{version}/raw', { path: 'a/b', version: 'v1' }],
       '/f/xa.json/v1/raw': ['/f/x{+path}.json/{version}/raw', { path: 'a', version: 'v1' }],
+      '/f/xa/v1/raw': undefined,
       '/f/xa/b/v1/raw': undefined,
+      '/f/a.json/v1/raw': undefined,
+      '/f/a/b.json/v1/raw': undefined,
       '/f/xa.json/v1/log': undefined,
       '/f/xa.json/raw': undefined,
       '/g/a/b.tar/c.gz': ['/g/{+p}.tar/{name}.gz', { p: 'a/b', name: 'c' }],
@@ -316,6 +338,32 @@ describe('a catch-all param with text around it', () => {
         '/f/a/b.gz': ['/f/{+p}.gz', { p: 'a/b' }],
         '/f/xa/b': ['/f/x{+p}', { p: 'a/b' }],
         '/f/a/b': ['/f/{+p}', { p: 'a/b' }],
+      })
+    }
+  })
+
+  it('ranks its text by the length on both sides together', () => {
+    const paths = [
+      '/f/a{+p}',
+      '/f/ab{+p}',
+      '/f/{+p}n',
+      '/f/{+p}an',
+      '/f/ab{+p}n',
+      '/f/cd{+p}n',
+      '/f/{+p}.json',
+      '/f/{+p}.jpeg',
+    ] as const
+
+    for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
+      expectMatches(router, {
+        '/f/ab1/2.json': ['/f/{+p}.json', { p: 'ab1/2' }],
+        '/f/ab1/2.jpeg': ['/f/{+p}.jpeg', { p: 'ab1/2' }],
+        '/f/ab1/2an': ['/f/ab{+p}n', { p: '1/2a' }],
+        '/f/cd1/2n': ['/f/cd{+p}n', { p: '1/2' }],
+        '/f/1/2an': ['/f/{+p}an', { p: '1/2' }],
+        '/f/1/2n': ['/f/{+p}n', { p: '1/2' }],
+        '/f/ab1/2': ['/f/ab{+p}', { p: '1/2' }],
+        '/f/a1/2': ['/f/a{+p}', { p: '1/2' }],
       })
     }
   })

@@ -51,6 +51,14 @@ describe('Router', () => {
       expect(router.match('GET', '/c')).toBeUndefined()
     })
 
+    it('returns the data itself, not a copy', () => {
+      const data = {}
+      const router = new Router<object>()
+      router.add('GET', '/a/{id}', data)
+
+      expect(router.match('GET', '/a/1')!.data).toBe(data)
+    })
+
     it('matches path text literally, even characters that are route syntax elsewhere', () => {
       const literals = [
         '/.',
@@ -198,6 +206,7 @@ describe('Router', () => {
 
   describe('catch-all params', () => {
     it('matches one or more segments, decoding them and keeping empty ones, but not an empty value', () => {
+      const long = `${'a/'.repeat(10_000)}b` as const
       expectMatches(routerOf('/files/{+path}'), {
         '/files/a': ['/files/{+path}', { path: 'a' }],
         '/files/a/b/c%2Fd/': ['/files/{+path}', { path: 'a/b/c/d' }],
@@ -206,6 +215,7 @@ describe('Router', () => {
         '/files/a//': ['/files/{+path}', { path: 'a/' }],
         '/files/%2F': ['/files/{+path}', { path: '/' }],
         '/files/..%2Fetc': ['/files/{+path}', { path: '../etc' }],
+        [`/files/${long}`]: ['/files/{+path}', { path: long }],
         '/files///': ['/files/{+path}', { path: '/' }],
         '/files': undefined,
         '/files/': undefined,
@@ -329,6 +339,39 @@ describe('Router', () => {
         '/{+a/}/1/2/{+c/}+d}': ['/{+a/}/{+b}/{+c/}+d}', { b: '1/2' }],
       })
     })
+  })
+
+  it('matches with over a thousand routes, segments, params, and methods, and with long text', () => {
+    const range = Array.from({ length: 1100 }, (_, i) => i)
+    const long = 'x'.repeat(1100)
+    const params = range.map((i) => `/{p${i}}` as const).join('') as `/${string}`
+    const router = routerOf(
+      ...range.map((i) => `/a/b${i}` as const),
+      ...range.map((i) => `/a/{x}.${i}` as const),
+      `/${long}/{${long}}/${long}{y}`,
+      `/b/{x}${long}`,
+      `/b/{x}y${long}`,
+      params,
+    )
+    for (const i of range) {
+      router.add(`METHOD${i}`, '/', String(i))
+    }
+
+    expectMatches(router, {
+      '/a/b0': ['/a/b0'],
+      '/a/b1099': ['/a/b1099'],
+      '/a/1.0': ['/a/{x}.0', { x: '1' }],
+      '/a/1.1099': ['/a/{x}.1099', { x: '1' }],
+      [`/${long}/${long}/${long}1`]: [`/${long}/{${long}}/${long}{y}`, { [long]: long, y: '1' }],
+      [`/b/1${long}`]: [`/b/{x}${long}`, { x: '1' }],
+      [`/b/1y${long}`]: [`/b/{x}y${long}`, { x: '1' }],
+      [`/b/1y${long.slice(1)}`]: undefined,
+      [range.map((i) => `/${i}`).join('')]: [
+        params,
+        Object.fromEntries(range.map((i) => [`p${i}`, String(i)])),
+      ],
+    })
+    expectMatches(router, { '/': ['1099'] }, 'METHOD1099')
   })
 
   it('keeps every route when a request runs out of stack', () => {
