@@ -132,6 +132,7 @@ describe('createPrefixMatcher', () => {
       '/café/x': true,
       '/caf%c3%a9/x': true,
       '/caf%C3%A9/a%2Fb': true,
+      '/caf%C3%A9/%ZZ': true,
       '/cafe': false,
       '/caf%E9': false,
     })
