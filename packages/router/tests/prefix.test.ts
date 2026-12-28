@@ -171,6 +171,15 @@ describe('createPrefixMatcher', () => {
     })
   })
 
+  it('accepts the names and the literal text that routes accept', () => {
+    const prefix = '/a}/{0}/{-}/{_a}/:id/*/../a?b#c/%zz/{}/{b'
+    expectPrefix(prefix, {
+      '/a}/1/2/3/:id/*/../a%3Fb%23c/%zz/{}/{b/x': true,
+      '/a}/1/2/3/4/*/../a%3Fb%23c/%zz/{}/{b/x': false,
+    })
+    expect(() => routerOf(prefix)).not.toThrowError()
+  })
+
   it('matches every request that a route under the prefix matches', () => {
     const prefixes: `/${string}`[] = [
       '/',
