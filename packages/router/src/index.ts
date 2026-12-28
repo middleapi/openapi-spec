@@ -384,7 +384,7 @@ function matchesPattern(expected: Pattern, segment: string): boolean {
 
   const { before, after } = expected
   return (
-    segment.length - after.length > before.length &&
+    segment.length > before.length + after.length &&
     (!before || segment.lastIndexOf(before, 0) === 0) &&
     (!after || segment.endsWith(after))
   )
@@ -472,13 +472,14 @@ function matchesCatchAll<T>(
     }
   }
 
-  // The text starts the first of the param's segments and ends the last, which
-  // leaves a non-empty value between them unless it takes just one.
-  const [param] = patterns
-  return last === index
-    ? matchesPattern(param, segments[index]!)
-    : segments[last]!.endsWith(param.after) &&
-        (!param.before || segments[index]!.lastIndexOf(param.before, 0) === 0)
+  // The param's text starts its first segment and ends its last. Only when those
+  // are the same can it leave no value.
+  const [{ before, after }] = patterns
+  return (
+    segments[last]!.endsWith(after) &&
+    (!before || segments[index]!.lastIndexOf(before, 0) === 0) &&
+    (last > index || segments[index]!.length > before.length + after.length)
+  )
 }
 
 /** Reads the value of each param of a route that matched. */
