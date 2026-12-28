@@ -15,7 +15,6 @@ import {
 import { addAllOf, addAnyOf, joinLimits } from './all-of'
 import { mapTags } from './disjoint'
 import { enumNames } from './enums'
-import type { Unchecked } from './keywords'
 import {
   acceptsAll,
   COMMON_KEYWORDS,
@@ -589,31 +588,39 @@ function finishType(
   }
 }
 
-// Gives `out`, a closed object, the properties that only the branches of its union name, as
-// protoc-gen-connect-openapi writes a `oneof`. It rejected every value with one of
-// them, so no value that matched is lost. Otherwise code generators type only the
-// branches, or only the object. Returns whether it did, which loosens the object.
+// Gives `out`, a closed object, the properties that only its union names, also one in
+// an `allOf`, as protoc-gen-connect-openapi writes a `oneof`. It rejected every value
+// with one of them, so no value that matched is lost. Otherwise code generators type
+// only the branches, or only the object. Returns whether it did, which loosens it.
 function takeProperties(out: Record<string, unknown>): boolean {
-  const branches = out.oneOf ?? out.anyOf
-  if (out.type !== 'object' || !Array.isArray(branches)) {
+  if (out.type !== 'object' || (out.oneOf ?? out.anyOf ?? out.allOf) === undefined) {
     return false
   }
-  const known = Object(out.properties) as Record<string, unknown>
+  const own = isRecord(out.properties) ? out.properties : {}
   const added = new Map<string, unknown>()
-  for (const branch of branches) {
-    const properties = (branch as Unchecked)?.properties
+  const parts = new Set([out.oneOf, out.anyOf, out.allOf].flat())
+  let hasUnion = isUnion(out)
+  for (const part of parts) {
+    if (!isRecord(part)) {
+      continue
+    }
+    hasUnion ||= isUnion(part)
+    for (const member of [part.oneOf, part.anyOf, part.allOf].flat()) {
+      parts.add(member)
+    }
+    const { properties } = part
     for (const [name, property] of isRecord(properties) ? Object.entries(properties) : []) {
-      if (!Object.hasOwn(known, name)) {
-        // Two branches that tell different things about it each keep their own.
+      if (!Object.hasOwn(own, name)) {
+        // Parts that tell different things about it each keep their own.
         const isSame = !added.has(name) || jsonKey(added.get(name)) === jsonKey(property)
         added.set(name, isSame ? property : {})
       }
     }
   }
-  if (added.size === 0) {
+  if (!hasUnion || added.size === 0) {
     return false
   }
-  out.properties = { ...known, ...Object.fromEntries(added) }
+  out.properties = { ...own, ...Object.fromEntries(added) }
   return true
 }
 

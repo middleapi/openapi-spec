@@ -47,10 +47,11 @@ function tagsOf(schema: Record<string, unknown>, ctx: Context): Tags {
       values.set(name, held)
     }
   }
-  // It takes in the properties that a union in it adds.
+  // It takes in the properties that a union or `allOf` in it names.
   const isClosed =
     schema.additionalProperties === false &&
-    (schema.patternProperties ?? schema.anyOf ?? schema.oneOf) === undefined
+    schema.patternProperties === undefined &&
+    isAlone(schema)
   return {
     type: schema.type,
     values,

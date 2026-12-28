@@ -921,6 +921,25 @@ describe('downgradeSchemaV31ToV30', () => {
       ...base,
       properties: { ...base.properties, id },
     })
+    // As it writes a message with more than one, or no properties of its own.
+    const ref = [branch('ref'), branch('tag')]
+    const [byRef, byTag] = [{ required: ['ref'] }, { required: ['tag'] }]
+    const both = {
+      not: { allOf: [none, { allOf: [{ not: byRef }, { not: byTag }] }].map((not) => ({ not })) },
+    }
+    const everything = { ...all, properties: { ...all.properties, ref: id, tag: id } }
+    expect(downgradeSchemaV31ToV30({ ...base, allOf: [{ anyOf: oneOf }, { anyOf: ref }] })).toEqual(
+      { ...everything, not: both },
+    )
+    // An `anyOf` beside the `oneOf`.
+    expect(
+      downgradeSchemaV31ToV30({ ...base, oneOf: [branch('ref')], anyOf: oneOf }),
+    ).toMatchObject({
+      properties: { ...all.properties, ref: id },
+    })
+    // An `allOf` with no union stays, as in a closed object that extends another.
+    const extended = { ...base, allOf: [branch('id')] }
+    expect(downgradeSchemaV31ToV30(extended)).toEqual(extended)
     // Branches that tell different things about a property keep it.
     const mixed = [branch('id'), branch('id', { type: 'integer' }), branch('limit', { minimum: 1 })]
     expect(downgradeSchemaV31ToV30({ ...base, anyOf: mixed })).toEqual({
@@ -943,6 +962,7 @@ describe('downgradeSchemaV31ToV30', () => {
     ]
     const object = { type: 'object', properties } as const
     expect(downgradeSchemaV31ToV30({ ...object, anyOf })).toEqual(object)
+    expect(downgradeSchemaV31ToV30({ ...object, allOf: [{ anyOf }] })).toEqual(object)
     // The `type` of that branch rejects null.
     expect(downgradeSchemaV31ToV30({ ...object, type: ['object', 'null'], anyOf })).toEqual({
       ...object,
