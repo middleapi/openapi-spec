@@ -72,7 +72,11 @@ describe('createPrefixMatcher', () => {
       '/files/a/b/info': true,
       '/filesx': false,
     })
-    expectPrefix('/files/x{+path}', { '/files/xa/b': true, '/files/a': false })
+    expectPrefix('/files/v1{+path}', {
+      '/files/v1a/b': true,
+      '/files/a': false,
+      '/files/x1a': false,
+    })
     expectPrefix('/{+path}', { '/': true, '//': true, '/a': true, '/a/b%2F': true })
   })
 
