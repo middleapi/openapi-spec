@@ -6016,11 +6016,70 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
-    it('replaces a $ref to an $id in the $defs around it, as TypeBox 1 writes a recursive schema, with its target', () => {
-      expect(downgradeSchemaV31ToV30({ $defs: { Node: tree('Node') }, $ref: 'Node' })).toEqual({
-        type: 'object',
-        properties: { nodes: { type: 'array', items: {} } },
+    it('replaces a $ref to an $id in the $defs around it, as TypeBox 1 writes a recursive schema, with the whole schema', () => {
+      expect(downgradeSchemaV31ToV30({ $defs: { Node: tree('Node') }, $ref: 'Node' })).toEqual(
+        v30Tree('#'),
+      )
+    })
+
+    it('points a $ref to a definition that is the whole schema, as Pydantic and ArkType write a recursive one, at that schema', () => {
+      const node = (ref?: string) => ({
+        type: 'object' as const,
+        properties: { kids: { type: 'array' as const, items: ref ? { $ref: ref } : {} } },
       })
+      const input = {
+        $defs: { Node: node('#/$defs/Node') },
+        $ref: '#/$defs/Node',
+        description: 'A tree',
+      }
+      const copy = structuredClone(input)
+      expect(downgradeSchemaV31ToV30(input)).toEqual({
+        ...node('#'),
+        description: 'A tree',
+      })
+      expect(input).toEqual(copy)
+      expect(
+        convert({
+          components: {
+            schemas: { Tree: input, Forest: { type: 'object', properties: { tree: copy } } },
+          },
+        }).components?.schemas,
+      ).toEqual({
+        Tree: { ...node('#/components/schemas/Tree'), description: 'A tree' },
+        // Hey API and OpenAPI Generator fail on a `$ref` to a deeper place.
+        Forest: {
+          type: 'object',
+          properties: { tree: { ...node(), description: 'A tree' } },
+        },
+      })
+      // As Valibot writes one.
+      expect(
+        downgradeSchemaV31ToV30({
+          $schema: 'http://json-schema.org/draft-07/schema#',
+          $ref: '#/definitions/Node',
+          definitions: { Node: node('#/definitions/Node') },
+        }),
+      ).toEqual(node('#'))
+      // A definition in another one.
+      expect(
+        downgradeSchemaV31ToV30({
+          $ref: '#/$defs/Outer/$defs/Node',
+          $defs: { Outer: { $defs: { Node: node('#/$defs/Outer/$defs/Node') } } },
+        }),
+      ).toEqual(node('#'))
+      // The definition lacks what restricts the schema.
+      expect(downgradeSchemaV31ToV30({ ...input, maxProperties: 1 })).toEqual({
+        allOf: [node()],
+        description: 'A tree',
+        maxProperties: 1,
+      })
+      // One that is only a `$ref` itself would mean itself.
+      expect(
+        downgradeSchemaV31ToV30({
+          $defs: { Loop: { $ref: '#/$defs/Loop' } },
+          $ref: '#/$defs/Loop',
+        }),
+      ).toEqual({})
     })
 
     it('reads # as the schema that Zod or Pydantic wrote on its own, when the document has nothing there', () => {
