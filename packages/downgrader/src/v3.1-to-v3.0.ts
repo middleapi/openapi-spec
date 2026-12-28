@@ -129,10 +129,10 @@ const IN_PLACE_APPLICATORS = [
 // conversion with many cycles in the time the garbage collector spends on it.
 const LOOSE = new Set<object>()
 
-// Input schemas met again, maybe around a cycle, before their conversion was done.
-// Each counts as exact at first. When one turns out to be loose, it goes into
+// Input schemas met again around a cycle, before their conversion was done. Each
+// counts as exact at first. When one turns out to be loose, it goes into
 // `knownLoose`, and the whole input is converted again if one of `strict` holds it.
-const metAgain = new Set<unknown>()
+const metUnfinished = new Set<unknown>()
 const knownLoose = new Set<unknown>()
 
 // Each `not` and `oneOf` of the input that was kept, but not if it holds a loose schema.
@@ -650,7 +650,7 @@ function isTagged(schema: Record<string, unknown>, ctx: Context, seen: Set<unkno
 // which would exceed the call stack, counts as loose.
 function losesInTarget(ref: string, target: unknown, ctx: Context): boolean {
   if (ctx.inlining.has(target)) {
-    return isKnownLoose(target, ctx)
+    return isLooseUnfinished(target, ctx)
   }
   if (ctx.inlining.size >= 100) {
     return true
@@ -662,16 +662,16 @@ function losesInTarget(ref: string, target: unknown, ctx: Context): boolean {
   return loose
 }
 
-function isKnownLoose(schema: unknown, ctx: Context): boolean {
-  if (!metAgain.has(schema)) {
-    metAgain.add(schema)
+function isLooseUnfinished(schema: unknown, ctx: Context): boolean {
+  if (!metUnfinished.has(schema)) {
+    metUnfinished.add(schema)
     hasOneWay ||= isOneWay(schema, ctx)
   }
   return knownLoose.has(schema)
 }
 
 function markLoose(schema: unknown): void {
-  if (metAgain.has(schema)) {
+  if (metUnfinished.has(schema)) {
     knownLoose.add(schema)
   }
 }
@@ -1174,7 +1174,7 @@ function loosen(
   if (isLoose(out.not)) {
     delete out.not
     loose = true
-  } else if (metAgain.size > 0) {
+  } else if (metUnfinished.size > 0) {
     strict.add(schema.not)
   }
   // drf-spectacular writes a nullable JSON field as a `oneOf` of null and `{}`,
@@ -1201,7 +1201,7 @@ function loosen(
       delete out.oneOf
     }
     loose = true
-  } else if (metAgain.size > 0) {
+  } else if (metUnfinished.size > 0) {
     strict.add(schema.oneOf)
   }
   return (
@@ -2867,7 +2867,7 @@ function finishSchema(
 }
 
 function revisitSchema(out: object, schema: object, ctx: Context): void {
-  if (isKnownLoose(schema, ctx)) {
+  if (isLooseUnfinished(schema, ctx)) {
     LOOSE.add(out)
   }
 }
@@ -3373,22 +3373,22 @@ function convertRoot(root: unknown, convert: Convert): unknown {
   try {
     for (let run = 1; ; run++) {
       const known = knownLoose.size
-      metAgain.clear()
+      metUnfinished.clear()
       strict.clear()
       const out = convertOnce(root, convert)
       if (knownLoose.size === known || !holdsKnownLoose(root)) {
         return out
       }
       // A chain of schemas that refer to each other both ways can take a run for
-      // each, so after three every schema met again counts as loose.
+      // each, so after three every schema met unfinished counts as loose.
       if (run === 3) {
-        metAgain.forEach(markLoose)
+        metUnfinished.forEach(markLoose)
       }
     }
   } finally {
     // Cleared even when conversion throws, so nothing keeps the input alive.
     knownLoose.clear()
-    metAgain.clear()
+    metUnfinished.clear()
     strict.clear()
   }
 }
