@@ -771,35 +771,92 @@ describe('downgradeSchemaV31ToV30', () => {
     }
   })
 
-  it('moves a union of only required beside properties into an allOf', () => {
+  it('writes a union of only required beside properties as a not', () => {
     const properties = { id: { type: 'string' }, email: { type: 'string' } } as const
-    const either = [{ required: ['id'] }, { required: ['email'], title: 'By email' }]
-    const one = [
-      { required: ['id'], not: { required: ['email'] } },
-      { required: ['email'], not: { required: ['id'] } },
-    ]
+    const id: OpenAPIV3_1.SchemaObject = { required: ['id'] }
+    const email: OpenAPIV3_1.SchemaObject = { required: ['email'], title: 'By email' }
+    const either = [id, email]
+    const notNone = { allOf: [{ not: id }, { not: email }] }
     expect(downgradeSchemaV31ToV30({ type: 'object', properties, anyOf: either })).toEqual({
       type: 'object',
       properties,
-      allOf: [{ anyOf: either }],
+      not: notNone,
     })
+    // Beside an `allOf`, and one branch that repeats the type.
+    const typed: OpenAPIV3_1.SchemaObject = { type: 'object', required: ['name'] }
+    const allOf = [{ required: ['name'] }]
+    expect(
+      downgradeSchemaV31ToV30({ type: 'object', properties, allOf, oneOf: [id, email, typed] }),
+    ).toEqual({
+      type: 'object',
+      properties,
+      allOf,
+      not: {
+        not: {
+          allOf: [
+            { not: { allOf: [{ not: id }, { not: email }, { not: typed }] } },
+            { not: { allOf: [id, email] } },
+            { not: { allOf: [id, typed] } },
+            { not: { allOf: [email, typed] } },
+          ],
+        },
+      },
+    })
+    // Two unions beside a `not`, and branches with a `not`.
+    const not = { required: ['name'] }
+    const none = { not: { anyOf: [{ required: ['id'] }, { required: ['email'] }] } }
+    const idOnly = { required: ['id'], not: { required: ['email'] } }
     expect(
       downgradeSchemaV31ToV30({
         type: 'object',
         properties,
-        allOf: [{ required: ['name'] }],
+        not,
         anyOf: either,
-        oneOf: one,
+        oneOf: [none, idOnly],
       }),
     ).toEqual({
       type: 'object',
       properties,
-      allOf: [{ required: ['name'] }, { anyOf: either }, { oneOf: one }],
+      not,
+      allOf: [
+        {
+          not: {
+            not: {
+              allOf: [
+                { not: notNone },
+                {
+                  not: {
+                    allOf: [
+                      { not: { allOf: [{ not: id }, { not: { required: ['email'] } }] } },
+                      { not: idOnly },
+                    ],
+                  },
+                },
+                {
+                  not: {
+                    allOf: [{ allOf: [{ not: id }, { not: { required: ['email'] } }] }, idOnly],
+                  },
+                },
+              ],
+            },
+          },
+        },
+      ],
     })
 
     // A branch that says more, or no `properties` beside the union.
     const kept: OpenAPIV3_1.SchemaObject[] = [
       { type: 'object', properties, anyOf: [...either, { minProperties: 2 }] },
+      { properties, anyOf: [...either, { type: 'object', required: ['name'] }] },
+      // A whole schema in a `not`, which can hold such a union again.
+      { type: 'object', properties, oneOf: [id, { not: { type: 'object', minProperties: 2 } }] },
+      { type: 'object', properties, oneOf: [id, { not: { anyOf: either, minProperties: 2 } }] },
+      // No list, in a broken document.
+      {
+        type: 'object',
+        properties,
+        oneOf: [id, { not: { anyOf: {} } } as unknown as OpenAPIV3_1.SchemaObject],
+      },
       { type: 'object', anyOf: either },
     ]
     for (const schema of kept) {

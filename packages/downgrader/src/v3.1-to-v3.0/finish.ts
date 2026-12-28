@@ -280,7 +280,7 @@ function settleUnion(
     nullableObjects(schema, ctx)
   }
   if (schema.properties !== undefined && !isBranchTarget) {
-    moveRequired(schema)
+    negateRequired(schema)
   }
 }
 
@@ -361,10 +361,15 @@ export function finishUnions(ctx: Context): ReturnType<typeof namedOneOf> {
   return namedOneOf(named, ctx)
 }
 
-// Moves a union that only tells which `properties` are required together into
-// an `allOf`. Beside them, OpenAPI Generator writes a Python or Kotlin class
-// without the properties, and openapi-typescript the type `unknown`.
-function moveRequired(schema: Record<string, unknown>): void {
+// Moves the unions that only tell which `properties` are required together into
+// a `not`, which means the same: not none of the branches, and for a `oneOf` not
+// two of them. Code generators skip a `not`. Beside the properties, OpenAPI
+// Generator writes a Python or Kotlin class without them, in an `allOf`
+// openapi-zod-client types an unknown value, and ogen stops at both. The `not`
+// holds only `allOf`s, since OpenAPI Generator's Rust client gets an enum that
+// does not compile from an `anyOf` or `oneOf` in it.
+function negateRequired(schema: Record<string, unknown>): void {
+  const all: unknown[] = []
   for (const key of ['anyOf', 'oneOf']) {
     const branches = schema[key]
     if (
@@ -372,11 +377,55 @@ function moveRequired(schema: Record<string, unknown>): void {
       branches.every(
         (branch) =>
           isRecord(branch) &&
-          hasOnly(branch, (name) => name === 'required' || name === 'not' || isAnnotation(name)),
+          hasOnly(
+            branch,
+            (name) =>
+              name === 'required' ||
+              (name === 'not' && rulesOutRequired(branch.not)) ||
+              isAnnotation(name) ||
+              (name === 'type' && branch.type === schema.type),
+          ),
       )
     ) {
       delete schema[key]
-      addAllOf(schema, { [key]: branches })
+      const checks = branches.map(withoutUnionInNot)
+      all.push({ allOf: checks.map((not) => ({ not })) })
+      if (key === 'oneOf') {
+        checks.forEach((check, i) => {
+          all.push(...checks.slice(i + 1).map((other) => ({ allOf: [check, other] })))
+        })
+      }
     }
   }
+  if (all.length > 0) {
+    const not = all.length === 1 ? all[0] : { not: { allOf: all.map((one) => ({ not: one })) } }
+    if (schema.not === undefined) {
+      schema.not = not
+    } else {
+      addAllOf(schema, { not })
+    }
+  }
+}
+
+// Whether a `not` holds one `required`, or an `anyOf` of them. One of a whole
+// schema can hold such a union again, and would be repeated at each level.
+function rulesOutRequired(not: unknown): boolean {
+  return (
+    isRequired(not) ||
+    (isRecord(not) &&
+      hasOnly(not, (name) => name === 'anyOf') &&
+      Array.isArray(not.anyOf) &&
+      not.anyOf.every(isRequired))
+  )
+}
+
+function isRequired(schema: unknown): boolean {
+  return isRecord(schema) && hasOnly(schema, (name) => name === 'required')
+}
+
+// Writes "none of these" as an `allOf`, not as a `not` of an `anyOf`.
+function withoutUnionInNot(branch: Record<string, unknown>): unknown {
+  const { not, ...rest } = branch
+  const none = (not as Record<string, unknown> | undefined)?.anyOf as unknown[] | undefined
+  return none === undefined ? branch : { ...rest, allOf: none.map((one) => ({ not: one })) }
 }
