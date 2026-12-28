@@ -699,7 +699,7 @@ function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
   return out
 }
 
-const WHOLE_DEFS_REF = /^(#(?:\/components\/schemas\/[^/]+)?)\/(?:\$defs|definitions)\/[^/]+$/
+const WHOLE_DEFS_REF = /^(#(?:\/components\/schemas\/[^/]+)?)\/(?:\$defs|definitions)\//
 
 // A schema that is only a `$ref` into its own `$defs`, as Pydantic, ArkType and
 // TypeBox write a recursive one, becomes that definition, so a `$ref` inside can

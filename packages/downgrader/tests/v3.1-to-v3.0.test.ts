@@ -6060,6 +6060,13 @@ describe('downgradeSchemaV31ToV30', () => {
           definitions: { Node: node('#/definitions/Node') },
         }),
       ).toEqual(node('#'))
+      // A definition in another one.
+      expect(
+        downgradeSchemaV31ToV30({
+          $ref: '#/$defs/Outer/$defs/Node',
+          $defs: { Outer: { $defs: { Node: node('#/$defs/Outer/$defs/Node') } } },
+        }),
+      ).toEqual(node('#'))
       // The definition lacks what restricts the schema.
       expect(downgradeSchemaV31ToV30({ ...input, maxProperties: 1 })).toEqual({
         allOf: [node()],
