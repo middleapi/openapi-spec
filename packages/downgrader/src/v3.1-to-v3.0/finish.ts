@@ -378,7 +378,7 @@ function negateRequired(schema: Record<string, unknown>): void {
     const branches = schema[key]
     if (onlyRequires(branches, schema)) {
       delete schema[key]
-      all.push(...violations(branches, key))
+      all.push(...violations(branches, key, schema))
     }
   }
   if (Array.isArray(schema.allOf)) {
@@ -390,7 +390,7 @@ function negateRequired(schema: Record<string, unknown>): void {
       )
     for (const member of schema.allOf.filter(isMoved)) {
       for (const [key, branches] of Object.entries(member)) {
-        all.push(...violations(branches as Record<string, unknown>[], key))
+        all.push(...violations(branches as Record<string, unknown>[], key, schema))
       }
     }
     // `joinChecks` drops an empty list.
@@ -432,7 +432,16 @@ function onlyRequires(
 
 // What a value that matches the union does not match: none of the branches, and
 // for a `oneOf` two of them.
-function violations(branches: Record<string, unknown>[], key: string): unknown[] {
+function violations(
+  branches: Record<string, unknown>[],
+  key: string,
+  schema: Record<string, unknown>,
+): unknown[] {
+  // A branch that requires nothing takes every value of the object.
+  const own = schema.nullable === true ? ['properties'] : ['properties', 'type']
+  if (key === 'anyOf' && branches.some((branch) => isAnnotatedOnly(branch, ...own))) {
+    return []
+  }
   const checks = branches.map(({ properties: _properties, ...check }) => check)
   // For "at most one of these", grpc-gateway writes a branch for none of them.
   const some = checks.filter(({ required }) => required !== undefined)

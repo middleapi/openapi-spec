@@ -876,6 +876,108 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual(schemas)
   })
 
+  it('gives a closed object the properties that only its union names', () => {
+    const id: OpenAPIV3_1.SchemaObject = { type: 'string' }
+    const base: OpenAPIV3_1.SchemaObject = {
+      type: 'object',
+      properties: { limit: { type: 'integer' } },
+      additionalProperties: false,
+    }
+    const branch = (name: string, schema = id): OpenAPIV3_1.SchemaObject => ({
+      properties: { [name]: schema },
+      required: [name],
+    })
+    // As protoc-gen-connect-openapi writes a `oneof`.
+    const oneOf = [branch('id'), branch('fqn')]
+    const all = { ...base, properties: { ...base.properties, id, fqn: id } }
+    const [byId, byFqn] = [{ required: ['id'] }, { required: ['fqn'] }]
+    const none = { allOf: [{ not: byId }, { not: byFqn }] }
+    expect(downgradeSchemaV31ToV30({ ...base, anyOf: oneOf })).toEqual({ ...all, not: none })
+    expect(downgradeSchemaV31ToV30({ ...base, oneOf })).toEqual({
+      ...all,
+      not: { not: { allOf: [{ not: none }, { not: { allOf: [byId, byFqn] } }] } },
+    })
+    // Without properties of its own.
+    const { properties: _properties, ...bare } = base
+    expect(downgradeSchemaV31ToV30({ ...bare, anyOf: oneOf })).toEqual({
+      ...bare,
+      properties: { id, fqn: id },
+      not: none,
+    })
+    // It takes more values now, so nothing can rule them out.
+    expect(downgradeSchemaV31ToV30({ not: { ...base, oneOf } })).toEqual({})
+    const other: OpenAPIV3_1.SchemaObject = { type: 'object', required: ['id'] }
+    expect(downgradeSchemaV31ToV30({ oneOf: [other, { ...base, anyOf: oneOf }] })).toEqual({
+      anyOf: [other, { ...all, not: none }],
+    })
+    // Beside a branch that names no properties, and one of anything.
+    const more = [branch('id'), { required: ['limit'] }]
+    expect(downgradeSchemaV31ToV30({ ...base, anyOf: more })).toEqual({
+      ...base,
+      properties: { ...base.properties, id },
+      not: { allOf: [{ not: byId }, { not: { required: ['limit'] } }] },
+    })
+    expect(downgradeSchemaV31ToV30({ ...base, anyOf: [branch('id'), true] })).toEqual({
+      ...base,
+      properties: { ...base.properties, id },
+    })
+    // As it writes a message with more than one, or no properties of its own.
+    const ref = [branch('ref'), branch('tag')]
+    const [byRef, byTag] = [{ required: ['ref'] }, { required: ['tag'] }]
+    const both = {
+      not: { allOf: [none, { allOf: [{ not: byRef }, { not: byTag }] }].map((not) => ({ not })) },
+    }
+    const everything = { ...all, properties: { ...all.properties, ref: id, tag: id } }
+    expect(downgradeSchemaV31ToV30({ ...base, allOf: [{ anyOf: oneOf }, { anyOf: ref }] })).toEqual(
+      { ...everything, not: both },
+    )
+    // An `anyOf` beside the `oneOf`.
+    expect(
+      downgradeSchemaV31ToV30({ ...base, oneOf: [branch('ref')], anyOf: oneOf }),
+    ).toMatchObject({
+      properties: { ...all.properties, ref: id },
+    })
+    // An `allOf` with no union stays, as in a closed object that extends another.
+    const extended = { ...base, allOf: [branch('id')] }
+    expect(downgradeSchemaV31ToV30(extended)).toEqual(extended)
+    // Branches that tell different things about a property keep it.
+    const mixed = [branch('id'), branch('id', { type: 'integer' }), branch('limit', { minimum: 1 })]
+    expect(downgradeSchemaV31ToV30({ ...base, anyOf: mixed })).toEqual({
+      ...base,
+      properties: { ...base.properties, id: {} },
+      anyOf: mixed,
+    })
+    // So does an object that takes other properties.
+    for (const additionalProperties of [undefined, true, id]) {
+      const open = { ...base, additionalProperties, oneOf }
+      expect(downgradeSchemaV31ToV30(open)).toEqual(open)
+    }
+  })
+
+  it('drops an `anyOf` with a branch that takes every value of the object', () => {
+    const properties = { a: { type: 'string' }, b: { type: 'string' } } as const
+    const anyOf: OpenAPIV3_1.SchemaObject[] = [
+      { type: 'object', properties: { a: { type: 'string' } } },
+      { required: ['b'] },
+    ]
+    const object = { type: 'object', properties } as const
+    expect(downgradeSchemaV31ToV30({ ...object, anyOf })).toEqual(object)
+    expect(downgradeSchemaV31ToV30({ ...object, allOf: [{ anyOf }] })).toEqual(object)
+    // As a `oneOf`, it rules out `b`.
+    const [any, byB] = [{ type: 'object' }, { required: ['b'] }]
+    const none = { allOf: [{ not: any }, { not: byB }] }
+    expect(downgradeSchemaV31ToV30({ ...object, oneOf: anyOf })).toEqual({
+      ...object,
+      not: { not: { allOf: [{ not: none }, { not: { allOf: [any, byB] } }] } },
+    })
+    // The `type` of that branch rejects null.
+    expect(downgradeSchemaV31ToV30({ ...object, type: ['object', 'null'], anyOf })).toEqual({
+      ...object,
+      nullable: true,
+      not: { allOf: [{ not: { type: 'object' } }, { not: { required: ['b'] } }] },
+    })
+  })
+
   it('writes the oneof of a grpc-gateway message as a not', () => {
     const Card: OpenAPIV3_1.SchemaObject = {
       type: 'object',
