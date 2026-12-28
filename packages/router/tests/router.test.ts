@@ -349,6 +349,8 @@ describe('Router', () => {
       ...range.map((i) => `/a/b${i}` as const),
       ...range.map((i) => `/a/{x}.${i}` as const),
       `/${long}/{${long}}/${long}{y}`,
+      `/b/{x}${long}`,
+      `/b/{x}y${long}`,
       params,
     )
     for (const i of range) {
@@ -361,6 +363,9 @@ describe('Router', () => {
       '/a/1.0': ['/a/{x}.0', { x: '1' }],
       '/a/1.1099': ['/a/{x}.1099', { x: '1' }],
       [`/${long}/${long}/${long}1`]: [`/${long}/{${long}}/${long}{y}`, { [long]: long, y: '1' }],
+      [`/b/1${long}`]: [`/b/{x}${long}`, { x: '1' }],
+      [`/b/1y${long}`]: [`/b/{x}y${long}`, { x: '1' }],
+      [`/b/1y${long.slice(1)}`]: undefined,
       [range.map((i) => `/${i}`).join('')]: [
         params,
         Object.fromEntries(range.map((i) => [`p${i}`, String(i)])),

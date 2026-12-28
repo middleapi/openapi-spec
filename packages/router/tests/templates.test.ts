@@ -19,6 +19,8 @@ describe('params with text around them in a segment', () => {
       '/files/%2541.json': ['/files/{name}.json', { name: '%41' }],
       '/files/a.b.json': ['/files/{name}.json', { name: 'a.b' }],
       '/files/report%2Ejson': ['/files/{name}.json', { name: 'report' }],
+      '/files/%20.json': ['/files/{name}.json', { name: ' ' }],
+      '/files/a.json.json': ['/files/{name}.json', { name: 'a.json' }],
       '/files/.json': undefined,
       '/files/report.JSON': undefined,
       '/files/report.xml': undefined,
@@ -28,6 +30,7 @@ describe('params with text around them in a segment', () => {
       '/apps/:publish': undefined,
       '/v2/ping': ['/v{version}/ping', { version: '2' }],
       '/v/ping': undefined,
+      '/V2/ping': undefined,
       '/reports/getEmailActivityCounts(period=D7)': [
         '/reports/getEmailActivityCounts(period={period})',
         { period: 'D7' },
@@ -39,19 +42,22 @@ describe('params with text around them in a segment', () => {
       '/xxx': ['/x{id}x', { id: 'x' }],
       '/xx': undefined,
       '/x': undefined,
+      '/abbabb1': ['/abb{id}', { id: 'abb1' }],
       // starts like `abb`, and has it further on
       '/axb-abb1': undefined,
     })
   })
 
   it('matches text around the param however the route percent-encodes it', () => {
-    const router = routerOf('/files/{name}%2Ejson', '/caf%C3%A9/{+path}/{id}%3Araw')
+    const router = routerOf('/files/{name}%2Ejson', '/caf%C3%A9/{+path}/{id}%3Araw', '/p/{x}%2541')
 
     expectMatches(router, {
       '/files/report.json': ['/files/{name}%2Ejson', { name: 'report' }],
       '/files/report%2ejson': ['/files/{name}%2Ejson', { name: 'report' }],
       '/files/report%2Exml': undefined,
       '/caf%C3%A9/a/b/1:raw': ['/caf%C3%A9/{+path}/{id}%3Araw', { path: 'a/b', id: '1' }],
+      '/p/1%2541': ['/p/{x}%2541', { x: '1' }],
+      '/p/1A': undefined,
     })
   })
 
@@ -149,6 +155,7 @@ describe('params with text around them in a segment', () => {
     const router = routerOf(
       '/{x}.json',
       '/{x}.yaml',
+      '/{x}.JSON',
       '/ab{x}',
       '/{x}ab',
       '/a{x}b',
@@ -164,6 +171,7 @@ describe('params with text around them in a segment', () => {
     expectMatches(router, {
       '/1.json': ['/{x}.json', { x: '1' }],
       '/1.yaml': ['/{x}.yaml', { x: '1' }],
+      '/1.JSON': ['/{x}.JSON', { x: '1' }],
       '/ab1': ['/ab{x}', { x: '1' }],
       '/1ab': ['/{x}ab', { x: '1' }],
       '/a1b': ['/a{x}b', { x: '1' }],
