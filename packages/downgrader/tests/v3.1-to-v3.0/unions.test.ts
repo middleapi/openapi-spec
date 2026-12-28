@@ -851,6 +851,12 @@ describe('downgradeSchemaV31ToV30', () => {
       // A whole schema in a `not`, which can hold such a union again.
       { type: 'object', properties, oneOf: [id, { not: { type: 'object', minProperties: 2 } }] },
       { type: 'object', properties, oneOf: [id, { not: { anyOf: either, minProperties: 2 } }] },
+      // No list, in a broken document.
+      {
+        type: 'object',
+        properties,
+        oneOf: [id, { not: { anyOf: {} } } as unknown as OpenAPIV3_1.SchemaObject],
+      },
       { type: 'object', anyOf: either },
     ]
     for (const schema of kept) {

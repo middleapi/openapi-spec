@@ -414,7 +414,8 @@ function rulesOutRequired(not: unknown): boolean {
     isRequired(not) ||
     (isRecord(not) &&
       hasOnly(not, (name) => name === 'anyOf') &&
-      (not.anyOf as unknown[]).every(isRequired))
+      Array.isArray(not.anyOf) &&
+      not.anyOf.every(isRequired))
   )
 }
 
