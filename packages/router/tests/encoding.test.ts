@@ -50,6 +50,8 @@ describe('percent-encoding', () => {
 
   it('keeps a whole segment as written when any of its escapes is malformed', () => {
     const router = routerOf('/v/{value}', '/files/{+path}')
+    const text = 'x'.repeat(100_000)
+    const long = `${text}${'%20'.repeat(30_000)}${text}%`
 
     expectMatches(router, {
       '/v/%': ['/v/{value}', { value: '%' }],
@@ -62,6 +64,8 @@ describe('percent-encoding', () => {
       // the segments of a catch-all param decode one by one
       '/files/a%20b/%ZZ/c%20d': ['/files/{+path}', { path: 'a b/%ZZ/c d' }],
       '/files/a%20b/%ZZ/c%2Fd': ['/files/{+path}', { path: 'a b/%ZZ/c/d' }],
+      // a check for malformed escapes that backtracks would take seconds here
+      [`/v/${long}`]: ['/v/{value}', { value: long }],
     })
   })
 
