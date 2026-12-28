@@ -98,11 +98,11 @@ const ENCODED =
   /^[^%]*(?:%(?!c[01]|e0%[89]|ed%[ab]|f0%8|f4%[9ab])(?:[0-7]|(?:[cd]|(?:e|f[0-4]%[89ab])[\da-f]%[89ab])[\da-f]%[89ab])[\da-f][^%]*)*$/i
 
 /**
- * The param in a segment, once `rejectParams` has ruled out unsupported names,
- * with groups for the text before it, its `+`, if any, its name, and the text
- * after it.
+ * The param in a segment, once `rejectParams` has ruled out unsupported names.
+ * Splitting a segment by it gives the text before the param, its `+`, if any,
+ * its name, and the text after it.
  */
-const PARAM = /^([^]*)\{(\+?)([\w-]+)\}([^]*)/
+const PARAM = /\{(\+?)([\w-]+)\}/
 
 /** Nodes are copies of this, which V8 makes in one step, where an object literal adds each key in turn. */
 const EMPTY_NODE: Readonly<Node<never>> = {
@@ -360,19 +360,19 @@ function insert<E extends { readonly key: string }>(sorted: E[], entry: E): E {
 /** Reads a segment: its decoded text if it is a literal, or its param. */
 function toSegment(text: string, index: number): Pattern {
   // The first check saves an app without params the time to compile the regex.
-  const parts = text.includes('{') && PARAM.exec(text)
-  if (!parts) {
+  const parts = text.includes('{') && text.split(PARAM)
+  if (!parts || parts.length === 1) {
     return decode(text)
   }
 
-  const name = parts[3]!
-  const before = decode(parts[1]!)
-  const after = decode(parts[4]!)
+  const name = parts[2]!
+  const before = decode(parts[0]!)
+  const after = decode(parts[3]!)
   // The number sorts the param with more literal text first, as it always has
   // 10 digits, and JSON keeps one key from being the start of another.
   const key =
     before || after ? 9e9 - (before + after).length + JSON.stringify([before, after]) : 'a'
-  return { name, index, catchAll: parts[2] === '+', inherited: name in {}, before, after, key }
+  return { name, index, catchAll: parts[1] === '+', inherited: name in {}, before, after, key }
 }
 
 /**
