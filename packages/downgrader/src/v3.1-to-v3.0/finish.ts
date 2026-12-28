@@ -213,7 +213,8 @@ function joinNamed(named: Map<object, Record<string, unknown>>, ctx: Context): S
       !isNullBranch(branches[1], schema) &&
       !branchTargets.has(input) &&
       schema.discriminator === undefined &&
-      branches.some(unionOf) &&
+      // Reads every branch, as `unions` has to hold all that could join below.
+      branches.filter(unionOf).length > 0 &&
       (schema.oneOf !== undefined || canBeOneOf(join(branches), schema))
     )
   })
