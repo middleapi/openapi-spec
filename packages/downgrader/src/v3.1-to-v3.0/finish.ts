@@ -3,6 +3,7 @@
 import type { Context } from '../shared'
 import { clone, createContext, getRef, isRecord, resolvePointer } from '../shared'
 import { addAllOf, joinChecks, typeChecks, WIDEST } from './all-of'
+import { isDisjoint } from './disjoint'
 import { mergeEnums } from './enums'
 import {
   hasEnum,
@@ -176,7 +177,7 @@ function joinNamed(named: Map<object, Record<string, unknown>>, ctx: Context): S
       if (
         branches.length - types.length < 2 &&
         types.every((branch) => branchRejectsNull(branch, ctx)) &&
-        areDisjoint(types, ctx)
+        isDisjoint(types, ctx)
       ) {
         unions.set(input, branches)
       }

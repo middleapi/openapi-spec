@@ -298,7 +298,7 @@ The union as a whole:
   - A `$ref` to a named one, or to such a `oneOf` in the input, becomes a copy of it where it has a description, or where it may be null in an array or map.
   - A plain `{ type: "object" }` written inline may get `additionalProperties: true`, which means the same.
   - The `anyOf` stays with an `"integer"` beside a `"number"` with other keywords, and with any other object that names no properties. It also stays where [NSwag](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/TOOLS.md#nswag) or OpenAPI Generator would write code that does not compile, such as a named one of only objects, arrays, and enums, or one of an object and a date.
-- A `oneOf` in another `oneOf`, as Zod writes a `z.discriminatedUnion()` in another, joins it if no value matches two of their branches. OpenAPI Generator's TypeScript client does not compile otherwise.
+- A `oneOf` in another `oneOf`, as Zod writes a `z.discriminatedUnion()` in another, joins it if no value matches two of its branches, also a named one. OpenAPI Generator's TypeScript client does not compile otherwise.
 - One of only strings, only numbers, or only booleans gets that `type`, which is `"number"` for integers beside other numbers. With null in it, it also gets `nullable: true`, on one of its branches as well. One with a file does not.
 - A nullable `anyOf` of only objects gets `type: "object"` and `nullable: true`.
 - A union in another with only null, as Zod writes `z.union([Cat, Dog]).nullable()`, becomes one with it, where each branch has its own `type`, or where it is an `anyOf` of only objects or one that a `$ref` points to. If it takes null already, it takes the place of both.

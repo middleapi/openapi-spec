@@ -26,6 +26,14 @@ describe('downgradeSchemaV31ToV30', () => {
       const schema = { oneOf: [b, inner] }
       expect(downgradeSchemaV31ToV30(schema)).toEqual(schema)
     }
+    // A named one stays for the other `$ref`s to it.
+    const bc = { oneOf: [b, c] }
+    const Bc = { $ref: '#/components/schemas/Bc' }
+    const All = { oneOf: [a, Bc] }
+    expect(convert({ components: { schemas: { Bc: bc, All } } })).toHaveProperty(
+      'components.schemas',
+      { Bc: bc, All: { oneOf: [a, b, c] } },
+    )
   })
 
   it('types a union of strings or numbers', () => {
@@ -365,7 +373,7 @@ describe('downgradeSchemaV31ToV30', () => {
       OneOf: { oneOf: [ref('Pet'), ref('Dog'), onlyNull] },
       InnerOneOf: { anyOf: [nested, onlyNull] },
       NotNullable: { anyOf: [ref('Pet'), ref('Dog'), inline] },
-      Numbers: { oneOf: [integers, { type: 'number' }] },
+      Numbers: { oneOf: [...integers.oneOf, { type: 'number' }] },
       Typed: { type: 'object', anyOf: [ref('Pet'), ref('Dog'), onlyNull] },
       WithText: { anyOf: [ref('Pet'), text, onlyNull] },
       WithLoose: { anyOf: [ref('Pet'), ref('Loose'), onlyNull] },
