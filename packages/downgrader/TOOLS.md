@@ -72,7 +72,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Its Zod and Valibot plugins require a discriminator's tag even when it has a `default`.
 - Its Zod plugin drops the keys that an object with properties does not name, as `z.looseObject()` and `.catchall()` allow, from 3.1 too. It keeps them in `Base.and(z.record(z.string(), z.unknown()))`.
 - Its Zod and Valibot plugins read a file as a string, so an SDK that validates requests with them rejects each upload. From 3.1 too, unless the file is a whole body with the schema `{}`. Validate only responses, with `validator: { response: 'zod' }`.
-- Types each event of a `text/event-stream` as the array of events that a 3.2 `itemSchema` becomes.
+- Types each event of a `text/event-stream` as the array of events that a 3.2 `itemSchema` becomes. Put the `items` of that array in its place as the `schema` to get the type of one event.
 - Does not compile an array in a query with `style: deepObject`, as oRPC writes each one, from 3.1 too. Rename the parameter from `v` to `v[]` and give it `style: form`, which oRPC also reads.
 
 ### `@hey-api/openapi-python` 0.0.24
@@ -384,6 +384,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - The file that its Zod client writes throws on import for a string with three patterns, and for a nullable one with two, such as `z.string().regex(/a/).regex(/b/).nullable()`. From 3.1 it does not. One pattern that checks all of them works.
 - Does not compile a record of literals of two types, such as `z.record(z.string(), z.literal(["a", 1]))`, or of a nullable `$ref` to an enum, such as `z.record(z.string(), Color.nullable())`. From 3.1 it does.
 - Does not compile a form field that is a nullable `$ref` to an array or object, such as `z.object({ tags: Tags.nullable() })` with a named `Tags`, a described `$ref` to an array or a nullable string, or a list of described `$ref`s to a number or boolean. From 3.1 it does.
+- Types each event of a `text/event-stream` or `application/x-ndjson` as the array of events that a 3.2 `itemSchema` becomes, as [Hey API](#hey-api) does. From 3.2 it does not.
 - Its `fetch` client sends a nullable array in a query, such as FastAPI's `tags: list[str] | None`, as `tags=a,b`, not `tags=a&tags=b`. From 3.1 it repeats the name, unless null is in a `type` list.
 
 ### progenitor 0.17 (3.0 only)
