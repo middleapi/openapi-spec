@@ -220,10 +220,13 @@ describe('downgradeSpecV31ToV30', () => {
     ).toEqual({ callbacks: { A: callback({ type: 'string', nullable: true }) } })
   })
 
-  it('gives an operation without responses a default one', () => {
-    expect(convert({ paths: { '/a': { get: {} } } }).paths['/a']?.get).toEqual({
-      responses: { default: { description: '' } },
-    })
+  it('gives an operation of any method without responses a default one', () => {
+    const methods = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace']
+    const pathItem = (operation: object) =>
+      Object.fromEntries(methods.map((name) => [name, operation]))
+    expect(convert({ paths: { '/a': pathItem({}) } }).paths['/a']).toEqual(
+      pathItem({ responses: { default: { description: '' } } }),
+    )
   })
 
   describe('path items', () => {

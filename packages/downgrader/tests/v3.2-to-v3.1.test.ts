@@ -430,11 +430,15 @@ describe('downgradeSpecV32ToV31', () => {
     const holders = (content: object, example: object, server: object) => {
       const headers = { a: { content } }
       const parameter = { in: 'query', name: 'a', content }
-      const requestBody = { content: { 'a/b': { encoding: { a: { headers } } } } }
+      const requestBody = {
+        content: { 'a/b': { encoding: { a: { headers } }, examples: { a: example } } },
+      }
       const response = { description: '', headers, links: { a: { server } } }
       const callback = { '{$url}': { post: { requestBody, responses: { 200: response } } } }
+      const methods = ['get', 'put', 'delete', 'options', 'head', 'patch', 'trace']
       return {
         paths: {
+          '/': Object.fromEntries(methods.map((name) => [name, { responses: { 200: response } }])),
           '/a': {
             post: {
               parameters: [parameter, { in: 'query', name: 'b', examples: { a: example } }],
