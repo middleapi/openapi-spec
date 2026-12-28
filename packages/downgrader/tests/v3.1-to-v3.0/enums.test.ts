@@ -663,7 +663,7 @@ describe('downgradeSchemaV31ToV30', () => {
   it('keeps meaning an empty enum, which 3.0 forbids, as a schema that rejects every value', () => {
     expect(downgradeSchemaV31ToV30({ type: 'string', enum: [] })).toEqual({
       type: 'string',
-      allOf: [{ not: {} }],
+      not: {},
     })
   })
 })

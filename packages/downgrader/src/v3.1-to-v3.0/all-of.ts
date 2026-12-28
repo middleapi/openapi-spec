@@ -74,9 +74,10 @@ export function addAnyOf(out: Record<string, unknown>, variants: unknown[]): voi
 }
 
 // A union or an `allOf` of one schema gives way to it when only annotations sit
-// beside it, or keywords that it repeats. An annotation there describes the
-// whole, so it wins. NSwag and oapi-codegen otherwise write a class around the
-// schema, and Kiota gives several such schemas the same class.
+// beside it, keywords that it repeats, or a `type` or `format` that it lacks.
+// An annotation there describes the whole, so it wins. NSwag and oapi-codegen
+// otherwise write a class around the schema, and Kiota gives several such
+// schemas the same class or loses the properties.
 export function unwrap(out: Record<string, unknown>, key: 'allOf' | 'anyOf' | 'oneOf'): void {
   const [member] = out[key] as unknown[]
   if (
@@ -90,7 +91,7 @@ export function unwrap(out: Record<string, unknown>, key: 'allOf' | 'anyOf' | 'o
         name === key ||
         isAnnotation(name) ||
         repeats(member, out, name) ||
-        (name === 'format' && member.format === undefined),
+        ((name === 'type' || name === 'format') && member[name] === undefined),
     )
   ) {
     delete out[key]

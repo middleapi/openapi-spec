@@ -1025,7 +1025,6 @@ describe('downgradeSchemaV31ToV30', () => {
       }
       // Others stay, as does every member when a `$ref` points to one.
       const kept: OpenAPIV3_1.SchemaObject[] = [
-        { type: 'string', allOf: [{ not: { pattern: 'a' } }] },
         { type: 'string', allOf: [{ type: 'integer', minimum: 1 }] },
         {
           type: 'object',
@@ -1255,13 +1254,13 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({
           anyOf: [
-            { type: 'object', allOf: [{ required: ['a'] }] },
+            { type: 'integer', not: { const: 0 } },
             { type: 'null', description: 'n' },
           ],
         }),
       ).toEqual({
         oneOf: [
-          { type: 'object', allOf: [{ required: ['a'] }] },
+          { type: 'integer', not: { type: 'integer', enum: [0] } },
           { type: 'boolean', nullable: true, enum: [null], description: 'n' },
         ],
       })
@@ -1359,7 +1358,6 @@ describe('downgradeSchemaV31ToV30', () => {
       const checks = [{ pattern: 'a' }, { pattern: 'b' }]
       // Null matches only the null branch here, so it becomes a oneOf.
       const typed: OpenAPIV3_1.SchemaObject[] = [
-        { type: 'object', allOf: [{ required: ['a'] }] },
         { type: 'integer', not: { const: 0 } },
         { type: 'string', oneOf: [{ minLength: 1 }, { maxLength: 0 }] },
         { type: 'string', allOf: [...checks, { oneOf: [{ pattern: 'c' }, { pattern: 'd' }] }] },
