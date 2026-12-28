@@ -354,7 +354,7 @@ describe('Router', () => {
     let n = 0
     let calls: number
     do {
-      const router = routerOf('/a/{x}', '/b/{x}', '/c/{x}')
+      const router = routerOf('/a/{x}/d', '/b/{x}/d', '/c/{x}/d')
       n++
       calls = 0
       const throwing = function (this: unknown[], ...items: unknown[]): number {
@@ -366,14 +366,14 @@ describe('Router', () => {
       }
       Reflect.defineProperty(Array.prototype, 'push', { value: throwing })
       try {
-        router.match('GET', '/a/1')
+        router.match('GET', '/a/1/d')
       } catch {}
       Reflect.defineProperty(Array.prototype, 'push', { value: push })
 
       expectMatches(router, {
-        '/a/1': ['/a/{x}', { x: '1' }],
-        '/b/1': ['/b/{x}', { x: '1' }],
-        '/c/1': ['/c/{x}', { x: '1' }],
+        '/a/1/d': ['/a/{x}/d', { x: '1' }],
+        '/b/1/d': ['/b/{x}/d', { x: '1' }],
+        '/c/1/d': ['/c/{x}/d', { x: '1' }],
       })
     } while (calls >= n)
 
