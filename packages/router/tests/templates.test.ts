@@ -280,7 +280,7 @@ describe('a catch-all param with text around it', () => {
   })
 
   it('matches text on one side only', () => {
-    expectMatches(routerOf('/a/ver{+rest}', '/b/{+rest}:raw'), {
+    expectMatches(routerOf('/a/ver{+rest}', '/b/{+rest}:raw', '/c/é{+rest}'), {
       '/a/ver1/x': ['/a/ver{+rest}', { rest: '1/x' }],
       '/a/ver': undefined,
       '/a/x/ver1': undefined,
@@ -291,6 +291,7 @@ describe('a catch-all param with text around it', () => {
       '/b/x:raw/y': undefined,
       '/b/x/y:row': undefined,
       '/b/x/y:RAW': undefined,
+      '/c/%C3%A91/x': ['/c/é{+rest}', { rest: '1/x' }],
     })
   })
 
