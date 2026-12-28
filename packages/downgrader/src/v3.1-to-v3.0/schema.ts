@@ -15,6 +15,7 @@ import {
 import { addAllOf, addAnyOf, joinLimits } from './all-of'
 import { mapTags } from './disjoint'
 import { enumNames } from './enums'
+import type { Unchecked } from './keywords'
 import {
   acceptsAll,
   COMMON_KEYWORDS,
@@ -588,6 +589,34 @@ function finishType(
   }
 }
 
+// Gives `out`, a closed object, the properties that only the branches of its union name, as
+// protoc-gen-connect-openapi writes a `oneof`. It rejected every value with one of
+// them, so no value that matched is lost. Otherwise code generators type only the
+// branches, or only the object. Returns whether it did, which loosens the object.
+function takeProperties(out: Record<string, unknown>): boolean {
+  const branches = out.oneOf ?? out.anyOf
+  if (out.type !== 'object' || !Array.isArray(branches)) {
+    return false
+  }
+  const known = Object(out.properties) as Record<string, unknown>
+  const added = new Map<string, unknown>()
+  for (const branch of branches) {
+    const properties = (branch as Unchecked)?.properties
+    for (const [name, property] of isRecord(properties) ? Object.entries(properties) : []) {
+      if (!Object.hasOwn(known, name)) {
+        // Two branches that tell different things about it each keep their own.
+        const isSame = !added.has(name) || jsonKey(added.get(name)) === jsonKey(property)
+        added.set(name, isSame ? property : {})
+      }
+    }
+  }
+  if (added.size === 0) {
+    return false
+  }
+  out.properties = { ...known, ...Object.fromEntries(added) }
+  return true
+}
+
 function finishSchema(
   out: Record<string, unknown>,
   input: Record<string, unknown>,
@@ -643,6 +672,7 @@ function finishSchema(
   if (typeof schema.const === 'string') {
     delete out.format
   }
+  const tookProperties = out.additionalProperties === false && takeProperties(out)
   // Most schemas have no `oneOf` or `not`, in a document where nothing is loose.
   let loose =
     ((LOOSE.size > 0 || out.oneOf !== undefined || out.not !== undefined) &&
@@ -651,6 +681,7 @@ function finishSchema(
     constOutsideEnum ||
     isEmptyList(schema.oneOf) ||
     isEmptyList(schema.anyOf) ||
+    tookProperties ||
     (state.hasOneWay && requiresOneWay(schema, ctx))
   // Written 3.0-style in a 3.1 document, `nullable` can only mean what it means
   // in 3.0.

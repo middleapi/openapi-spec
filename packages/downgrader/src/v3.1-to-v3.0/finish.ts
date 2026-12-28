@@ -378,7 +378,11 @@ function negateRequired(schema: Record<string, unknown>): void {
     const branches = schema[key]
     if (onlyRequires(branches, schema)) {
       delete schema[key]
-      all.push(...violations(branches, key))
+      // A branch that requires nothing takes every value of the object.
+      const own = schema.nullable === true ? ['properties'] : ['properties', 'type']
+      if (key === 'oneOf' || !branches.some((branch) => isAnnotatedOnly(branch, ...own))) {
+        all.push(...violations(branches, key))
+      }
     }
   }
   if (Array.isArray(schema.allOf)) {
