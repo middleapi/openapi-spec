@@ -74,7 +74,9 @@ describe('createPrefixMatcher', () => {
     })
     expectPrefix('/files/v1{+path}', {
       '/files/v1a/b': true,
+      '/files/v%31a': true,
       '/files/a': false,
+      '/files/ab%20c': false,
       '/files/x1a': false,
       '/files/x1/files/v1': false,
     })
@@ -157,6 +159,7 @@ describe('createPrefixMatcher', () => {
       '/a//b/c': false,
     })
     expectPrefix('/a//b', { '/a//b': true, '/a//b/c': true, '/a//c': false, '/a/b': false })
+    expectPrefix('/a//{+path}', { '/a//b': true, '/a/b/c': false })
     // `/a` could be ruled out here, but only a prefix with an empty segment lets it by
     expectPrefix('/a//', { '/a//': true, '/a//info': true, '/a': true, '/a/b': false })
     expectPrefix('//', { '//': true, '/': true, '//a': true, '/a': false })

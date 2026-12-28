@@ -222,7 +222,8 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
     rejectParams(prefix)
   }
   // The prefix up to its first `{` or `%`, but for a slash at the end, which a
-  // path may lack. A path without a `%` has to start with it.
+  // path may lack. A path has to start with it, unless an escape comes before
+  // its end.
   const text = /^([^%{]*[^%/{])?/.exec(prefix)![0]
   const last = text.slice(-1)
   // Every path is under `/`, though it has an empty segment.
@@ -232,7 +233,7 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   // checks come first. The last char of `text` alone rules out most paths.
   return (pathname) =>
     ((pathname.charAt(text.length - 1) === last && pathname.lastIndexOf(text, 0) === 0) ||
-      pathname.includes('%')) &&
+      (pathname.includes('%') && pathname.indexOf('%') < text.length)) &&
     matchesHead(head, pathname)
 }
 
@@ -247,7 +248,10 @@ function matchesHead(head: readonly Pattern[], pathname: string): boolean {
       return true
     }
     const next = pathname.indexOf('/', start) + 1 || pathname.length + 1
-    if (!matchesPattern(expected, decode(pathname.slice(start, next - 1)))) {
+    const text = pathname.slice(start, next - 1)
+    // Any text will do for a param with none around it, so that isn't decoded.
+    const plain = typeof expected !== 'string' && expected.key === 'a'
+    if (plain ? !text : !matchesPattern(expected, decode(text))) {
       return false
     }
     start = next
