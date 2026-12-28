@@ -424,6 +424,20 @@ function finishBound(
   }
 }
 
+// 3.0 allows no other keywords, so unknown ones become extensions.
+function extendUnknown(out: Record<string, unknown>): void {
+  const keys = Object.keys(out)
+  for (let index = 0; index < keys.length; index++) {
+    const key = keys[index]!
+    if (!V30_SCHEMA_KEYWORDS.has(key) && !key.startsWith('x-')) {
+      if (!Object.hasOwn(out, `x-${key}`)) {
+        out[`x-${key}`] = out[key]
+      }
+      delete out[key]
+    }
+  }
+}
+
 // Finishes the keywords that few schemas hold, apart from `finishSchema`, since
 // looking for each in every schema takes time. Returns whether the schema loses
 // a restriction.
@@ -492,18 +506,79 @@ function finishRare(
     // A `format` that only repeats the encoding, as Zod writes, gives way.
     out.format = format
   }
-  // 3.0 allows no other keywords, so unknown ones become extensions.
-  const keys = Object.keys(out)
-  for (let index = 0; index < keys.length; index++) {
-    const key = keys[index]!
-    if (!V30_SCHEMA_KEYWORDS.has(key) && !key.startsWith('x-')) {
-      if (!Object.hasOwn(out, `x-${key}`)) {
-        out[`x-${key}`] = out[key]
+  extendUnknown(out)
+  return loose
+}
+
+// 3.0 ignores the siblings of a `$ref`, but not the members of an `allOf`, so
+// `ref` moves into one. It goes last, so that a `$ref` to another member still
+// finds it. Returns the schema whose keywords stay beside the `allOf`.
+function moveRef(
+  out: Record<string, unknown>,
+  input: Record<string, unknown>,
+  ref: string,
+  ctx: Context,
+): Record<string, unknown> {
+  let schema = input
+  if (getAnnotatedRef(input, ctx) !== undefined) {
+    schema = Object.fromEntries(Object.entries(input).filter(([key]) => isAnnotation(key)))
+    for (const key in out) {
+      if (!Object.hasOwn(schema, key)) {
+        delete out[key]
       }
-      delete out[key]
     }
   }
-  return loose
+  addAllOf(out, convertSchemaRef(ref, ctx, input))
+  return schema
+}
+
+// Gives `out` the single `type` that 3.0 takes, or branches for several.
+function finishType(
+  out: Record<string, unknown>,
+  schema: Record<string, unknown>,
+  type: unknown,
+  ctx: Context,
+): void {
+  if ((out.anyOf ?? out.oneOf) !== undefined && repeatsType(schema, ctx)) {
+    delete out.type
+  } else if (type === 'null' || Array.isArray(type)) {
+    convertType(out, type)
+  }
+  // Only null matches it. `enum` is set again to follow `type` and `nullable`.
+  if (out.type === undefined && isOnlyNull(out.enum)) {
+    delete out.enum
+    Object.assign(out, onlyNull())
+  }
+  // Code generators drop or leave untyped an `enum` with no `type`, as a
+  // `const` becomes and ArkType writes a union of literals, so it gets the
+  // types of its values. A null among them needs `nullable`, which kin-openapi
+  // requires to accept null, as Zod writes a literal union with null.
+  if (out.type === undefined && Array.isArray(out.enum)) {
+    const values = out.enum as unknown[]
+    const types = valueTypes(values)
+    const single = singleType(types)
+    if (single !== undefined) {
+      delete out.enum
+      out.type = single
+    }
+    convertType(out, types)
+    if (single !== undefined) {
+      out.enum = values
+    }
+  }
+  // zod-to-openapi writes a nullable extended reference for Hono as a `$ref` and
+  // a nullable schema. Code generators read `nullable` only beside the `allOf`,
+  // where it says no more than that schema does.
+  if (out.type === undefined && Array.isArray(out.allOf) && out.allOf.length === 2) {
+    const [ref, extension] = out.allOf
+    if (getRef(ref) !== undefined && isRecord(extension) && extension.nullable === true) {
+      out.type = extension.type
+      out.nullable = true
+    }
+  }
+  if (out.type === 'array' && out.items === undefined) {
+    out.items = {}
+  }
 }
 
 function finishSchema(
@@ -539,18 +614,8 @@ function finishSchema(
     Object.assign(out, onlyNull())
     return
   }
-  // 3.0 ignores the siblings of a `$ref`, but not the members of an `allOf`. It
-  // goes last, so that a `$ref` to another member still finds it.
   if (typeof input.$ref === 'string') {
-    if (getAnnotatedRef(input, ctx) !== undefined) {
-      schema = Object.fromEntries(Object.entries(input).filter(([key]) => isAnnotation(key)))
-      for (const key in out) {
-        if (!Object.hasOwn(schema, key)) {
-          delete out[key]
-        }
-      }
-    }
-    addAllOf(out, convertSchemaRef(input.$ref, ctx, input))
+    schema = moveRef(out, input, input.$ref, ctx)
   }
   if (schema.const !== undefined) {
     out.enum = [clone(schema.const)]
@@ -592,46 +657,7 @@ function finishSchema(
     out.enum = [...out.enum, null]
     loose = true
   }
-  if ((out.anyOf ?? out.oneOf) !== undefined && repeatsType(schema, ctx)) {
-    delete out.type
-  } else if (type === 'null' || Array.isArray(type)) {
-    convertType(out, type)
-  }
-  // Only null matches it. `enum` is set again to follow `type` and `nullable`.
-  if (out.type === undefined && isOnlyNull(out.enum)) {
-    delete out.enum
-    Object.assign(out, onlyNull())
-  }
-  // Code generators drop or leave untyped an `enum` with no `type`, as a
-  // `const` becomes and ArkType writes a union of literals, so it gets the
-  // types of its values. A null among them needs `nullable`, which kin-openapi
-  // requires to accept null, as Zod writes a literal union with null.
-  if (out.type === undefined && Array.isArray(out.enum)) {
-    const values = out.enum as unknown[]
-    const types = valueTypes(values)
-    const single = singleType(types)
-    if (single !== undefined) {
-      delete out.enum
-      out.type = single
-    }
-    convertType(out, types)
-    if (single !== undefined) {
-      out.enum = values
-    }
-  }
-  // zod-to-openapi writes a nullable extended reference for Hono as a `$ref` and
-  // a nullable schema. Code generators read `nullable` only beside the `allOf`,
-  // where it says no more than that schema does.
-  if (out.type === undefined && Array.isArray(out.allOf) && out.allOf.length === 2) {
-    const [ref, extension] = out.allOf
-    if (getRef(ref) !== undefined && isRecord(extension) && extension.nullable === true) {
-      out.type = extension.type
-      out.nullable = true
-    }
-  }
-  if (out.type === 'array' && out.items === undefined) {
-    out.items = {}
-  }
+  finishType(out, schema, type, ctx)
   if (out.default !== undefined || (out.type === 'number' && out.enum !== undefined)) {
     unsettled.push(out)
   }

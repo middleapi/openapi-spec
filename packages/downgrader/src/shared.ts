@@ -20,15 +20,11 @@ export interface Context {
 
 export type Convert = (value: unknown, ctx: Context) => unknown
 
-export type Field = (value: unknown, ctx: Context, parent: Record<string, unknown>) => unknown
+type Field = (value: unknown, ctx: Context, parent: Record<string, unknown>) => unknown
 
-export type Fields = ReadonlyMap<string, Field | typeof DROP>
+type Fields = ReadonlyMap<string, Field | typeof DROP>
 
-export type Finish = (
-  out: Record<string, unknown>,
-  source: Record<string, unknown>,
-  ctx: Context,
-) => void
+type Finish = (out: Record<string, unknown>, source: Record<string, unknown>, ctx: Context) => void
 
 export const HTTP_METHODS = [
   'get',

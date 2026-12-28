@@ -222,14 +222,8 @@ function joinNamed(named: Map<object, Record<string, unknown>>, ctx: Context): S
   return schemas
 }
 
-// Finishes the unions and `allOf`s once the whole input is converted, since only
-// then is it known which of them a `$ref` points to, or into.
-export function finishUnions(ctx: Context): ReturnType<typeof namedOneOf> {
-  // Unions that a `$ref` points to.
-  const named = new Map<object, Record<string, unknown>>()
-  // Each `allOf` that holds a union.
-  const late = new Set<unknown>()
-  // The branches of each union with a list, and what the list holds.
+// The branches of each union with a list, and what the list holds.
+function findNearLists(): Set<unknown> {
   const nearList = new Set<unknown>()
   for (const { schema, key } of composed) {
     const branches = (schema[key] as unknown[]).filter((branch) => !isNullBranch(branch, schema))
@@ -239,14 +233,61 @@ export function finishUnions(ctx: Context): ReturnType<typeof namedOneOf> {
       }
     }
   }
+  return nearList
+}
+
+// Whether `ref` leads back to `input`, which holds nothing but the union at `key`.
+function isUnionRef(ref: string | undefined, input: object, key: string, ctx: Context): boolean {
+  return (
+    ref !== undefined &&
+    resolvePointer(ref, ctx) === input &&
+    hasOnly(
+      input as Record<string, unknown>,
+      (name) => name === key || IDENTIFIER_KEYWORDS.has(name) || isAnnotation(name),
+    )
+  )
+}
+
+// The last step of a union, after those around it took its branches.
+function settleUnion(
+  schema: Record<string, unknown>,
+  input: object,
+  key: 'anyOf' | 'oneOf',
+  ctx: Context,
+): void {
+  const isBranchTarget = branchTargets.has(input)
+  const isTarget = refTargets.has(input)
+  // Most unions are of `$ref`s or objects, and share no scalar type.
+  const first = (schema[key] as unknown[] | undefined)?.[0]
+  if (isRecord(first) && first.type !== undefined && first.type !== 'object') {
+    typeUnion(schema, key, isBranchTarget)
+  }
+  const branches = schema.anyOf ?? schema.oneOf
+  // Most unions have no null, which comes last.
+  if (Array.isArray(branches) && isNullBranch(branches.at(-1), schema)) {
+    const [inner] = branches
+    // A cycle of objects, where the union holds itself, stays.
+    if (!isBranchTarget && branches.length === 2 && isUnion(inner) && inner !== schema) {
+      dropOuterNull(schema, ctx, isTarget)
+      joinNullable(schema, ctx, isTarget)
+    }
+    nullableObjects(schema, ctx)
+  }
+  if (schema.properties !== undefined && !isBranchTarget) {
+    moveRequired(schema)
+  }
+}
+
+// Finishes the unions and `allOf`s once the whole input is converted, since only
+// then is it known which of them a `$ref` points to, or into.
+export function finishUnions(ctx: Context): ReturnType<typeof namedOneOf> {
+  // Unions that a `$ref` points to.
+  const named = new Map<object, Record<string, unknown>>()
+  // Each `allOf` that holds a union.
+  const late = new Set<unknown>()
+  const nearList = findNearLists()
   const finish = (schema: Record<string, unknown>, input: object, key: 'anyOf' | 'oneOf'): void => {
-    const isSelf = (ref: string | undefined): boolean =>
-      ref !== undefined &&
-      resolvePointer(ref, ctx) === input &&
-      hasOnly(
-        input as Record<string, unknown>,
-        (name) => name === key || IDENTIFIER_KEYWORDS.has(name) || isAnnotation(name),
-      )
+    const isSelf = (ref: string | undefined): boolean => isUnionRef(ref, input, key, ctx)
     if (!branchTargets.has(input) && dropBranches(schema, key, isSelf)) {
       const isTarget = refTargets.has(input)
       // Only two enums can merge, which most unions lack. Null alone is none.
@@ -304,30 +345,9 @@ export function finishUnions(ctx: Context): ReturnType<typeof namedOneOf> {
       }
     }
   }
-  // Unions are done only here, after those around them took their branches.
   for (const { schema, input, key } of composed) {
     if (key !== 'allOf') {
-      const isBranchTarget = branchTargets.has(input)
-      const isTarget = refTargets.has(input)
-      // Most unions are of `$ref`s or objects, and share no scalar type.
-      const first = (schema[key] as unknown[] | undefined)?.[0]
-      if (isRecord(first) && first.type !== undefined && first.type !== 'object') {
-        typeUnion(schema, key, isBranchTarget)
-      }
-      const branches = schema.anyOf ?? schema.oneOf
-      // Most unions have no null, which comes last.
-      if (Array.isArray(branches) && isNullBranch(branches.at(-1), schema)) {
-        const [inner] = branches
-        // A cycle of objects, where the union holds itself, stays.
-        if (!isBranchTarget && branches.length === 2 && isUnion(inner) && inner !== schema) {
-          dropOuterNull(schema, ctx, isTarget)
-          joinNullable(schema, ctx, isTarget)
-        }
-        nullableObjects(schema, ctx)
-      }
-      if (schema.properties !== undefined && !isBranchTarget) {
-        moveRequired(schema)
-      }
+      settleUnion(schema, input, key, ctx)
     } else if (late.has(schema) && !branchTargets.has(input)) {
       joinChecks(schema)
     }
