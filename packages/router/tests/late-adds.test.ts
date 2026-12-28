@@ -107,11 +107,10 @@ describe('routes added after requests', () => {
       '/{z}/b/c',
       '/a/%7Bb%7D/{w}',
       '/a/%7Bb%7D/c',
-      '/a/b',
     ]
     const expected: Record<`/${string}`, Expected> = {
       '/a/1': ['/a/{x}', { x: '1' }],
-      '/a/b': ['/a/b'],
+      '/a/b': ['/a/{x}', { x: 'b' }],
       '/a/b/1': ['/a/b/{y}', { y: '1' }],
       '/a/b/c': ['/a/b/{y}', { y: 'c' }],
       '/a/1/c': ['/a/{+p}/c', { p: '1' }],
