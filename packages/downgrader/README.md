@@ -298,6 +298,7 @@ The union as a whole:
   - A `$ref` to a named one, or to such a `oneOf` in the input, becomes a copy of it where it has a description, or where it may be null in an array or map.
   - A plain `{ type: "object" }` written inline may get `additionalProperties: true`, which means the same.
   - The `anyOf` stays with an `"integer"` beside a `"number"` with other keywords, and with any other object that names no properties. It also stays where [NSwag](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/TOOLS.md#nswag) or OpenAPI Generator would write code that does not compile, such as a named one of only objects, arrays, and enums, or one of an object and a date.
+- A `oneOf` in another `oneOf`, as Zod writes a `z.discriminatedUnion()` in another, joins it if no value matches two of its branches, also a named one. OpenAPI Generator's TypeScript client does not compile otherwise.
 - One of only strings, only numbers, or only booleans gets that `type`, which is `"number"` for integers beside other numbers. With null in it, it also gets `nullable: true`, on one of its branches as well. One with a file does not.
 - A nullable `anyOf` of only objects gets `type: "object"` and `nullable: true`.
 - A union in another with only null, as Zod writes `z.union([Cat, Dog]).nullable()`, becomes one with it, where each branch has its own `type`, or where it is an `anyOf` of only objects or one that a `$ref` points to. If it takes null already, it takes the place of both.
@@ -394,7 +395,7 @@ Each object is converted once (inside an inlined `$ref` target, once per target)
 Four shapes fall outside this, though not at the sizes that generators emit:
 
 - A chain of `$ref`s that point at `$ref`s is followed again from each place that reaches it, so its cost grows with the square of its length.
-- A `oneOf` with a branch that lost a restriction compares its branches pair by pair, so its cost grows with the square of their number, about 50 ms for a thousand.
+- A `oneOf` with a branch that lost a restriction, or inside another `oneOf`, compares its branches pair by pair, so its cost grows with the square of their number, about 50 ms for a thousand.
 - A named union with a plain string, number, or boolean in it can be copied to each place that adds an annotation to it, such as a description, or that lists it beside null in an array or map. So the time and the size of the output grow with the size of the union times the number of such places. With a thousand branches and a thousand places, 150 KB becomes 88 MB in about 2 seconds.
 - Conversion is recursive, so input nested, or chained through `$ref`s, more than about 600 levels deep can throw a `RangeError`.
 

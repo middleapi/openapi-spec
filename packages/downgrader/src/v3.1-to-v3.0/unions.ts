@@ -1,6 +1,7 @@
 import type { Context } from '../shared'
 import { getRef, isRecord, resolvePointer } from '../shared'
 import { joinChecks, unwrap, unwrapAllOf } from './all-of'
+import { isDisjoint } from './disjoint'
 import {
   hasEnum,
   hasOnly,
@@ -83,8 +84,9 @@ export function dropBranches(
   out: Record<string, unknown>,
   key: 'anyOf' | 'oneOf',
   isSelf: (ref: string | undefined) => boolean,
+  ctx: Context,
 ): boolean {
-  const branches = key === 'anyOf' ? joinUnions(out) : (out[key] as unknown[])
+  const branches = key === 'anyOf' ? joinUnions(out) : joinOneOfs(out, ctx)
   // An integer beside a number, as Pydantic writes `int | float`, is one of its
   // values. Code generators write a class for the union.
   const hasNumber = key === 'anyOf' && branches.some((branch) => isPlain(branch, 'number'))
@@ -169,19 +171,47 @@ function joinUnions(out: Record<string, unknown>): unknown[] {
   if (branches.filter((branch) => !isNullBranch(branch, out)).length < 2) {
     return branches
   }
-  const joined = branches.flatMap((branch) => {
-    const name = exclusiveUnions.has(branch) ? 'oneOf' : 'anyOf'
-    return isRecord(branch) &&
-      Array.isArray(branch[name]) &&
-      hasOnly(branch, (key) => key === name || repeats(out, branch, key))
-      ? branch[name]
-      : [branch]
-  })
+  const joined = joinNested(out, branches, (branch) =>
+    exclusiveUnions.has(branch) ? 'oneOf' : 'anyOf',
+  )
   if (!joined.some(takesNull)) {
     return joined
   }
   const others = joined.map((branch) => (takesNull(branch) ? withoutNull(branch) : branch))
   return joined.some((branch) => isNullBranch(branch, out)) ? others : [...others, onlyNull()]
+}
+
+// The branches of a `oneOf`, where another `oneOf`, as Zod nests one
+// `z.discriminatedUnion()` in another, gives way to its own branches if no value
+// matches two of them. OpenAPI Generator's TypeScript client does not compile
+// one inside another. If a value could match two of them in 3.0 only, the inner
+// one got looser, so the outer one is an `anyOf` by now.
+function joinOneOfs(out: Record<string, unknown>, ctx: Context): unknown[] {
+  return joinNested(
+    out,
+    out.oneOf as unknown[],
+    () => 'oneOf',
+    (inner) => isDisjoint(inner, ctx),
+  )
+}
+
+// The branches of a union, where one that adds nothing else to the union at
+// `keyOf` it gives way to the branches of that, if they pass `mayJoin`.
+function joinNested(
+  out: Record<string, unknown>,
+  branches: unknown[],
+  keyOf: (branch: unknown) => 'anyOf' | 'oneOf',
+  mayJoin: (inner: unknown[]) => boolean = () => true,
+): unknown[] {
+  return branches.flatMap((branch) => {
+    const name = keyOf(branch)
+    return isRecord(branch) &&
+      Array.isArray(branch[name]) &&
+      hasOnly(branch, (key) => key === name || repeats(out, branch, key)) &&
+      mayJoin(branch[name])
+      ? branch[name]
+      : [branch]
+  })
 }
 
 // Writes a pair of a schema and null without the union where 3.0 can, since code

@@ -5,6 +5,37 @@ import type * as OpenAPIV3_1 from '@openapi-spec/types/v3.1'
 import { convert, info, onlyNull } from './shared'
 
 describe('downgradeSchemaV31ToV30', () => {
+  it('joins a `oneOf` in another if no value matches two branches', () => {
+    // As Zod writes a discriminated union in another.
+    const tagged = (kind: string, properties = {}): OpenAPIV3_1.SchemaObject => ({
+      type: 'object',
+      properties: { kind: { type: 'string', enum: [kind] }, ...properties },
+      required: ['kind'],
+    })
+    const [a, b, c] = [tagged('a'), tagged('b'), tagged('c')] as const
+    expect(downgradeSchemaV31ToV30({ oneOf: [a, { oneOf: [b, c] }] })).toEqual({
+      oneOf: [a, b, c],
+    })
+    expect(downgradeSchemaV31ToV30({ oneOf: [{ oneOf: [a, { oneOf: [b, c] }] }] })).toEqual({
+      oneOf: [a, b, c],
+    })
+    // `{ kind: 'b' }` matches only the first branch, as it matches both inner ones.
+    const wide = tagged('b', { size: { type: 'number' } })
+    // A description would be lost.
+    for (const inner of [{ oneOf: [b, wide] }, { description: 'BC', oneOf: [a, c] }]) {
+      const schema = { oneOf: [b, inner] }
+      expect(downgradeSchemaV31ToV30(schema)).toEqual(schema)
+    }
+    // A named one stays for the other `$ref`s to it.
+    const bc = { oneOf: [b, c] }
+    const Bc = { $ref: '#/components/schemas/Bc' }
+    const All = { oneOf: [a, Bc] }
+    expect(convert({ components: { schemas: { Bc: bc, All } } })).toHaveProperty(
+      'components.schemas',
+      { Bc: bc, All: { oneOf: [a, b, c] } },
+    )
+  })
+
   it('types a union of strings or numbers', () => {
     // Zod nests a union for each `.or()`.
     const ab: OpenAPIV3_1.SchemaObject = {
@@ -342,7 +373,7 @@ describe('downgradeSchemaV31ToV30', () => {
       OneOf: { oneOf: [ref('Pet'), ref('Dog'), onlyNull] },
       InnerOneOf: { anyOf: [nested, onlyNull] },
       NotNullable: { anyOf: [ref('Pet'), ref('Dog'), inline] },
-      Numbers: { oneOf: [integers, { type: 'number' }] },
+      Numbers: { oneOf: [...integers.oneOf, { type: 'number' }] },
       Typed: { type: 'object', anyOf: [ref('Pet'), ref('Dog'), onlyNull] },
       WithText: { anyOf: [ref('Pet'), text, onlyNull] },
       WithLoose: { anyOf: [ref('Pet'), ref('Loose'), onlyNull] },

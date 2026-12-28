@@ -1263,6 +1263,14 @@ describe('downgradeSchemaV31ToV30', () => {
       // And in a union that the named one holds, which would grow without end.
       const self = { anyOf: [text, { type: 'object', properties: { a: { oneOf: [ref, dog] } } }] }
       expect(convertUse(self, { anyOf: [ref, number] })).toEqual({ anyOf: [ref, number] })
+      // Also after one that joins.
+      const useRef = { $ref: '#/components/schemas/Use' }
+      const holder = (union: object): object => ({
+        oneOf: [{ type: 'object', properties: { a: union } }, { type: 'boolean' }],
+      })
+      expect(convertUse(value, holder({ oneOf: [ref, useRef] }))).toEqual(
+        holder({ oneOf: [text, number, useRef] }),
+      )
       // And in a union with a `discriminator`, whose `mapping` may name it.
       const tagged = {
         oneOf: [ref, { $ref: '#/components/schemas/Cat' }],
