@@ -66,6 +66,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 ### Hey API
 
 - Its Zod and Valibot plugins read the null branch as any value, so a nullable `$ref` or union accepts everything.
+- Its Valibot plugin leaves null out of a map value that is a nullable enum, such as `z.record(z.string(), z.enum(["a"]).nullable())`. From 3.1 it checks no map value there.
 - Its Zod plugin does not check the first of several patterns, as in `z.string().regex(/a/).regex(/b/)`. From 3.1 it accepts any value there.
 - Its transformers plugin skips a union with the null branch, so dates in a nullable `$ref` stay strings.
 - Drops a bare `{ type: "object" }` branch from an `anyOf` in a schema that holds a `readOnly` or `writeOnly` property, from 3.1 too.
@@ -455,6 +456,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 ### typed-openapi
 
 - Types `format: byte`, such as `z.base64()`, as a `Blob`.
+- With `runtime: "typebox"` and components that hold each other, its check of a `oneOf` with a `$ref` throws, such as the one that `z.union([Pet, z.string()])` becomes. From 3.1 it reads that union, but throws for a `oneOf` of the author.
 
 ### TypeSpec's `tsp-openapi3`
 
