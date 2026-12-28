@@ -229,7 +229,7 @@ describe('Router', () => {
 
   describe('catch-all params', () => {
     it('matches one or more segments, decoding them and keeping empty ones, but not an empty value', () => {
-      const long = `${'a/'.repeat(10_000)}b` as const
+      const long = `${'a/'.repeat(100_000)}b` as const
       expectMatches(routerOf('/files/{+path}'), {
         '/files/a': ['/files/{+path}', { path: 'a' }],
         '/files/a/b/c%2Fd/': ['/files/{+path}', { path: 'a/b/c/d' }],
