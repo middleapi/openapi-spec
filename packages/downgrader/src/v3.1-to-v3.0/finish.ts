@@ -161,34 +161,42 @@ function narrows(
   )
 }
 
+// The branches of a union with nothing but annotations beside it, if no value
+// matches two of them.
+function exclusiveBranches(schema: Record<string, unknown>, ctx: Context): unknown[] | undefined {
+  const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
+  const branches = schema[key]
+  if (!Array.isArray(branches) || !isAnnotatedOnly(schema, key)) {
+    return undefined
+  }
+  const types = branches.filter((branch) => !isNullBranch(branch, schema))
+  // A `oneOf` with null twice rejects null, which the joined branches would not.
+  return branches.length - types.length < 2 &&
+    types.every((branch) => branchRejectsNull(branch, ctx)) &&
+    isDisjoint(types, ctx)
+    ? branches
+    : undefined
+}
+
 // A named union whose branches share no value gives way to them as a branch of
 // another union, as in `z.union([Value, Pet])`. OpenAPI Generator's C# client reads
 // a `$ref` to it there as null or not at all, its TypeScript client does not compile
 // one in a `oneOf`, and its Rust client writes an empty class for it. Returns the
 // unions around them.
 function joinNamed(named: Map<object, Record<string, unknown>>, ctx: Context): Set<unknown> {
-  const unions = new Map<unknown, unknown[]>()
-  for (const [input, schema] of named) {
-    const key = schema.anyOf === undefined ? 'oneOf' : 'anyOf'
-    const branches = schema[key]
-    if (Array.isArray(branches) && isAnnotatedOnly(schema, key)) {
-      const types = branches.filter((branch) => !isNullBranch(branch, schema))
-      // A `oneOf` with null twice rejects null, which the joined branches would not.
-      if (
-        branches.length - types.length < 2 &&
-        types.every((branch) => branchRejectsNull(branch, ctx)) &&
-        isDisjoint(types, ctx)
-      ) {
-        unions.set(input, branches)
-      }
-    }
-  }
-  if (unions.size === 0) {
-    return new Set()
-  }
+  // The branches of each named union that is in another, if it can give way.
+  const unions = new Map<unknown, unknown[] | undefined>()
   const unionOf = (branch: unknown): unknown[] | undefined => {
     const ref = getRef(branch)
-    return ref === undefined ? undefined : unions.get(resolvePointer(ref, ctx))
+    const input = ref === undefined ? undefined : resolvePointer(ref, ctx)
+    const schema = named.get(input as object)
+    if (schema === undefined) {
+      return undefined
+    }
+    if (!unions.has(input)) {
+      unions.set(input, exclusiveBranches(schema, ctx))
+    }
+    return unions.get(input)
   }
   const join = (branches: unknown[]): unknown[] =>
     branches.flatMap((branch) => unionOf(branch) ?? [branch])
@@ -213,7 +221,7 @@ function joinNamed(named: Map<object, Record<string, unknown>>, ctx: Context): S
   const schemas = new Set<unknown>(places.map(({ schema }) => schema))
   for (const [input, branches] of unions) {
     if (holds(branches, (part) => schemas.has(part))) {
-      unions.delete(input)
+      unions.set(input, undefined)
     }
   }
   for (const { schema } of places) {
