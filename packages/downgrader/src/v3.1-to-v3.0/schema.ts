@@ -236,7 +236,7 @@ function convertTuple(
   // the `anyOf` of them as a union.
   if (all.some(acceptsAll)) {
     out.items = {}
-    return closed && all.every(acceptsAll)
+    return all.every(acceptsAll)
   }
   // Equal item schemas convert alike, which their outputs, compared while a
   // cycle is still being converted, need not show. What describes one place of
@@ -263,7 +263,7 @@ function convertTuple(
     composed.push({ schema: union, input: prefixItems, key: 'anyOf' })
     out.items = union
   }
-  return closed && !joined && rest.length === 0 && !isLoose(first)
+  return !joined && rest.length === 0
 }
 
 // 3.0 allows a boolean `additionalProperties`, unlike other subschemas. Code
