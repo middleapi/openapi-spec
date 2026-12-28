@@ -235,17 +235,21 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
     (pathname.lastIndexOf(text, 0) === 0 || pathname.includes('%')) && matchesHead(head, pathname)
 }
 
-/** Whether the first segments of `pathname` match those in `head`. */
+/**
+ * Whether the first segments of `pathname` match those in `head`. Past its end
+ * a path reads as empty segments, which match no more than an empty one.
+ */
 function matchesHead(head: readonly Pattern[], pathname: string): boolean {
-  const segments = split(pathname, head.length)
-  for (let i = 0; i < head.length; i++) {
-    const expected = head[i]!
+  let start = 1
+  for (const expected of head) {
     if (typeof expected !== 'string' && expected.catchAll) {
       return true
     }
-    if (i >= segments.length || !matchesPattern(expected, decode(segments[i]!))) {
+    const next = pathname.indexOf('/', start) + 1 || pathname.length + 1
+    if (!matchesPattern(expected, decode(pathname.slice(start, next - 1)))) {
       return false
     }
+    start = next
   }
 
   return true
@@ -389,12 +393,12 @@ function matchesPattern(expected: Pattern, segment: string): boolean {
 }
 
 /**
- * Splits a path into segments, no more than `limit` once it has one. A trailing
- * slash adds none, but `/` has one, which is empty.
+ * Splits a path into segments. A trailing slash adds none, but `/` has one, which
+ * is empty.
  * A loop is faster than `path.split('/')`, which V8 makes cheap only for strings
  * it has interned, unlike request paths.
  */
-function split(path: string, limit = Infinity): string[] {
+function split(path: string): string[] {
   const segments: string[] = []
   let start = 1
   do {
@@ -404,7 +408,7 @@ function split(path: string, limit = Infinity): string[] {
     const segment = path.slice(start, next - 1)
     segments.push(segment)
     start = next
-  } while (start < path.length && segments.length < limit)
+  } while (start < path.length)
 
   return segments
 }
