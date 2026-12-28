@@ -231,6 +231,7 @@ We tried 7.29.
 - Does not compile an operation whose whole response is a date, or a list or map of dates, such as oRPC's `.output(z.iso.datetime())`, unless a parameter is a date too. So it does from 3.1. An object with the date in a property compiles.
 - Does not compile two named enums that share a value, from 3.1 too. Pass `enumClassPrefix=true`.
 - Leaves out a required property of any value that is null, such as `z.unknown()`, from 3.1 too. So it does with `z.json()`, which it sends from 3.1.
+- Returns a whole response that is a string, such as oRPC's `.output(z.string())`, as its JSON text with the quotes, and null there as the text `null`, or as `0` for a number, from 3.1 too. An object around the value helps, such as `z.object({ name: z.string().nullable() })`.
 
 **`java`:**
 
@@ -246,6 +247,7 @@ We tried 7.29.
 - Reads a fraction as a whole number in a union that names a whole number first, such as `2.5` as `2` for `z.union([z.literal(-1), z.number()])`. From 3.1 it reads `2.5`, and so it does from 3.0 with `z.number()` first.
 - With `native` or `jersey3`, rejects null in a tuple with a nullable member.
 - With `resttemplate`, `restclient`, `webclient`, `feign` or `rest-assured`, reads no value of a union of types, such as `z.union([z.string(), z.number()])`, from 3.1 too. All but `feign` also reject all tags of a `z.discriminatedUnion()` but one. From 3.0 they throw on an array or map of a nullable `$ref` to an enum and on a tuple of several types too. `jersey3` reads all of these.
+- With `native`, throws on null as a whole response that is a nullable named union, such as `.output(Pet.nullable())`, from 3.1 too.
 - With `native` or `jersey3`, throws on null in a property that is a nullable named union, such as `Pet.nullable()`, where `Pet` is a named `z.discriminatedUnion()`, from 3.1 too. An array of them reads null, but throws from 3.1.
 - Throws on a string for a `oneOf` of a string and a plain `{ type: "object" }`, from 3.1 too, and with `okhttp-gson` on an object as well. `additionalProperties: true` on the object helps, but `swift6` does not compile that.
 - With `jersey3`, rejects the map in a union with a map of strings, whole numbers, booleans or anything, such as `z.union([z.string(), z.record(z.string(), z.any())])`, which it reads from 3.1.
@@ -290,6 +292,7 @@ We tried 7.29.
 - Rejects every value of a string with known values, such as `z.union([z.string(), z.enum(["small", "large"])])`, as of any union of only strings. `z.string().meta({ examples: ["small", "large"] })` helps. `--openapi-normalizer SIMPLIFY_ANYOF_STRING_AND_ENUM_STRING=true` does not, as only the two values of the enum are left.
 - Rejects every value of a number literal or enum in an array or map, such as `z.array(z.literal(5))`, and in a property of one with a fraction, such as `z.literal(1.5)`, from 3.1 too. It reads `z.literal(5)` in a property only from 3.0. `--inline-schema-options RESOLVE_INLINE_ENUMS=true` helps with the array and the map.
 - Rejects null in an array or map, such as `z.array(z.string().nullable())`, from 3.1 too.
+- Throws on null as a whole response, such as `.output(User.nullable())`, from 3.1 too. An object around the value helps, such as `z.object({ user: User.nullable() })`.
 
 **`rust-server`:**
 
@@ -321,6 +324,7 @@ We tried 7.29.
 - Does not compile a query parameter that is an object with other keys, such as `z.looseObject({ a: z.string() })`, from 3.1 too.
 - Does not compile an inline `oneOf` of only integers, such as `z.xor([z.literal(-1), z.int().min(1)])`. From 3.1 it compiles, and so does an `anyOf`, as `z.union()` writes.
 - Does not compile an inline union with a set (`uniqueItems: true`), such as `z.union([z.set(z.string()), z.number()])`, but does with an object in it. From 3.1 it compiles, but the union is an empty class. It compiles without `uniqueItems`.
+- Throws on null as a whole response that is a nullable list of objects, such as `.output(z.array(User).nullable())`, from 3.1 too. An object around the list helps.
 
 ### openapi-codegen (TypeScript)
 
