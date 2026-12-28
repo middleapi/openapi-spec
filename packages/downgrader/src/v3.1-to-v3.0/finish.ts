@@ -284,7 +284,7 @@ export function finishUnions(ctx: Context): ReturnType<typeof namedOneOf> {
   const nearList = findNearLists()
   const finish = (schema: Record<string, unknown>, input: object, key: 'anyOf' | 'oneOf'): void => {
     const isSelf = (ref: string | undefined): boolean => isUnionRef(ref, input, key, ctx)
-    if (!branchTargets.has(input) && dropBranches(schema, key, isSelf)) {
+    if (!branchTargets.has(input) && dropBranches(schema, key, isSelf, ctx)) {
       const isTarget = refTargets.has(input)
       // Only two enums can merge, which most unions lack. Null alone is none.
       const enums = (schema[key] as unknown[]).filter(hasEnum)

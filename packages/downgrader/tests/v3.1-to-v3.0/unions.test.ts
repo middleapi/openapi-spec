@@ -5,6 +5,29 @@ import type * as OpenAPIV3_1 from '@openapi-spec/types/v3.1'
 import { convert, info, onlyNull } from './shared'
 
 describe('downgradeSchemaV31ToV30', () => {
+  it('joins a `oneOf` in another if no value matches two branches', () => {
+    // As Zod writes a discriminated union in another.
+    const tagged = (kind: string, properties = {}): OpenAPIV3_1.SchemaObject => ({
+      type: 'object',
+      properties: { kind: { type: 'string', enum: [kind] }, ...properties },
+      required: ['kind'],
+    })
+    const [a, b, c] = [tagged('a'), tagged('b'), tagged('c')] as const
+    expect(downgradeSchemaV31ToV30({ oneOf: [a, { oneOf: [b, c] }] })).toEqual({
+      oneOf: [a, b, c],
+    })
+    expect(downgradeSchemaV31ToV30({ oneOf: [{ oneOf: [a, { oneOf: [b, c] }] }] })).toEqual({
+      oneOf: [a, b, c],
+    })
+    // `{ kind: 'b' }` matches only the first branch, as it matches both inner ones.
+    const wide = tagged('b', { size: { type: 'number' } })
+    // A description would be lost.
+    for (const inner of [{ oneOf: [b, wide] }, { description: 'BC', oneOf: [a, c] }]) {
+      const schema = { oneOf: [b, inner] }
+      expect(downgradeSchemaV31ToV30(schema)).toEqual(schema)
+    }
+  })
+
   it('types a union of strings or numbers', () => {
     // Zod nests a union for each `.or()`.
     const ab: OpenAPIV3_1.SchemaObject = {
