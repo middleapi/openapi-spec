@@ -135,6 +135,7 @@ Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 - Its C# client throws on null in a property or whole response that is a nullable named `z.discriminatedUnion()`, such as `Pet.nullable()`. In a list or map it reads null. `type: "object"` and `nullable: true` there would help, but ogen fails on that. A `z.union([Cat, Dog, z.null()])` works, named or not. From 3.1 the client throws on null there too.
 - Its C# client throws on null in a union of several objects and another type that lists null, such as `z.union([Cat, Dog, z.string(), z.null()])`, from 3.1 too. `z.union([Cat, Dog, z.string()]).nullable()` helps.
 - Its C# client reads a component that takes any value, such as Pydantic's `JsonValue`, as a class, so it throws on every value but an object. So it does from 3.1.
+- Its C# client reads a component that is an enum of strings and numbers, such as `z.literal(["a", 1])`, as an empty class, so it throws on every value. From 3.1 it reads each string as `0`. Inline, it reads both right.
 - Its C# client sends the values of a string enum in a map, as `z.record(z.string(), z.enum([...]))` writes, as numbers. So it does from 3.1.
 - Its C# client reads the `format: binary` that Pydantic's `bytes` becomes as base64, so it throws on other text in a JSON body. From 3.1 it reads the string.
 
@@ -210,6 +211,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - With `native`, compiles neither an array nor a map of a described `$ref` to a named `z.int()`. In 3.1, only the map value fails.
 - With `native`, does not compile a `oneOf` with a map of numbers or dates, such as `z.array(Scores.nullable())`, where `Scores` is a named `z.record(z.string(), z.number())`. From 3.1 it does.
 - With `native`, coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`, and a FastAPI validation error with an index in its `loc`, such as `["body", 0]`, throws. `apiClient.setObjectMapper(JSON.getDefault().getMapper())` helps, as that mapper does not coerce, and `jersey3` uses it from the start.
+- With `native`, rejects a whole number such as `5` in a union with a number of `format: double` or `float`, such as `type: ["number", "string"]` with `format: double`, which ASP.NET writes for a `double`. From 3.1 it reads that one. `--type-mappings double=BigDecimal,float=BigDecimal` helps.
 - With `native`, throws on every value of a `oneOf` of objects that only the names of their properties tell apart, such as `z.xor([z.strictObject({ a: z.string() }), z.strictObject({ b: z.string() })])` or a Rust enum by schemars, from 3.1 too. `failOnUnknownProperties=true` helps, but then a property that the document does not name throws too.
 - Does not compile an `anyOf` with a map in a branch, such as `z.union([z.string(), z.record(z.string(), z.number())])`, with its default library `okhttp-gson`. Most other unions with a map become a `oneOf`, which compiles.
 - With `okhttp-gson`, does not compile an inline `oneOf` of one type, such as `z.xor([z.email(), z.literal("")])`, nor with `native` one of fractions. `z.union()` helps with both.
