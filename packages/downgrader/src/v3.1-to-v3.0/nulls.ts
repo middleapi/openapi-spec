@@ -136,7 +136,7 @@ function rejectsNull(schema: unknown): boolean {
     : typeof type === 'string' && type !== 'null'
 }
 
-// The schema that `schema` stands for, read through one `$ref`, which keeps
+// The schema that `schema` stands for, read through its `$ref`, which keeps
 // nothing where a copy cut it to `{}`. What `nullPair` reads as nullable tells
 // nothing either.
 export function throughRef(schema: unknown, ctx: Context): unknown {
