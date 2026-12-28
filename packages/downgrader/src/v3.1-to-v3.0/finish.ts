@@ -438,12 +438,13 @@ function violations(
   key: string,
   schema: Record<string, unknown>,
 ): unknown[] {
-  // A branch that requires nothing takes every value of the object.
+  // What a branch only repeats. Where null is allowed, its `type` rejects null.
   const own = schema.nullable === true ? ['properties'] : ['properties', 'type']
+  // A branch that requires nothing takes every value of the object.
   if (key === 'anyOf' && branches.some((branch) => isAnnotatedOnly(branch, ...own))) {
     return []
   }
-  const checks = branches.map(({ properties: _properties, ...check }) => check)
+  const checks = branches.map((branch) => omitKeys(branch, (name) => own.includes(name)))
   // For "at most one of these", grpc-gateway writes a branch for none of them.
   const some = checks.filter(({ required }) => required !== undefined)
   const none = checks.filter(({ required }) => required === undefined)
@@ -456,9 +457,19 @@ function violations(
   const bare = all.map((check) => omitKeys(check, isAnnotation))
   const pairs =
     key === 'oneOf'
-      ? bare.flatMap((check, i) => bare.slice(i + 1).map((other) => ({ allOf: [check, other] })))
+      ? bare.flatMap((check, i) => bare.slice(i + 1).map((other) => both(check, other)))
       : []
   return mayBeNone ? pairs : [{ allOf: all.map((not) => ({ not })) }, ...pairs]
+}
+
+// Two branches together. Kubb's Zod plugin reads an `allOf` of two `required` as
+// any value, so its `not` would reject all.
+function both(a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> {
+  const required = new Set([a, b].flatMap((check) => (check.required ?? []) as string[]))
+  return required.size > 0 &&
+    [a, b].every((check) => hasOnly(check, (name) => name === 'required' || name === 'type'))
+    ? { ...a, ...b, required: [...required] }
+    : { allOf: [a, b] }
 }
 
 // Whether a `not` holds one `required`, or an `anyOf` of them. One of a whole
@@ -478,7 +489,7 @@ function isRequired(schema: unknown): boolean {
 }
 
 // Writes "none of these" as an `allOf`, not as a `not` of an `anyOf`.
-function withoutUnionInNot(branch: Record<string, unknown>): unknown {
+function withoutUnionInNot(branch: Record<string, unknown>): Record<string, unknown> {
   const { not, ...rest } = branch
   const none = (not as Record<string, unknown> | undefined)?.anyOf as unknown[] | undefined
   return none === undefined ? branch : { ...rest, allOf: none.map((one) => ({ not: one })) }

@@ -230,6 +230,11 @@ export function isEmptyList(value: unknown): boolean {
   return Array.isArray(value) && value.length === 0
 }
 
+export function omitKeys(
+  schema: Record<string, unknown>,
+  omits: (key: string) => boolean,
+): Record<string, unknown>
+export function omitKeys(schema: unknown, omits: (key: string) => boolean): unknown
 export function omitKeys(schema: unknown, omits: (key: string) => boolean): unknown {
   return isRecord(schema)
     ? Object.fromEntries(Object.entries(schema).filter(([key]) => !omits(key)))

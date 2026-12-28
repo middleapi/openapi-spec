@@ -794,11 +794,26 @@ describe('downgradeSchemaV31ToV30', () => {
       not: {
         not: {
           allOf: [
-            { not: { allOf: [{ not: id }, { not: email }, { not: typed }] } },
-            // Each title is told once.
-            { not: { allOf: [id, { required: ['email'] }] } },
-            { not: { allOf: [id, typed] } },
-            { not: { allOf: [{ required: ['email'] }, typed] } },
+            { not: { allOf: [{ not: id }, { not: email }, { not: { required: ['name'] } }] } },
+            { not: { required: ['id', 'email'] } },
+            { not: { required: ['id', 'name'] } },
+            { not: { required: ['email', 'name'] } },
+          ],
+        },
+      },
+    })
+    // The `type` of a branch rejects null.
+    expect(
+      downgradeSchemaV31ToV30({ type: ['object', 'null'], properties, oneOf: [email, typed] }),
+    ).toEqual({
+      type: 'object',
+      nullable: true,
+      properties,
+      not: {
+        not: {
+          allOf: [
+            { not: { allOf: [{ not: email }, { not: typed }] } },
+            { not: { type: 'object', required: ['email', 'name'] } },
           ],
         },
       },
@@ -896,7 +911,7 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(downgradeSchemaV31ToV30({ ...base, anyOf: oneOf })).toEqual({ ...all, not: none })
     expect(downgradeSchemaV31ToV30({ ...base, oneOf })).toEqual({
       ...all,
-      not: { not: { allOf: [{ not: none }, { not: { allOf: [byId, byFqn] } }] } },
+      not: { not: { allOf: [{ not: none }, { not: { required: ['id', 'fqn'] } }] } },
     })
     // Without properties of its own.
     const { properties: _properties, ...bare } = base
@@ -965,11 +980,11 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(downgradeSchemaV31ToV30({ ...object, anyOf })).toEqual(object)
     expect(downgradeSchemaV31ToV30({ ...object, allOf: [{ anyOf }] })).toEqual(object)
     // As a `oneOf`, it rules out `b`.
-    const [any, byB] = [{ type: 'object' }, { required: ['b'] }]
-    const none = { allOf: [{ not: any }, { not: byB }] }
+    const byB = { required: ['b'] }
+    const none = { allOf: [{ not: {} }, { not: byB }] }
     expect(downgradeSchemaV31ToV30({ ...object, oneOf: anyOf })).toEqual({
       ...object,
-      not: { not: { allOf: [{ not: none }, { not: { allOf: [any, byB] } }] } },
+      not: { not: { allOf: [{ not: none }, { not: byB }] } },
     })
     // The `type` of that branch rejects null.
     expect(downgradeSchemaV31ToV30({ ...object, type: ['object', 'null'], anyOf })).toEqual({
@@ -1011,9 +1026,7 @@ describe('downgradeSchemaV31ToV30', () => {
       branch('note', { type: 'string' }),
       branch('memo', { type: ['string', 'null'] }),
     ]
-    const both = (...names: string[]): object => ({
-      allOf: names.map((name) => ({ type: 'object', required: [name] })),
-    })
+    const both = (...required: string[]): object => ({ required })
     const convert = (schema: Exclude<OpenAPIV3_1.SchemaObject, boolean>): unknown => {
       const { Message } = downgradeSpecV31ToV30({
         openapi: '3.1.0',
@@ -1043,10 +1056,7 @@ describe('downgradeSchemaV31ToV30', () => {
           allOf: [
             {
               not: {
-                allOf: [
-                  { not: { type: 'object', required: ['card'] } },
-                  { not: { type: 'object', required: ['iban'] } },
-                ],
+                allOf: [{ not: { required: ['card'] } }, { not: { required: ['iban'] } }],
               },
             },
             { not: both('card', 'iban') },
@@ -1055,13 +1065,13 @@ describe('downgradeSchemaV31ToV30', () => {
       },
     })
     expect(JSON.stringify(convert({ oneOf: [...oneOf, notes[1]!] }))).toContain(
-      '{"type":"object","allOf":[{"not":{"required":["card"]}},{"not":{"required":["iban"]}}]}',
+      '{"allOf":[{"not":{"required":["card"]}},{"not":{"required":["iban"]}}]}',
     )
 
     // The branch for none of them counts only if the others say no more.
     const withoutId: OpenAPIV3_1.SchemaObject = { required: ['iban'], not: { required: ['id'] } }
     expect(JSON.stringify(convert({ oneOf: [oneOf[0]!, card, withoutId] }))).toContain(
-      '{"type":"object","allOf":[{"not":{"required":["card"]}},{"not":{"required":["iban"]}}]}',
+      '{"allOf":[{"not":{"required":["card"]}},{"not":{"required":["iban"]}}]}',
     )
 
     // A branch that says more about a property, or names another one.
