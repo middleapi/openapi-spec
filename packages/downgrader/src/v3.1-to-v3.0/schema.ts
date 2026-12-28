@@ -427,7 +427,7 @@ function finishBound(
 
 // 3.0 allows no other keywords, so unknown ones become extensions, but for one
 // that holds a `$ref` to a replaced part, such as another schema of the group that
-// it is in. The `$ref` would dangle, where swagger-parser and oazapfts stop.
+// it is in. The `$ref` could dangle, where swagger-parser and oazapfts stop.
 function extendUnknown(out: Record<string, unknown>, ctx: Context): void {
   const keys = Object.keys(out)
   for (let index = 0; index < keys.length; index++) {
