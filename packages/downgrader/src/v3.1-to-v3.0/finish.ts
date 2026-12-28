@@ -2,7 +2,7 @@
 
 import type { Context } from '../shared'
 import { clone, createContext, getRef, isRecord, resolvePointer } from '../shared'
-import { addAllOf, joinChecks, typeChecks, WIDEST } from './all-of'
+import { addAllOf, joinChecks, typeChecks, unwrapAllOf, WIDEST } from './all-of'
 import { isDisjoint } from './disjoint'
 import { mergeEnums } from './enums'
 import {
@@ -16,6 +16,7 @@ import {
   isIntegerEnum,
   isOfType,
   isUnion,
+  jsonKey,
   repeats,
 } from './keywords'
 import { branchRejectsNull, isNullBranch, throughRef } from './nulls'
@@ -355,47 +356,45 @@ export function finishUnions(ctx: Context): ReturnType<typeof namedOneOf> {
     if (key !== 'allOf') {
       settleUnion(schema, input, key, ctx)
     } else if (late.has(schema) && !branchTargets.has(input)) {
+      if (schema.properties !== undefined) {
+        negateRequired(schema)
+      }
       joinChecks(schema)
     }
   }
   return namedOneOf(named, ctx)
 }
 
-// Moves the unions that only tell which `properties` are required together into
-// a `not`, which means the same: not none of the branches, and for a `oneOf` not
-// two of them. Code generators skip a `not`. Beside the properties, OpenAPI
-// Generator writes a Python or Kotlin class without them, in an `allOf`
-// openapi-zod-client types an unknown value, and ogen stops at both. The `not`
-// holds only `allOf`s, since OpenAPI Generator's Rust client gets an enum that
-// does not compile from an `anyOf` or `oneOf` in it.
+// Moves the unions that only tell which `properties` are required together,
+// beside them or in the `allOf`, into a `not`, which means the same. Code
+// generators skip a `not`. Beside the properties, OpenAPI Generator writes a
+// Python or Kotlin class without them, in an `allOf` openapi-zod-client types an
+// unknown value, and ogen stops at both. The `not` holds only `allOf`s, since
+// OpenAPI Generator's Rust client gets an enum that does not compile from an
+// `anyOf` or `oneOf` in it.
 function negateRequired(schema: Record<string, unknown>): void {
   const all: unknown[] = []
   for (const key of ['anyOf', 'oneOf']) {
     const branches = schema[key]
-    if (
-      Array.isArray(branches) &&
-      branches.every(
-        (branch) =>
-          isRecord(branch) &&
-          hasOnly(
-            branch,
-            (name) =>
-              name === 'required' ||
-              (name === 'not' && rulesOutRequired(branch.not)) ||
-              isAnnotation(name) ||
-              (name === 'type' && branch.type === schema.type),
-          ),
-      )
-    ) {
+    if (onlyRequires(branches, schema)) {
       delete schema[key]
-      const checks = branches.map(withoutUnionInNot)
-      all.push({ allOf: checks.map((not) => ({ not })) })
-      if (key === 'oneOf') {
-        checks.forEach((check, i) => {
-          all.push(...checks.slice(i + 1).map((other) => ({ allOf: [check, other] })))
-        })
+      all.push(...violations(branches, key))
+    }
+  }
+  if (Array.isArray(schema.allOf)) {
+    const isMoved = (member: unknown): boolean =>
+      isRecord(member) &&
+      hasOnly(
+        member,
+        (key) => (key === 'anyOf' || key === 'oneOf') && onlyRequires(member[key], schema),
+      )
+    for (const member of schema.allOf.filter(isMoved)) {
+      for (const [key, branches] of Object.entries(member)) {
+        all.push(...violations(branches as Record<string, unknown>[], key))
       }
     }
+    // `joinChecks` drops an empty list.
+    schema.allOf = schema.allOf.filter((member) => !isMoved(member))
   }
   if (all.length > 0) {
     const not = all.length === 1 ? all[0] : { not: { allOf: all.map((one) => ({ not: one })) } }
@@ -405,6 +404,49 @@ function negateRequired(schema: Record<string, unknown>): void {
       addAllOf(schema, { not })
     }
   }
+}
+
+// Whether each branch only tells what is required, and maybe repeats what the
+// object around it says.
+function onlyRequires(
+  branches: unknown,
+  schema: Record<string, unknown>,
+): branches is Record<string, unknown>[] {
+  return (
+    Array.isArray(branches) &&
+    branches.every(
+      (branch) =>
+        isRecord(branch) &&
+        hasOnly(
+          branch,
+          (name) =>
+            name === 'required' ||
+            (name === 'not' && rulesOutRequired(branch.not)) ||
+            isAnnotation(name) ||
+            (name === 'type' && branch.type === schema.type) ||
+            (name === 'properties' && repeatsProperties(schema.properties, branch.properties)),
+        ),
+    )
+  )
+}
+
+// What a value that matches the union does not match: none of the branches, and
+// for a `oneOf` two of them.
+function violations(branches: Record<string, unknown>[], key: string): unknown[] {
+  const checks = branches.map(({ properties: _properties, ...check }) => check)
+  // For "at most one of these", grpc-gateway writes a branch for none of them.
+  const some = checks.filter(({ required }) => required !== undefined)
+  const none = checks.filter(({ required }) => required === undefined)
+  const mayBeNone =
+    none.length === 1 &&
+    jsonKey(none[0]!.not) ===
+      jsonKey({ anyOf: some.map(({ required, not }) => ({ required, not })) })
+  const all = (mayBeNone ? some : checks).map(withoutUnionInNot)
+  const pairs =
+    key === 'oneOf'
+      ? all.flatMap((check, i) => all.slice(i + 1).map((other) => ({ allOf: [check, other] })))
+      : []
+  return mayBeNone ? pairs : [{ allOf: all.map((not) => ({ not })) }, ...pairs]
 }
 
 // Whether a `not` holds one `required`, or an `anyOf` of them. One of a whole
@@ -428,4 +470,23 @@ function withoutUnionInNot(branch: Record<string, unknown>): unknown {
   const { not, ...rest } = branch
   const none = (not as Record<string, unknown> | undefined)?.anyOf as unknown[] | undefined
   return none === undefined ? branch : { ...rest, allOf: none.map((one) => ({ not: one })) }
+}
+
+// Whether each of the `copies` says nothing that the property itself does not.
+function repeatsProperties(properties: unknown, copies: unknown): boolean {
+  return (
+    isRecord(properties) &&
+    isRecord(copies) &&
+    hasOnly(copies, (name) => {
+      const copy = copies[name]
+      const property = properties[name]
+      return (
+        jsonKey(unwrapAllOf(property, {})) === jsonKey(copy) ||
+        (isRecord(property) &&
+          isRecord(copy) &&
+          copy.nullable === property.nullable &&
+          hasOnly(copy, (keyword) => repeats(property, copy, keyword)))
+      )
+    })
+  )
 }

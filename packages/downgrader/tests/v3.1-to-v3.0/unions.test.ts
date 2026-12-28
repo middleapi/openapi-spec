@@ -858,6 +858,8 @@ describe('downgradeSchemaV31ToV30', () => {
         oneOf: [id, { not: { anyOf: {} } } as unknown as OpenAPIV3_1.SchemaObject],
       },
       { type: 'object', anyOf: either },
+      { type: 'object', allOf: [{ anyOf: either }, { oneOf: either }] },
+      { type: 'object', properties, allOf: [{ anyOf: [id, { minProperties: 2 }] }] },
     ]
     for (const schema of kept) {
       expect(downgradeSchemaV31ToV30(schema)).toStrictEqual(schema)
@@ -872,6 +874,102 @@ describe('downgradeSchemaV31ToV30', () => {
       downgradeSpecV31ToV30({ openapi: '3.1.0', info, paths: {}, components: { schemas } })
         .components?.schemas,
     ).toEqual(schemas)
+  })
+
+  it('writes the oneof of a grpc-gateway message as a not', () => {
+    const Card: OpenAPIV3_1.SchemaObject = {
+      type: 'object',
+      properties: { no: { type: 'string' } },
+    }
+    const properties: Record<string, OpenAPIV3_1.SchemaObject> = {
+      id: { type: 'string' },
+      card: { $ref: '#/components/schemas/Card', description: 'By card' },
+      iban: { type: 'string', maxLength: 34, description: 'By bank' },
+      note: { type: 'string' },
+      memo: { type: ['string', 'null'] },
+    }
+    const branch = (
+      name: string,
+      property: OpenAPIV3_1.SchemaObject,
+    ): OpenAPIV3_1.SchemaObject => ({
+      type: 'object',
+      properties: { [name]: property },
+      required: [name],
+    })
+    const none = (...names: string[]): OpenAPIV3_1.SchemaObject => ({
+      type: 'object',
+      not: { anyOf: names.map((name) => ({ required: [name] })) },
+    })
+    const card = branch('card', { $ref: '#/components/schemas/Card' })
+    const iban = branch('iban', { type: 'string' })
+    const oneOf = [none('card', 'iban'), card, iban]
+    const notes = [
+      none('note', 'memo'),
+      branch('note', { type: 'string' }),
+      branch('memo', { type: ['string', 'null'] }),
+    ]
+    const both = (...names: string[]): object => ({
+      allOf: names.map((name) => ({ type: 'object', required: [name] })),
+    })
+    const convert = (schema: Exclude<OpenAPIV3_1.SchemaObject, boolean>): unknown => {
+      const { Message } = downgradeSpecV31ToV30({
+        openapi: '3.1.0',
+        info,
+        paths: {},
+        components: { schemas: { Card, Message: { type: 'object', properties, ...schema } } },
+      }).components!.schemas!
+      const { type: _type, properties: _properties, ...rest } = Message as Record<string, unknown>
+      return rest
+    }
+    expect(convert({ oneOf })).toEqual({ not: both('card', 'iban') })
+    // Two of them, alone in the `allOf` and beside another member.
+    const two = { not: { allOf: [{ not: both('card', 'iban') }, { not: both('note', 'memo') }] } }
+    const allOf = [{ required: ['id'] }]
+    expect(convert({ allOf: [{ oneOf }, { oneOf: notes }] })).toEqual({ not: two })
+    expect(convert({ allOf: [{ oneOf }, { oneOf: notes }, ...allOf] })).toEqual({ allOf, not: two })
+    // A member that another object holds too.
+    const shared = { oneOf }
+    expect(convert({ allOf: [shared], not: { allOf: [shared] } })).toEqual({
+      not: { oneOf: expect.anything() },
+      allOf: [{ not: both('card', 'iban') }],
+    })
+    // Without the branch for none of them, or with one for only some.
+    expect(convert({ oneOf: [card, iban] })).toEqual({
+      not: {
+        not: {
+          allOf: [
+            {
+              not: {
+                allOf: [
+                  { not: { type: 'object', required: ['card'] } },
+                  { not: { type: 'object', required: ['iban'] } },
+                ],
+              },
+            },
+            { not: both('card', 'iban') },
+          ],
+        },
+      },
+    })
+    expect(JSON.stringify(convert({ oneOf: [...oneOf, notes[1]!] }))).toContain(
+      '{"type":"object","allOf":[{"not":{"required":["card"]}},{"not":{"required":["iban"]}}]}',
+    )
+
+    // The branch for none of them counts only if the others say no more.
+    const withoutId: OpenAPIV3_1.SchemaObject = { required: ['iban'], not: { required: ['id'] } }
+    expect(JSON.stringify(convert({ oneOf: [oneOf[0]!, card, withoutId] }))).toContain(
+      '{"type":"object","allOf":[{"not":{"required":["card"]}},{"not":{"required":["iban"]}}]}',
+    )
+
+    // A branch that says more about a property, or names another one.
+    for (const more of [
+      branch('iban', { type: 'string', minLength: 15 }),
+      branch('iban', { type: ['string', 'null'] }),
+      branch('memo', { type: 'string' }),
+      branch('bic', { type: 'string' }),
+    ]) {
+      expect(convert({ oneOf: [card, more] })).toHaveProperty('oneOf')
+    }
   })
 
   it('drops an anyOf whose branches all hold only format, as Zod 3 writes an IP address', () => {
