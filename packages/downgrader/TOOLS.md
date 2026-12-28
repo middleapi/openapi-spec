@@ -291,6 +291,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - Reads a list of lists, or a list with null in it, as `{}` in a union, such as `z.union([z.string(), z.array(z.array(z.number()))])`. From 3.1 it keeps the list, but not in a union with an object.
 - Does not compile an inline union of a date and another type, such as `z.union([z.iso.datetime(), z.number()])`, but does with an object in it. From 3.1 it compiles, but the union is an empty class.
 - Does not compile a query parameter that is an object with other keys, such as `z.looseObject({ a: z.string() })`, from 3.1 too.
+- Does not compile a whole body that is a list of lists or maps of objects, such as oRPC's `.input(z.array(z.array(User)))`, from 3.1 too. From 3.0 this also holds for a list of tuples of several types, such as `z.array(z.tuple([z.string(), z.number()]))`, and for a list of lists of a union. An object around the list helps.
 - Does not compile an inline `oneOf` of only integers, such as `z.xor([z.literal(-1), z.int().min(1)])`. From 3.1 it compiles, and so does an `anyOf`, as `z.union()` writes.
 - Does not compile an inline union with a set (`uniqueItems: true`), such as `z.union([z.set(z.string()), z.number()])`, but does with an object in it. From 3.1 it compiles, but the union is an empty class. It compiles without `uniqueItems`.
 - Throws on null as a whole response that is a nullable list of objects, such as `.output(z.array(User).nullable())`, from 3.1 too. An object around the list helps.
