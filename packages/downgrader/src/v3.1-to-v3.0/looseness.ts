@@ -5,7 +5,7 @@ import type { Context } from '../shared'
 import { getRef, isRecord, resolvePointer } from '../shared'
 import { addAnyOf } from './all-of'
 import { isAlone, isDisjoint, isOneWay, partsOf } from './disjoint'
-import { isPlain } from './keywords'
+import { isOnlyNull, isPlain } from './keywords'
 import { admitsNull, isNullBranch } from './nulls'
 import { knownLoose, LOOSE, metUnfinished, state, strict } from './state'
 
@@ -85,8 +85,10 @@ export function loosen(
         (schema.oneOf as unknown[]).some((branch) => {
           const ref = getRef(branch)
           const target = ref === undefined ? branch : resolvePointer(ref, ctx)
-          // `type: ["null"]`, as OpenStack writes it, is null alone too.
-          return admitsNull(target) && String((target as { type?: unknown }).type) !== 'null'
+          // `type: ["null"]`, as OpenStack writes it, is null alone too, and so is
+          // an `enum` of null beside a nullable `type`, as Scalar's upgrader does.
+          const { type, enum: values } = Object(target) as Record<string, unknown>
+          return admitsNull(target) && String(type) !== 'null' && !isOnlyNull(values)
         })))
   ) {
     if (!isDisjoint(schema.oneOf as unknown[], ctx)) {

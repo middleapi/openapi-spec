@@ -2494,6 +2494,12 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(
         downgradeSchemaV31ToV30({ not: { oneOf: [{ enum: [null] }, { type: 'string' }] } }),
       ).toEqual({ not: { type: 'string', nullable: true } })
+      // Scalar's upgrader writes a 3.0 null as an enum beside a nullable type.
+      expect(
+        downgradeSchemaV31ToV30({
+          not: { oneOf: [{ type: ['boolean', 'null'], enum: [null] }, { type: 'string' }] },
+        }),
+      ).toEqual({ not: { type: 'string', nullable: true } })
       // It stays around a pair whose enum rejects null.
       for (const enumOnly of [
         { enum: ['On', 'Off'] },
