@@ -304,7 +304,7 @@ function expand<T>(node: Node<T>, index: number): void {
     }
 
     if (typeof segment !== 'string' && segment.catchAll) {
-      addCatchAll(node, route, segment)
+      insert((node.catchAlls ??= []), toCatchAll(route, segment))
     } else if (next < path.length) {
       ;(child.pending ??= []).push(route, next)
     } else {
@@ -319,11 +319,8 @@ function expand<T>(node: Node<T>, index: number): void {
   node.pending = undefined
 }
 
-/**
- * Adds a route whose catch-all param is `param`. Kept out of `expand` to shrink
- * the code V8 compiles for a cold start's first request.
- */
-function addCatchAll<T>(node: Node<T>, route: Route<T>, param: RouteParam): void {
+/** Reads the segments of `route` after its catch-all param, `param`, and adds their params to it. */
+function toCatchAll<T>(route: Route<T>, param: RouteParam): CatchAll<T> {
   const texts = split(route.path)
   const patterns: [RouteParam, ...Pattern[]] = [param]
   let key = (param.after ? ':' : 'b') + param.key
@@ -338,7 +335,7 @@ function addCatchAll<T>(node: Node<T>, route: Route<T>, param: RouteParam): void
     }
   }
 
-  insert((node.catchAlls ??= []), { ...route, patterns, key })
+  return { ...route, patterns, key }
 }
 
 /**
