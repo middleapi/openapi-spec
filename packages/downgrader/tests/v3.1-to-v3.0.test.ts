@@ -5886,6 +5886,11 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(convertUse({ anyOf: [text, cat] }, { oneOf: [ref, dog] })).toEqual({
         oneOf: [text, cat, dog],
       })
+      // An object can be an `allOf`, as Zod writes an intersection.
+      const both = { allOf: [cat, dog] }
+      expect(convertUse({ anyOf: [text, both] }, { anyOf: [ref, number] })).toEqual({
+        oneOf: [text, both, number],
+      })
       // Null comes last, and an integer is a number.
       const primitive = { type: ['boolean', 'integer', 'null', 'number', 'string'] }
       expect(convertUse(primitive, { anyOf: [ref, cat] })).toEqual({
@@ -6758,6 +6763,7 @@ describe('downgradeSchemaV31ToV30', () => {
 
   it('drops a nullable type that only repeats those of the union beside it, as SmallRye writes it', () => {
     const user = { $ref: '#/components/schemas/User' }
+    const loop = { $ref: '#/components/schemas/Loop' }
     const none = { type: 'null' }
     const onlyNull = { type: 'boolean', nullable: true, enum: [null] }
     expect(
@@ -6773,6 +6779,10 @@ describe('downgradeSchemaV31ToV30', () => {
             Beside: { type: ['object', 'null'], minProperties: 1, anyOf: [user, none] },
             Other: { type: ['string', 'null'], anyOf: [user, none] },
             Untyped: { type: ['string', 'null'], anyOf: [{ minLength: 1 }, none] },
+            // A loop of `$ref`s has no type to repeat.
+            Loop: { $ref: '#/components/schemas/Back' },
+            Back: loop,
+            Looped: { type: ['object', 'null'], anyOf: [loop] },
           } as any,
         },
       }).components?.schemas,
@@ -6793,6 +6803,9 @@ describe('downgradeSchemaV31ToV30', () => {
         nullable: true,
         oneOf: [{ type: 'string', minLength: 1 }, onlyNull],
       },
+      Loop: { $ref: '#/components/schemas/Back' },
+      Back: loop,
+      Looped: { type: 'object', nullable: true, anyOf: [loop] },
     })
   })
 
@@ -8179,14 +8192,21 @@ describe('downgradeSchemaV31ToV30', () => {
           ]),
         )
       const downgrade = (lost: object) => {
-        const schemas = chain(9, lost)
+        const text = { type: 'string' }
+        // An object in two places is not one of them.
+        const schemas: Record<string, object> = {
+          ...chain(9, lost),
+          Text: text,
+          Not: { not: text },
+        }
         let runs = 0
         Object.defineProperty(schemas.S0, 'title', {
           enumerable: true,
           get: () => `S0 ${++runs}`,
         })
-        const out = JSON.stringify(convert({ components: { schemas } } as never))
-        return { runs, kept: out.split('"oneOf"').length - 1 }
+        const out = convert({ components: { schemas } } as never)
+        expect(out.components!.schemas!.Not).toEqual({ not: text })
+        return { runs, kept: JSON.stringify(out).split('"oneOf"').length - 1 }
       }
       expect(downgrade({})).toEqual({ runs: 1, kept: 8 })
       expect(downgrade({ propertyNames: { pattern: '^a' } })).toEqual({ runs: 4, kept: 0 })
