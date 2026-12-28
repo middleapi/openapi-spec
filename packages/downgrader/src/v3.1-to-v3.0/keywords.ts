@@ -261,7 +261,7 @@ export function includesJson(items: unknown[], value: unknown): boolean {
 }
 
 export function isEmptyRecord(value: unknown): boolean {
-  return isRecord(value) && Object.keys(value).length === 0
+  return isRecord(value) && hasOnly(value, () => false)
 }
 
 // With no in-place applicator beside it, it means exactly `additionalProperties`.

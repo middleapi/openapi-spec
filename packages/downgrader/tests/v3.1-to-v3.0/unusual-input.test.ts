@@ -226,6 +226,12 @@ describe('unusual input', () => {
     expect(downgradeSchemaV31ToV30({ oneOf: [{ type: 'object', if: undefined }, {}] })).toEqual({
       oneOf: [{ type: 'object' }, {}],
     })
+    // A map of anything beside another type.
+    const map = { type: 'object', additionalProperties: { description: undefined } } as const
+    const union = { anyOf: [{ $ref: '#/components/schemas/Map' }, { type: 'boolean' as const }] }
+    expect(
+      convert({ components: { schemas: { Map: map, Union: union } } }).components?.schemas?.Union,
+    ).toHaveProperty('oneOf')
   })
 
   it('lets no key holding undefined replace one of a nullable schema that it is merged with', () => {
