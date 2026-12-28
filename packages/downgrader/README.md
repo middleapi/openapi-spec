@@ -284,7 +284,7 @@ Its branches:
 
 - One that matches nothing, such as the `{ not: {} }` that Zod writes for `undefined`, is dropped, unless no other is left.
 - Equal ones in an `anyOf` are kept once, unless they hold other schemas or a list, or are apart and hold more than a `type` or a `$ref`. A plain `"integer"` beside a plain `"number"` goes too, since every integer is a number.
-- An `anyOf`, a `type` list, or a nullable `$ref` that is a branch of an `anyOf`, as for `a.or(b).or(c)`, gives way to its own branches, unless it adds other keywords.
+- An `anyOf` in another, as for `a.or(b).or(c)`, gives way to its own branches, unless it adds other keywords. So does a `oneOf` in any union, as Zod writes a `z.discriminatedUnion()`, if no value matches two of its branches. A `type` list or a nullable `$ref` counts as the union it becomes. Kiota skips a union in another, and OpenAPI Generator's TypeScript client does not compile a `oneOf` in another.
 - Null gets one branch of its own in an `anyOf`, as for `a.nullable().or(b)`. It goes last, since some tools take the first branch as the example or the type.
 - Those of a `type` list take the keywords that belong to their type, such as `items` for `"array"` and `pattern` for `"string"`. `format` stays beside them, and one such as `int64` is also written in the number branch.
 - Those that hold only `pattern`, `format`, or bounds beside a scalar `type`, as in `{ type: "string", oneOf: [{ format: "ipv4" }, { format: "ipv6" }] }`, get that `type`.
@@ -298,7 +298,7 @@ The union as a whole:
   - A `$ref` to a named one, or to such a `oneOf` in the input, becomes a copy of it where it has a description, or where it may be null in an array or map.
   - A plain `{ type: "object" }` written inline may get `additionalProperties: true`, which means the same.
   - The `anyOf` stays with an `"integer"` beside a `"number"` with other keywords, and with any other object that names no properties. It also stays where [NSwag](https://github.com/middleapi/openapi-spec/blob/main/packages/downgrader/TOOLS.md#nswag) or OpenAPI Generator would write code that does not compile, such as a named one of only objects, arrays, and enums, or one of an object and a date.
-- A `oneOf` in another `oneOf`, as Zod writes a `z.discriminatedUnion()` in another, joins it if no value matches two of its branches, also a named one. OpenAPI Generator's TypeScript client does not compile otherwise.
+- A `oneOf` also takes in the branches of a named `oneOf` in it, if no value matches two of them.
 - One of only strings, only numbers, or only booleans gets that `type`, which is `"number"` for integers beside other numbers. With null in it, it also gets `nullable: true`, on one of its branches as well. One with a file does not.
 - A nullable `anyOf` of only objects gets `type: "object"` and `nullable: true`.
 - A union in another with only null, as Zod writes `z.union([Cat, Dog]).nullable()`, becomes one with it, where each branch has its own `type`, or where it is an `anyOf` of only objects or one that a `$ref` points to. If it takes null already, it takes the place of both.

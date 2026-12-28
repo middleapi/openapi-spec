@@ -5,7 +5,7 @@ import type * as OpenAPIV3_1 from '@openapi-spec/types/v3.1'
 import { convert, info, onlyNull } from './shared'
 
 describe('downgradeSchemaV31ToV30', () => {
-  it('joins a `oneOf` in another if no value matches two branches', () => {
+  it('joins a `oneOf` in another union if no value matches two branches', () => {
     // As Zod writes a discriminated union in another.
     const tagged = (kind: string, properties = {}): OpenAPIV3_1.SchemaObject => ({
       type: 'object',
@@ -19,12 +19,29 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(downgradeSchemaV31ToV30({ oneOf: [{ oneOf: [a, { oneOf: [b, c] }] }] })).toEqual({
       oneOf: [a, b, c],
     })
+    // As Zod writes one beside another type.
+    const text = { type: 'string' } as const
+    const none = { type: 'null' } as const
+    expect(downgradeSchemaV31ToV30({ anyOf: [{ oneOf: [a, b] }, text] })).toEqual({
+      anyOf: [a, b, text],
+    })
+    const notes = { description: 'the same' }
+    expect(
+      downgradeSchemaV31ToV30({ ...notes, anyOf: [{ ...notes, oneOf: [a, b] }, text] }),
+    ).toEqual({ ...notes, anyOf: [a, b, text] })
+    expect(
+      downgradeSchemaV31ToV30({ anyOf: [{ anyOf: [{ oneOf: [a, b] }, none] }, text] }),
+    ).toEqual({ anyOf: [a, b, text, onlyNull] })
+    expect(downgradeSchemaV31ToV30({ oneOf: [{ type: ['string', 'number', 'null'] }, a] })).toEqual(
+      { oneOf: [text, { type: 'number' }, a, onlyNull] },
+    )
     // `{ kind: 'b' }` matches only the first branch, as it matches both inner ones.
     const wide = tagged('b', { size: { type: 'number' } })
     // A description would be lost.
     for (const inner of [{ oneOf: [b, wide] }, { description: 'BC', oneOf: [a, c] }]) {
-      const schema = { oneOf: [b, inner] }
-      expect(downgradeSchemaV31ToV30(schema)).toEqual(schema)
+      for (const schema of [{ oneOf: [b, inner] }, { anyOf: [text, inner] }]) {
+        expect(downgradeSchemaV31ToV30(schema)).toEqual(schema)
+      }
     }
     // A named one stays for the other `$ref`s to it.
     const bc = { oneOf: [b, c] }
@@ -280,7 +297,10 @@ describe('downgradeSchemaV31ToV30', () => {
   })
 
   it('keeps every branch of a named union in a pair with null when its first is a union', () => {
-    const first: OpenAPIV3_1.SchemaObject = { oneOf: [{ type: 'string' }, { type: 'integer' }] }
+    const first: OpenAPIV3_1.SchemaObject = {
+      description: 'ID',
+      oneOf: [{ type: 'string' }, { type: 'integer' }],
+    }
     const pet = { type: 'object', properties: { name: { type: 'string' } } } as const
     const user = { $ref: '#/components/schemas/User' }
     const none = { type: 'null' } as const

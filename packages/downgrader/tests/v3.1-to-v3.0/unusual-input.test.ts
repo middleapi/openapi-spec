@@ -152,6 +152,13 @@ describe('unusual input', () => {
     }
   })
 
+  it('joins a union that holds itself only once', () => {
+    const cyclic: { anyOf: OpenAPIV3_1.SchemaObject[] } = { anyOf: [{ type: 'string' }] }
+    cyclic.anyOf.unshift(cyclic)
+    const out = downgradeSchemaV31ToV30(cyclic) as typeof cyclic
+    expect(out.anyOf).toEqual([out, { type: 'string' }])
+  })
+
   it('merges a cyclic tuple item schema only with itself', () => {
     const cyclic = (): Record<string, any> => {
       const item: Record<string, any> = { type: 'object', description: 'node', properties: {} }

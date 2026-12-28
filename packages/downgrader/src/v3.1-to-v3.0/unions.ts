@@ -86,7 +86,8 @@ export function dropBranches(
   isSelf: (ref: string | undefined) => boolean,
   ctx: Context,
 ): boolean {
-  const branches = key === 'anyOf' ? joinUnions(out) : joinOneOfs(out, ctx)
+  const branches =
+    key === 'anyOf' ? joinUnions(out, ctx) : joinNested(out, out.oneOf as unknown[], key, ctx)
   // An integer beside a number, as Pydantic writes `int | float`, is one of its
   // values. Code generators write a class for the union.
   const hasNumber = key === 'anyOf' && branches.some((branch) => isPlain(branch, 'number'))
@@ -160,20 +161,16 @@ function bareRef(branch: unknown): unknown {
     : branch
 }
 
-// The branches of an `anyOf`, where another `anyOf`, as Zod nests one for each
-// `.or()`, or one of `exclusiveUnions`, as Zod nests a `type` list or a nullable
-// `$ref`, gives way to its own branches when it adds nothing else to them. Kiota
-// skips a union inside another. Null gets a branch of its own, since code
-// generators ignore `nullable` in a branch, as Zod writes a nullable member. One
-// beside only null stays, since NSwag reads null only from such a pair.
-function joinUnions(out: Record<string, unknown>): unknown[] {
+// The branches of an `anyOf`, where another union gives way to its own branches.
+// Null gets a branch of its own, since code generators ignore `nullable` in a
+// branch, as Zod writes a nullable member. A union beside only null stays, since
+// NSwag reads null only from such a pair.
+function joinUnions(out: Record<string, unknown>, ctx: Context): unknown[] {
   const branches = out.anyOf as unknown[]
   if (branches.filter((branch) => !isNullBranch(branch, out)).length < 2) {
     return branches
   }
-  const joined = joinNested(out, branches, (branch) =>
-    exclusiveUnions.has(branch) ? 'oneOf' : 'anyOf',
-  )
+  const joined = joinNested(out, branches, 'anyOf', ctx)
   if (!joined.some(takesNull)) {
     return joined
   }
@@ -181,35 +178,34 @@ function joinUnions(out: Record<string, unknown>): unknown[] {
   return joined.some((branch) => isNullBranch(branch, out)) ? others : [...others, onlyNull()]
 }
 
-// The branches of a `oneOf`, where another `oneOf`, as Zod nests one
-// `z.discriminatedUnion()` in another, gives way to its own branches if no value
-// matches two of them. OpenAPI Generator's TypeScript client does not compile
-// one inside another. If a value could match two of them in 3.0 only, the inner
-// one got looser, so the outer one is an `anyOf` by now.
-function joinOneOfs(out: Record<string, unknown>, ctx: Context): unknown[] {
-  return joinNested(
-    out,
-    out.oneOf as unknown[],
-    () => 'oneOf',
-    (inner) => isDisjoint(inner, ctx),
-  )
-}
-
-// The branches of a union, where one that adds nothing else to the union at
-// `keyOf` it gives way to the branches of that, if they pass `mayJoin`.
+// The branches of a union of the `outer` kind, where another union gives way to
+// its own branches when it adds nothing else to them: in an `anyOf` another
+// `anyOf`, as Zod nests one for each `.or()`, and in both a `oneOf`, as Zod nests a
+// `z.discriminatedUnion()`. Kiota skips a union inside another, and OpenAPI
+// Generator's TypeScript client does not compile a `oneOf` inside another. A `oneOf`
+// stays if a value could match two of its branches. If one could in 3.0 only, it got
+// looser, so a `oneOf` around it is an `anyOf` by now. The branches of the other
+// gave way before it did, but for a union beside only null, one level further in.
+// Going no deeper ends at an input object that holds itself.
 function joinNested(
   out: Record<string, unknown>,
   branches: unknown[],
-  keyOf: (branch: unknown) => 'anyOf' | 'oneOf',
-  mayJoin: (inner: unknown[]) => boolean = () => true,
+  outer: 'anyOf' | 'oneOf',
+  ctx: Context,
+  isInner = false,
 ): unknown[] {
   return branches.flatMap((branch) => {
-    const name = keyOf(branch)
-    return isRecord(branch) &&
-      Array.isArray(branch[name]) &&
-      hasOnly(branch, (key) => key === name || repeats(out, branch, key)) &&
-      mayJoin(branch[name])
-      ? branch[name]
+    if (!isRecord(branch)) {
+      return [branch]
+    }
+    const key = outer === 'anyOf' && branch.anyOf !== undefined ? outer : 'oneOf'
+    const inner = branch[key]
+    return Array.isArray(inner) &&
+      hasOnly(branch, (name) => name === key || repeats(out, branch, name)) &&
+      (key === 'anyOf' || exclusiveUnions.has(branch) || isDisjoint(inner, ctx))
+      ? isInner
+        ? inner
+        : joinNested(out, inner, outer, ctx, true)
       : [branch]
   })
 }
