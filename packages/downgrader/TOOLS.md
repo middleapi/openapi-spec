@@ -202,7 +202,8 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 
 #### `java`
 
-- Compiles neither an array nor a map of a described `$ref` to a named `z.int()`. In 3.1, only the map value fails.
+- With `native`, compiles neither an array nor a map of a described `$ref` to a named `z.int()`. In 3.1, only the map value fails.
+- With `native`, does not compile a `oneOf` with a map of numbers or dates, such as `z.array(Scores.nullable())`, where `Scores` is a named `z.record(z.string(), z.number())`. From 3.1 it does.
 - With `native`, coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`, and a FastAPI validation error with an index in its `loc`, such as `["body", 0]`, throws. `apiClient.setObjectMapper(JSON.getDefault().getMapper())` helps, as that mapper does not coerce, and `jersey3` uses it from the start.
 - With `native`, throws on every value of a `oneOf` of objects that only the names of their properties tell apart, such as `z.xor([z.strictObject({ a: z.string() }), z.strictObject({ b: z.string() })])` or a Rust enum by schemars, from 3.1 too. `failOnUnknownProperties=true` helps, but then a property that the document does not name throws too.
 - Does not compile an `anyOf` with a map in a branch, such as `z.union([z.string(), z.record(z.string(), z.number())])`, with its default library `okhttp-gson`. Most other unions with a map become a `oneOf`, which compiles.
@@ -320,6 +321,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - `csharp` does not compile a `date` or `date-time` with a `pattern`, as Zod writes `z.iso.date()` and `z.iso.datetime()`, `php` rejects every value of one, and `ruby` throws on one, from 3.1 too.
 - `csharp`, `php`, `python`, `kotlin` and `dart` fail on an array or map of arrays of an enum, such as `z.record(z.string(), z.array(z.enum(["a"])))`, and `kotlin` and `dart` on a map of an enum. With an `id` on the enum, `csharp`, `php` and `kotlin` read it.
 - `php` and `python` reject null in an array or map of an inline nullable enum, such as `z.array(z.enum(["a"]).nullable())`, from 3.1 too. `--inline-schema-options RESOLVE_INLINE_ENUMS=true` helps with an array in `python`, but not in a document with a schema that is only null.
+- In an object that extends another, clients lose the type of a list or map of a described named one, such as `z.intersection(Base, z.object({ ids: z.array(Id.describe("a")) }))`: `rust` and `java` do not compile one of strings or numbers, and most clients write a named enum there as an object with no fields. From 3.1 `java` compiles, and only maps fail in the others.
 - `go`, `java` and `rust` do not compile a whole body that is a union of strings, such as `z.union([z.email(), z.literal("")])`. From 3.1 they do.
 - `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response, nor an array or map of it, nor an array of it in a query.
 
