@@ -1244,6 +1244,10 @@ describe('downgradeSchemaV31ToV30', () => {
         [{ type: ['integer', 'string'], oneOf: [cat, text] }, { oneOf: [ref, dog] }],
         [{ oneOf: [text, { type: ['number', 'null'] }] }, { oneOf: [ref, cat] }],
         [{ oneOf: [text, { type: 'null' }, { type: 'null' }] }, { oneOf: [ref, cat] }],
+        [
+          { oneOf: [{ oneOf: [cat, { ...dog, type: ['object', 'null'] }] }, { type: 'null' }] },
+          { oneOf: [ref, text] },
+        ],
         // An `anyOf` that could not become a `oneOf` keeps it too.
         [{ anyOf: [text, cat] }, { anyOf: [ref, dog] }],
         [value, { anyOf: [ref, { type: 'array', items: ref }] }],
