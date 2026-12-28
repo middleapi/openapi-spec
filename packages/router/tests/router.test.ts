@@ -178,6 +178,7 @@ describe('Router', () => {
       const router = routerOf(
         '/users/{user-id}',
         '/digits/{0}/{1st}',
+        '/marks/{-}/{_a}',
         '/repeated/{id}/{id}',
         // shares both params with the route before it
         '/repeated/{id}/{id}/x',
@@ -186,6 +187,7 @@ describe('Router', () => {
       expectMatches(router, {
         '/users/a-id': ['/users/{user-id}', { 'user-id': 'a-id' }],
         '/digits/a/b': ['/digits/{0}/{1st}', { '0': 'a', '1st': 'b' }],
+        '/marks/a/b': ['/marks/{-}/{_a}', { '-': 'a', '_a': 'b' }],
         '/repeated/a/b': ['/repeated/{id}/{id}', { id: 'b' }],
         '/repeated/a/b/x': ['/repeated/{id}/{id}/x', { id: 'b' }],
         '/repeated/after/a/b/c': ['/repeated/after/{+path}/{id}/{id}', { path: 'a', id: 'c' }],
@@ -321,8 +323,10 @@ describe('Router', () => {
 
     it('throws for an unsupported param name, adding nothing', () => {
       const router = new Router<string>()
+      const chars = ' !"#$%&\'()*+,.:;<=>?@[\\]^`|~\n'.split('')
 
       for (const path of [
+        ...chars.map((char) => `/{a${char}}` as const),
         '/{a.b}',
         '/{+}',
         '/{++a}',
@@ -347,6 +351,15 @@ describe('Router', () => {
       expectMatches(routerOf('/{id}/{+c}/{+d', '/e/{+f/{+g}'), {
         '/1/2/3/{+d': ['/{id}/{+c}/{+d', { id: '1', c: '2/3' }],
         '/e/{+f/1/2': ['/e/{+f/{+g}', { g: '1/2' }],
+      })
+    })
+
+    it('accepts the param syntax of other routers as literal text', () => {
+      expectMatches(routerOf('/:id/*', '/a/:id?'), {
+        '/:id/*': ['/:id/*'],
+        '/a/:id%3F': ['/a/:id?'],
+        '/1/2': undefined,
+        '/a/1': undefined,
       })
     })
 

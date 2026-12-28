@@ -18,6 +18,11 @@ describe('percent-encoding', () => {
       '/v/a+b': ['/v/{value}', { value: 'a+b' }],
       '/v/%7Bid%7D': ['/v/{value}', { value: '{id}' }],
       '/v/%00': ['/v/{value}', { value: '\0' }],
+      '/v/%cE%bB': ['/v/{value}', { value: 'λ' }],
+      // a byte order mark first, and half of a surrogate pair
+      '/v/%EF%BB%BFa': ['/v/{value}', { value: '\ufeffa' }],
+      '/v/%20\ud83d': ['/v/{value}', { value: ' \ud83d' }],
+      [`/v/${'%20'.repeat(1100)}`]: ['/v/{value}', { value: ' '.repeat(1100) }],
     })
   })
 
@@ -35,6 +40,10 @@ describe('percent-encoding', () => {
       '/a/long/1/path/é2é': ['/a/long/{b}/path/%C3%A9{c}%C3%A9', { b: '1', c: '2' }],
       '/a/long/catch-all/path/a%20b': ['/a/long/{+rest}', { rest: 'catch-all/path/a b' }],
       '/a/long/x%2Fy/path/a%20b': ['/a/long/{+rest}', { rest: 'x/y/path/a b' }],
+      [`/a/long${'/a%20b'.repeat(100)}`]: [
+        '/a/long/{+rest}',
+        { rest: Array.from({ length: 100 }, () => 'a b').join('/') },
+      ],
     })
   })
 
@@ -111,6 +120,10 @@ describe('percent-encoding', () => {
       '\r',
       '\u2028',
       '\u2029',
+      // Chars that some decoders drop: a soft hyphen, a byte order mark, and U+FFFD
+      '\u00ad',
+      '\ufeff',
+      '\ufffd',
     ].filter((char) => char !== '/')
     const escapes = (char: string, hex: (byte: number) => string): string =>
       Array.from(new TextEncoder().encode(char), (byte) => `%${hex(byte).padStart(2, '0')}`).join(
