@@ -157,7 +157,7 @@ Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 ### ogen 1.27
 
 - Reads the null branch as a boolean, so it fails on a nullable union with another boolean. `ignore_not_implemented` skips the operation instead.
-- Reads `format: byte`, such as `z.base64()`, as bytes. It writes an unset optional one as null, and fails on a union with one.
+- Reads `format: byte`, such as `z.base64()`, as bytes. It writes an unset optional one as null, and fails on a union with one, also with `ignore_not_implemented`.
 - Fails on a `$ref` with a sibling `default` or validation keyword to a schema with a `multipleOf`.
 - Fails on `default: null` for a nullable object, such as `z.record(z.string(), z.string()).nullable().default(null)`, or a nullable `$ref`, as Pydantic writes `Optional[User] = None` outside FastAPI, which leaves the default out. From 3.1 it reads one. `ignore_not_implemented` keeps the type and skips only the default.
 - Fails on an `anyOf` with two branches of the same type, such as `z.union([Cat, Dog])` or `z.url().or(z.literal(""))`, from 3.1 too. It reads the `oneOf` of a `z.discriminatedUnion()`.
@@ -495,6 +495,10 @@ They fail on the `true` in `exclusiveMinimum` or `exclusiveMaximum`:
 - PHP's `league/openapi-psr7-validator` 0.24 and Ruby's openapi_first 4.6 read a parameter with a `oneOf` as a string. So they reject a number or boolean where the union has no string, such as in a nullable `$ref` to a number, also from 3.1.
 - Atlassian's openapi-request-validator 3.0 for Java (once swagger-request-validator) reads a parameter without a `type`, so every `oneOf`, as JSON. So it rejects a plain string for `string | number` or a nullable `$ref` to a string. From 3.1 it takes one only where the `type` is a list.
 - openapi-backend coerces an empty parameter to null only in a union with a null branch. So a nullable string with a `minLength` or an `enum` rejects `?q=`, which 3.1 accepts.
+
+### Validators, for an object that needs an `id` or an `email`
+
+- express-openapi-validator, openapi-backend, kin-openapi, and PHP's `league/openapi-psr7-validator` refuse the right bodies, but their error names only the `not` that the downgrader writes, such as `must NOT be valid`, and no missing property.
 
 ### kin-openapi (`openapi3filter`)
 
