@@ -564,6 +564,10 @@ These notes are from their documentation in December 2026. We have not run them.
 
 - Rejects null for every nullable schema, also in 3.1. In 3.0, a property that is the null branch alone, such as `z.null()`, rejects every value, where 3.1 takes any. Otherwise 3.0 is better: from 3.1, a union or an empty schema takes only objects.
 
+### Prism 5
+
+- With `--dynamic`, answers with both an `id` and an `email` where a `oneOf` allows only one of them, since the downgrader writes such a union as a `not`, and with any value in a property that is only null (`z.null()`). From 3.1 it gets both right. Its fixed answers have every property of such an object, where they were `{}`.
+
 ### WireMock.Net.OpenApiParser 2.39
 
 - Throws on an `example` of null, unless the `type` is a string. A property that is only null (`z.null()`) has one in 3.0.
