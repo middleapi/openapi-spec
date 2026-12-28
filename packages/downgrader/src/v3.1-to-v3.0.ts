@@ -443,14 +443,6 @@ function isInlined(ref: string, ctx: Context): boolean {
   return !isNamed && isReplaced(ref, ctx)
 }
 
-// The item of an array, or the value of a map.
-function convertElement(value: unknown, ctx: Context): unknown {
-  if (isUnion(value)) {
-    elementUnions.add(value)
-  }
-  return convertStandalone(value, ctx)
-}
-
 function isReplaced(ref: string, ctx: Context): boolean {
   let keywords = ref
   // Extensions pass through unconverted, so a target kept in one, as Stoplight
@@ -2048,7 +2040,8 @@ function valueType(value: unknown): string {
 // email or an empty string and OpenSearch a documented enum, as an empty class
 // or as a type it never defines, and oapi-codegen as a union it wraps. So a union
 // of one scalar type, or of that and null, gets the `type` its branches have, or
-// `"number"` when only some hold integers. Beside a file or a lone `enum`, Orval would read that `type` alone.
+// `"number"` when only some hold integers. Beside a file or a lone `enum`, Orval
+// would read that `type` alone.
 function typeUnion(
   schema: Record<string, unknown>,
   key: 'anyOf' | 'oneOf',
@@ -2995,6 +2988,14 @@ function convertStandalone(value: unknown, ctx: Context): unknown {
     maybeOnlyNull.push(out as Record<string, unknown>)
   }
   return out
+}
+
+// The item of an array, or the value of a map.
+function convertElement(value: unknown, ctx: Context): unknown {
+  if (isUnion(value)) {
+    elementUnions.add(value)
+  }
+  return convertStandalone(value, ctx)
 }
 
 function convertSchema(value: unknown, ctx: Context): unknown {
