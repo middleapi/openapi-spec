@@ -100,6 +100,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Reads an object in a `oneOf` as nothing unless a `discriminator` names it, so C#, Java and Python lose the object of `z.union([z.object({ a: z.string() }), z.string()])`. TypeScript reads it, and from 3.1 all do. Writing that `oneOf` as an `anyOf` helps, but OpenAPI Generator's TypeScript, Rust and Swift clients need the `oneOf`.
 - Reads a nullable enum of numbers or booleans, such as `z.literal([1, 2]).nullable()`, as one of strings, so the C# client throws on `1`. From 3.1 it reads the number.
 - The TypeScript generator stops at a union with a `$ref` to an enum, from 3.1 too. The C# client throws on the number of a union of such a `$ref` and a number, but not from 3.1.
+- Its C# client does not compile a `default` on a `format: duration`, such as Pydantic's `timedelta`, or beside no `type`, from 3.1 too. Nor does it one on a `format: byte`, such as `z.base64().default("YQ==")`, which it does from 3.1.
 
 ### Kubb
 
@@ -191,7 +192,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 
 #### `go`
 
-- Does not compile a `default` on a nullable enum, such as `z.enum(["a"]).nullable().default("a")`, or on an object with properties, which fails from 3.1 too. `z.record(z.enum(["a"]), z.string()).default({})` becomes such an object only in 3.0.
+- Does not compile a `default` on a nullable enum, such as `z.enum(["a"]).nullable().default("a")`, on a date-time, such as `z.iso.datetime().default("2025-01-01T00:00:00Z")`, or on an object with properties, from 3.1 too. `z.record(z.enum(["a"]), z.string()).default({})` becomes such an object only in 3.0.
 - Does not compile `default: null` on an inline union, such as `z.union([z.string(), z.int()]).nullable().default(null)` or Pydantic's `str | int | None = None` outside FastAPI, which leaves the default out. From 3.1 it does.
 - Does not compile a nullable file or a union with a file, such as `z.file().nullable()` or `z.union([z.file(), z.url()])`. From 3.1 it does, but the file is a string. `z.file().optional()` compiles.
 - Does not compile a union with a list or map of nullable strings, such as `z.union([z.string(), z.array(z.string().nullable())])`, from 3.1 too.
