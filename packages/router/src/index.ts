@@ -226,13 +226,16 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   // The prefix up to its first `{` or `%`, but for a slash at the end, which a
   // path may lack. A path without a `%` has to start with it.
   const text = /^([^%{]*[^%/{])?/.exec(prefix)![0]
+  const last = text.slice(-1)
   // Every path is under `/`, though it has an empty segment.
   const head = prefix === '/' ? [] : split(prefix).map(toSegment)
 
   // oRPC tests each pending lazy router's prefix on every request, so the cheap
-  // checks come first.
+  // checks come first. The last char of `text` alone rules out most paths.
   return (pathname) =>
-    (pathname.lastIndexOf(text, 0) === 0 || pathname.includes('%')) && matchesHead(head, pathname)
+    ((pathname.charAt(text.length - 1) === last && pathname.lastIndexOf(text, 0) === 0) ||
+      pathname.includes('%')) &&
+    matchesHead(head, pathname)
 }
 
 /**
