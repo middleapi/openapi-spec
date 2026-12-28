@@ -1854,6 +1854,33 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('leaves out an unknown keyword that holds a $ref to a replaced part', () => {
+    const ref = (path: string) => ({ $ref: `#/components/schemas/${path}` })
+    const out = convert({
+      components: {
+        schemas: {
+          Request: {
+            Base: { type: 'object', properties: { id: { type: 'string' } } },
+            Ticket: { allOf: [ref('Request/Base'), { required: ['id'] }] },
+            Pet: { properties: { tag: ref('Tag') } },
+          },
+          Tag: { type: 'string' },
+          Ticket: ref('Request/Ticket'),
+        },
+      },
+    })
+    expect(out.components?.schemas).toEqual({
+      Request: {
+        'x-Base': { type: 'object', properties: { id: { type: 'string' } } },
+        'x-Pet': { properties: { tag: ref('Tag') } },
+      },
+      Tag: { type: 'string' },
+      Ticket: {
+        allOf: [{ type: 'object', properties: { id: { type: 'string' } } }, { required: ['id'] }],
+      },
+    })
+  })
+
   it('reads no target of a $ref to a file or an anchor from the document itself', () => {
     const onlyNull = { type: 'boolean', nullable: true, enum: [null] }
     const pair = ($ref: string) => ({ anyOf: [{ $ref }, { type: 'null' as const }] })
