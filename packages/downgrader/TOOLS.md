@@ -126,6 +126,7 @@ Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 - Its C# client does not compile a form field that is a `$ref` to a file, as ASP.NET writes an `IFormFile`, unless another field holds its file inline.
 - Its C# client sends `false`, `0` or the first `enum` value for an optional boolean, number, enum or `const` left unset, unless `GenerateOptionalPropertiesAsNullable` is on. So it does from 3.1.
 - Its C# client throws on null in a property without a `type`, as `z.unknown()` writes. `nullable: true` there helps, but Ajv 8 refuses one without a `type`, so the output has none. 3.1 has the problem too.
+- Its C# client throws on null in a property or whole response that is a nullable named `z.discriminatedUnion()`, such as `Pet.nullable()`. In a list or map it reads null. `type: "object"` and `nullable: true` there would help, but ogen fails on that. A `z.union([Cat, Dog, z.null()])` works, named or not. From 3.1 the client throws on null there too.
 - Its C# client reads a component that takes any value, such as Pydantic's `JsonValue`, as a class, so it throws on every value but an object. So it does from 3.1.
 - Its C# client sends the values of a string enum in a map, as `z.record(z.string(), z.enum([...]))` writes, as numbers. So it does from 3.1.
 - Its C# client reads the `format: binary` that Pydantic's `bytes` becomes as base64, so it throws on other text in a JSON body. From 3.1 it reads the string.
