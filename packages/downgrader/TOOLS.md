@@ -574,6 +574,7 @@ These notes are from their documentation in December 2026. We have not run them.
 
 - Show the null branch as a boolean that can be null, beside the other choices.
 - All but Scalar leave out the titles and descriptions of documented enum values. OpenAPI 3.0 has no place for them, and these pages don't read the `x-enum-varnames` and `x-enum-descriptions` that they move to.
+- Swagger UI, Redoc, Scalar and RapiDoc don't show that an object needs, say, an `id` or an `email`, since the downgrader writes such a union as a `not`. Redoc and RapiDoc show only the properties, and Swagger UI and Scalar add nested entries named "not". From 3.1, all four show the choices.
 - RapiDoc and OpenAPI Explorer ignore a boolean `exclusiveMinimum`, so `z.number().positive()` shows a range and a sample with 0.
 
 ## Test generators and fuzzers
