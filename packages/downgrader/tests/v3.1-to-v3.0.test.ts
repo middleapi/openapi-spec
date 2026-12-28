@@ -8192,14 +8192,21 @@ describe('downgradeSchemaV31ToV30', () => {
           ]),
         )
       const downgrade = (lost: object) => {
-        const schemas = chain(9, lost)
+        const text = { type: 'string' }
+        // An object in two places is not one of them.
+        const schemas: Record<string, object> = {
+          ...chain(9, lost),
+          Text: text,
+          Not: { not: text },
+        }
         let runs = 0
         Object.defineProperty(schemas.S0, 'title', {
           enumerable: true,
           get: () => `S0 ${++runs}`,
         })
-        const out = JSON.stringify(convert({ components: { schemas } } as never))
-        return { runs, kept: out.split('"oneOf"').length - 1 }
+        const out = convert({ components: { schemas } } as never)
+        expect(out.components!.schemas!.Not).toEqual({ not: text })
+        return { runs, kept: JSON.stringify(out).split('"oneOf"').length - 1 }
       }
       expect(downgrade({})).toEqual({ runs: 1, kept: 8 })
       expect(downgrade({ propertyNames: { pattern: '^a' } })).toEqual({ runs: 4, kept: 0 })
