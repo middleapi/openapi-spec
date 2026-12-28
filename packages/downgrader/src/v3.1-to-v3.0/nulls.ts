@@ -14,7 +14,7 @@ import {
   takesWholeType,
   withoutUndefined,
 } from './keywords'
-import { getAnnotatedRef, isInlined } from './references'
+import { getAnnotatedRef, isInlined, wholeOf } from './references'
 import { cutHolders, nullPairs, unsettled } from './state'
 
 // The schema that a chain of `$ref`s from `value` ends at. A `$ref` back into
@@ -136,7 +136,7 @@ function rejectsNull(schema: unknown): boolean {
     : typeof type === 'string' && type !== 'null'
 }
 
-// The schema that `schema` stands for, read through one `$ref`, which keeps
+// The schema that `schema` stands for, read through its `$ref`, which keeps
 // nothing where a copy cut it to `{}`. What `nullPair` reads as nullable tells
 // nothing either.
 export function throughRef(schema: unknown, ctx: Context): unknown {
@@ -144,6 +144,11 @@ export function throughRef(schema: unknown, ctx: Context): unknown {
   let target = schema
   if (ref !== undefined && nullPair(schema) === undefined) {
     target = cutHolders.has(schema) ? undefined : resolvePointer(ref, ctx)
+    // A schema that is only a `$ref` into its own `$defs` becomes that definition.
+    const whole = getRef(target)
+    if (whole !== undefined && wholeOf(whole, ctx) !== undefined) {
+      target = resolvePointer(whole, ctx)
+    }
   }
   return nullPair(target) === undefined ? target : undefined
 }

@@ -6022,6 +6022,22 @@ describe('downgradeSchemaV31ToV30', () => {
       )
     })
 
+    it('reads the definition that is the whole schema in a union with it, as Valibot and ArkType write one', () => {
+      const node = (ref: string, key: 'anyOf' | 'oneOf', none: object) => ({
+        type: 'object',
+        properties: {
+          next: { [key]: [{ $ref: ref }, none] },
+          kid: { [key]: [{ $ref: ref }, { type: 'string' }] },
+        },
+      })
+      expect(
+        downgradeSchemaV31ToV30({
+          $ref: '#/$defs/Node',
+          $defs: { Node: node('#/$defs/Node', 'anyOf', { type: 'null' }) },
+        } as OpenAPIV3_1.SchemaObject),
+      ).toEqual(node('#', 'oneOf', { type: 'boolean', nullable: true, enum: [null] }))
+    })
+
     it('points a $ref to a definition that is the whole schema, as Pydantic and ArkType write a recursive one, at that schema', () => {
       const node = (ref?: string) => ({
         type: 'object' as const,
