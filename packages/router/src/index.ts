@@ -482,7 +482,8 @@ function matchesCatchAll<T>(
   const [param] = patterns
   return last === index
     ? matchesPattern(param, segments[index]!)
-    : segments[last]!.endsWith(param.after) && segments[index]!.lastIndexOf(param.before, 0) === 0
+    : segments[last]!.endsWith(param.after) &&
+        (!param.before || segments[index]!.lastIndexOf(param.before, 0) === 0)
 }
 
 /** Reads the value of each param of a route that matched. */
@@ -494,7 +495,10 @@ function toParams<T>(route: Route<T>, segments: readonly string[]): Record<strin
 
     if (catchAll) {
       const { patterns } = route as CatchAll<T>
-      value = segments.slice(index, segments.length - patterns.length + 1).join('/')
+      // Faster than slicing and joining, as most values have few segments.
+      for (let i = index + 1; i <= segments.length - patterns.length; i++) {
+        value += '/' + segments[i]!
+      }
     }
 
     if (before || after) {
