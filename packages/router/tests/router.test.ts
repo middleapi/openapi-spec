@@ -232,6 +232,9 @@ describe('Router', () => {
         '/blobs/a/b/v2': ['/blobs/{+path}/{version}', { path: 'a/b', version: 'v2' }],
         '/a/b/c%2Fd/': ['/{name}/{+rest}', { name: 'a', rest: 'b/c/d' }],
       })
+
+      // Fewer segments than the route needs.
+      expectMatches(routerOf('/{+path}/{id}/{version}'), { '/a': undefined, '/a/b': undefined })
     })
 
     it('compares each segment before it', () => {
@@ -320,10 +323,10 @@ describe('Router', () => {
     })
 
     it('accepts braces around nothing or around a `/` next to a param', () => {
-      expectMatches(routerOf('/{}}{a}', '/{a}{/}{b}', '/{+a/}/{+b}/{+c/}'), {
-        '/{}}1': ['/{}}{a}', { a: '1' }],
+      expectMatches(routerOf('/{}}{a}b}', '/{a}{/}{b}', '/{+a/}/{+b}/{+c/}+d}'), {
+        '/{}}1b}': ['/{}}{a}b}', { a: '1' }],
         '/1{/}2': ['/{a}{/}{b}', { a: '1', b: '2' }],
-        '/{+a/}/1/2/{+c/}': ['/{+a/}/{+b}/{+c/}', { b: '1/2' }],
+        '/{+a/}/1/2/{+c/}+d}': ['/{+a/}/{+b}/{+c/}+d}', { b: '1/2' }],
       })
     })
   })
