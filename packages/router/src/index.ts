@@ -495,7 +495,10 @@ function toParams<T>(route: Route<T>, segments: readonly string[]): Record<strin
 
     if (catchAll) {
       const { patterns } = route as CatchAll<T>
-      value = segments.slice(index, segments.length - patterns.length + 1).join('/')
+      // Faster than to join a slice, as most values have few segments.
+      for (let i = index + 1; i <= segments.length - patterns.length; i++) {
+        value += '/' + segments[i]!
+      }
     }
 
     if (before || after) {
