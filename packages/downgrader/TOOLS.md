@@ -320,6 +320,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - `csharp` does not compile a `date` or `date-time` with a `pattern`, as Zod writes `z.iso.date()` and `z.iso.datetime()`, `php` rejects every value of one, and `ruby` throws on one, from 3.1 too.
 - `csharp`, `php`, `python`, `kotlin` and `dart` fail on an array or map of arrays of an enum, such as `z.record(z.string(), z.array(z.enum(["a"])))`, and `kotlin` and `dart` on a map of an enum. With an `id` on the enum, `csharp`, `php` and `kotlin` read it.
 - `php` and `python` reject null in an array or map of an inline nullable enum, such as `z.array(z.enum(["a"]).nullable())`, from 3.1 too. `--inline-schema-options RESOLVE_INLINE_ENUMS=true` helps with an array in `python`, but not in a document with a schema that is only null.
+- In an object that extends another, clients lose the type of a list of a described or nullable named one, such as `z.intersection(Base, z.object({ ids: z.array(Id.describe("a")) }))`: `rust` does not compile one of strings or numbers, and most clients write a named enum there as an object with no fields. From 3.1 they do so only for a map.
 - `go`, `java` and `rust` do not compile a whole body that is a union of strings, such as `z.union([z.email(), z.literal("")])`. From 3.1 they do.
 - `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response, nor an array or map of it, nor an array of it in a query.
 
