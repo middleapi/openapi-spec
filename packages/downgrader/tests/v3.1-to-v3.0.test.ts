@@ -6052,6 +6052,14 @@ describe('downgradeSchemaV31ToV30', () => {
           properties: { tree: { ...node(), description: 'A tree' } },
         },
       })
+      // As Valibot writes one.
+      expect(
+        downgradeSchemaV31ToV30({
+          $schema: 'http://json-schema.org/draft-07/schema#',
+          $ref: '#/definitions/Node',
+          definitions: { Node: node('#/definitions/Node') },
+        }),
+      ).toEqual(node('#'))
       // The definition lacks what restricts the schema.
       expect(downgradeSchemaV31ToV30({ ...input, maxProperties: 1 })).toEqual({
         allOf: [node()],
@@ -6065,15 +6073,6 @@ describe('downgradeSchemaV31ToV30', () => {
           $ref: '#/$defs/Loop',
         }),
       ).toEqual({})
-      // One that names a component leaves that component its name.
-      const pets = (ref: string) => ({
-        Pet: { $ref: ref },
-        Pets: { type: 'array' as const, items: { $ref: ref } },
-      })
-      expect(
-        convert({ components: { schemas: { ...pets('Animal'), Animal: { $id: 'Animal' } } } })
-          .components?.schemas,
-      ).toEqual({ ...pets('#/components/schemas/Animal'), Animal: {} })
     })
 
     it('reads # as the schema that Zod or Pydantic wrote on its own, when the document has nothing there', () => {

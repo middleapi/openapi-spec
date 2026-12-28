@@ -689,11 +689,31 @@ function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
   }
   const out = inline(ref, ctx, convertSchema)
   if (out === DROP) {
-    pointRefs()
+    const whole = wholeOf(ref, ctx)
+    if (whole !== undefined) {
+      return convertSchemaRef(whole, ctx, holder)
+    }
     cutHolders.add(holder)
     return loosened({})
   }
   return out
+}
+
+const WHOLE_DEFS_REF = /^(#(?:\/components\/schemas\/[^/]+)?)\/(?:\$defs|definitions)\/[^/]+$/
+
+// A schema that is only a `$ref` into its own `$defs`, as Pydantic, ArkType and
+// TypeBox write a recursive one, becomes that definition, so a `$ref` inside can
+// name the schema. Not in a deeper place, as Hey API and OpenAPI Generator fail
+// on a `$ref` to one.
+function wholeOf(ref: string, ctx: Context): string | undefined {
+  const whole = WHOLE_DEFS_REF.exec(ref)?.[1]
+  const schema = whole && resolvePointer(whole, ctx)
+  return isRecord(schema) &&
+    schema.$ref === ref &&
+    getRef(resolvePointer(ref, ctx)) === undefined &&
+    hasOnly(schema, (key) => key === '$ref' || IDENTIFIER_KEYWORDS.has(key) || isAnnotation(key))
+    ? whole
+    : undefined
 }
 
 // 3.0 `items` applies one schema to every item, so a tuple becomes an array
@@ -3280,7 +3300,6 @@ function pointInnerRefs(
   outer: (id: unknown) => string | undefined,
   holders: [pointer: string, schema: unknown][],
   seen: Set<unknown>,
-  moved: Map<string, string>,
 ): boolean {
   seen.add(node)
   const inner = idPointers(node.$defs, `${pointer}/$defs`)
@@ -3317,34 +3336,16 @@ function pointInnerRefs(
       ? inFirst(holders, $ref)
       : pointerOf(node.$recursiveRef === '#' ? RECURSIVE : $ref)
   if (target !== undefined) {
-    node.$ref = moved.get(target) ?? target
+    node.$ref = target
     delete node.$recursiveRef
-    // A schema that is only a `$ref` into its own `$defs`, as Pydantic, ArkType
-    // and TypeBox write a recursive one, becomes that definition, so the `$ref`s
-    // inside can name it. Not in a deeper place, as Hey API and OpenAPI Generator
-    // fail on a `$ref` to one.
-    if (
-      /^#(?:\/components\/schemas\/[^/]+)?$/.test(pointer) &&
-      target.startsWith(`${pointer}/`) &&
-      getRef(find(node, `#${target.slice(pointer.length)}`)) === undefined &&
-      hasOnly(node, (key) => key === '$ref' || IDENTIFIER_KEYWORDS.has(key) || isAnnotation(key))
-    ) {
-      moved.set(target, pointer)
-    }
   }
   let changed = target !== undefined
   for (const key of Object.keys(node)) {
     const item = node[key]
     if ((isRecord(item) || Array.isArray(item)) && !seen.has(item)) {
       changed =
-        pointInnerRefs(
-          item as typeof node,
-          pointTo(pointer, key),
-          pointerOf,
-          holders,
-          seen,
-          moved,
-        ) || changed
+        pointInnerRefs(item as typeof node, pointTo(pointer, key), pointerOf, holders, seen) ||
+        changed
     }
   }
   return changed
@@ -3385,7 +3386,7 @@ function pointRefs(): void {
   if (schemaRoot !== undefined) {
     ids.set('#', '#')
   }
-  if (pointInnerRefs(root, '#', (id) => ids.get(id), [], new Set(), new Map())) {
+  if (pointInnerRefs(root, '#', (id) => ids.get(id), [], new Set())) {
     throw new PointedCopy(root)
   }
 }
