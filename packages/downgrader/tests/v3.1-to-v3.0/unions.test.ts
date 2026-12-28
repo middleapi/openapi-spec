@@ -837,8 +837,10 @@ describe('downgradeSchemaV31ToV30', () => {
     })
     const described = { anyOf: [{ format: 'ipv4', description: 'd' }, { format: 'ipv6' }] }
     expect(downgradeSchemaV31ToV30(described)).toEqual(described)
-    const one: OpenAPIV3_1.SchemaObject = { type: 'string', anyOf: [{ format: 'ipv4' }] }
-    expect(downgradeSchemaV31ToV30(one)).toEqual(one)
+    expect(downgradeSchemaV31ToV30({ type: 'string', anyOf: [{ format: 'ipv4' }] })).toEqual({
+      type: 'string',
+      format: 'ipv4',
+    })
   })
 
   it('names a type or a $ref once in an anyOf, as a tuple of a string and a union of a number and a string', () => {
@@ -989,6 +991,10 @@ describe('downgradeSchemaV31ToV30', () => {
         description: 'B',
       })
       expect(downgradeSchemaV31ToV30({ type: 'object', [key]: [object] })).toStrictEqual(object)
+      // OpenID4VP writes one without a `type`, which NSwag writes as a type it never defines.
+      expect(
+        downgradeSchemaV31ToV30({ type: 'object', [key]: [{ required: ['a'] }] }),
+      ).toStrictEqual({ type: 'object', required: ['a'] })
       // Discord writes an enum of one value this way.
       expect(
         downgradeSchemaV31ToV30({
