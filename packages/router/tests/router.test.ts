@@ -347,14 +347,14 @@ describe('Router', () => {
     })
   })
 
-  it('keeps literal routes when a request runs out of stack anywhere while it builds their nodes', () => {
+  it('keeps routes and their order when a request runs out of stack anywhere while it builds their nodes', () => {
     // Throws right after the nth `push`, for each n until a request makes fewer,
     // as a full stack can throw at any call.
     const { push } = Array.prototype
     let n = 0
     let calls: number
     do {
-      const router = routerOf('/a/{x}/d', '/b/{x}/d', '/c/{x}/d')
+      const router = routerOf('/a/{x}/d', '/b/{x}/d', '/{x}/d', '/{x}.json/d')
       n++
       calls = 0
       const throwing = function (this: unknown[], ...items: unknown[]): number {
@@ -373,7 +373,8 @@ describe('Router', () => {
       expectMatches(router, {
         '/a/1/d': ['/a/{x}/d', { x: '1' }],
         '/b/1/d': ['/b/{x}/d', { x: '1' }],
-        '/c/1/d': ['/c/{x}/d', { x: '1' }],
+        '/1/d': ['/{x}/d', { x: '1' }],
+        '/1.json/d': ['/{x}.json/d', { x: '1' }],
       })
     } while (calls >= n)
 
