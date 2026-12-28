@@ -51,6 +51,14 @@ describe('Router', () => {
       expect(router.match('GET', '/c')).toBeUndefined()
     })
 
+    it('returns the data itself, not a copy', () => {
+      const data = {}
+      const router = new Router<object>()
+      router.add('GET', '/a/{id}', data)
+
+      expect(router.match('GET', '/a/1')!.data).toBe(data)
+    })
+
     it('matches path text literally, even characters that are route syntax elsewhere', () => {
       const literals = [
         '/.',
@@ -198,6 +206,7 @@ describe('Router', () => {
 
   describe('catch-all params', () => {
     it('matches one or more segments, decoding them and keeping empty ones, but not an empty value', () => {
+      const long = `${'a/'.repeat(10_000)}b` as const
       expectMatches(routerOf('/files/{+path}'), {
         '/files/a': ['/files/{+path}', { path: 'a' }],
         '/files/a/b/c%2Fd/': ['/files/{+path}', { path: 'a/b/c/d' }],
@@ -206,6 +215,7 @@ describe('Router', () => {
         '/files/a//': ['/files/{+path}', { path: 'a/' }],
         '/files/%2F': ['/files/{+path}', { path: '/' }],
         '/files/..%2Fetc': ['/files/{+path}', { path: '../etc' }],
+        [`/files/${long}`]: ['/files/{+path}', { path: long }],
         '/files///': ['/files/{+path}', { path: '/' }],
         '/files': undefined,
         '/files/': undefined,
