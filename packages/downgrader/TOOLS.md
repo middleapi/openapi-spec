@@ -146,6 +146,10 @@ Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 - Reads null as `0` or `false` in a required nullable number, integer or boolean.
 - Types a nullable `$ref` as a union wrapper, which panics when it writes null.
 
+### oazapfts 7.5, and RTK Query's `@rtk-query/codegen-openapi` 2.2, which uses it
+
+- Writes a type that does not compile for an object with an optional property, or one of another type, beside `.catchall()`, such as `z.object({ id: z.number() }).catchall(z.string())`, from 3.1 too. `z.looseObject()` compiles.
+
 ### ogen 1.27
 
 - Reads the null branch as a boolean, so it fails on a nullable union with another boolean. `ignore_not_implemented` skips the operation instead.
@@ -329,6 +333,11 @@ We tried 7.29.
 - Does not compile an inline `oneOf` of only integers, such as `z.xor([z.literal(-1), z.int().min(1)])`. From 3.1 it compiles, and so does an `anyOf`, as `z.union()` writes.
 - Does not compile an inline union with a set (`uniqueItems: true`), such as `z.union([z.set(z.string()), z.number()])`, but does with an object in it. From 3.1 it compiles, but the union is an empty class. It compiles without `uniqueItems`.
 - Throws on null as a whole response that is a nullable list of objects, such as `.output(z.array(User).nullable())`, from 3.1 too. An object around the list helps.
+
+### openapi-client-axios-typegen 7.8
+
+- Types a schema with a `not` as `void`, so a property, array item, or map value that is only null refuses null. From 3.1 it takes null.
+- Stops at an object that forbids other keys joined with a record, such as `z.strictObject({ ... }).and(z.record(z.string(), z.string()))`, from 3.1 too. `z.object({ ... }).catchall(z.string())` works.
 
 ### openapi-codegen (TypeScript)
 
