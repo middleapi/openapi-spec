@@ -5454,6 +5454,59 @@ describe('downgradeSchemaV31ToV30', () => {
       ).toEqual({ properties: { a: { ...identification, description: 'A' } } })
     })
 
+    it('keeps a $ref beside only annotations bare to an array or map in an array or map', () => {
+      const schemas = {
+        Tags: { type: 'array', items: { type: 'string' } },
+        Scores: { type: 'object', additionalProperties: { type: 'number' } },
+        User: { type: 'object', properties: { name: { type: 'string' } } },
+      } as const
+      const bare = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+      const described = (name: string) => ({ ...bare(name), description: 'a' })
+      const wrapped = (name: string) => ({ description: 'a', allOf: [bare(name)] })
+      expect(
+        convert({
+          components: {
+            schemas: {
+              ...schemas,
+              A: { type: 'array', items: described('Tags') },
+              B: { type: 'object', additionalProperties: described('Scores') },
+              C: { type: 'array', items: described('User') },
+              D: { type: 'object', properties: { tags: described('Tags') } },
+              E: { type: 'array', items: { ...bare('Tags'), nullable: true } },
+              Names: { type: ['array', 'null'], items: { type: 'string' } },
+              Meta: { type: 'object', additionalProperties: true },
+              F: { type: 'array', items: described('Names') },
+              G: { type: 'array', items: described('Meta') },
+              // Inlined, so nothing stands around it.
+              H: {
+                type: 'array',
+                items: { $ref: '#/components/schemas/H/$defs/Row', description: 'a' },
+                $defs: { Row: { type: 'array', items: { type: 'string' } } },
+              },
+            },
+          },
+        }).components?.schemas,
+      ).toStrictEqual({
+        ...schemas,
+        A: { type: 'array', items: bare('Tags') },
+        B: { type: 'object', additionalProperties: bare('Scores') },
+        C: { type: 'array', items: wrapped('User') },
+        D: { type: 'object', properties: { tags: wrapped('Tags') } },
+        E: {
+          type: 'array',
+          items: { oneOf: [bare('Tags'), { type: 'boolean', nullable: true, enum: [null] }] },
+        },
+        Names: { type: 'array', nullable: true, items: { type: 'string' } },
+        Meta: { type: 'object', additionalProperties: true },
+        F: { type: 'array', items: bare('Names') },
+        G: { type: 'array', items: bare('Meta') },
+        H: {
+          type: 'array',
+          items: { description: 'a', type: 'array', items: { type: 'string' } },
+        },
+      })
+    })
+
     it('keeps a $ref beside only annotations bare to a subtype of a schema with a discriminator', () => {
       // Hey API pins the tag of a schema whose `allOf` holds a `$ref` to a
       // subtype, as the NPP API describes a GeoJSON point, through any depth.

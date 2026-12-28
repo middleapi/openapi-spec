@@ -296,7 +296,7 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
 
 #### References
 
-- A `$ref` with only annotations beside it, such as `description`, `default`, or `readOnly`, loses them and stays bare when it is one of several branches of a union, or points to a schema with a `discriminator`, since 3.0 maps a discriminator only to bare `$ref`s.
+- A `$ref` with only annotations beside it, such as `description`, `default`, or `readOnly`, loses them and stays bare when it is one of several branches of a union, or points to a schema with a `discriminator`, since 3.0 maps a discriminator only to bare `$ref`s. So does an array item or map value that points to an array or map, as in `z.array(Tags.describe("a"))`, since OpenAPI Generator loses its item type otherwise.
 - A property, array item, map value, or body that is a `$ref` to a component that is only a nullable `$ref`, as Zod names one in a recursive schema, becomes that nullable `$ref`. The component stays.
 - A component that only adds annotations or narrower limits to a `$ref`, such as a described id that is another id or a named `Name.max(5)`, becomes a copy of that component if it is a string, number, boolean, or array without an `enum`. OpenAPI Generator types it as anything otherwise.
 - Annotations and limits in an `allOf`, as in `allOf: [{ $ref }, { maxLength: 9 }]`, move beside it, unless one is there already. So does the description of a `$ref` in it.

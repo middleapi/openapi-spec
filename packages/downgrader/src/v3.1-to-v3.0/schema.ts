@@ -678,7 +678,23 @@ function convertElement(value: unknown, ctx: Context): unknown {
   if (isUnion(value)) {
     elementUnions.add(value)
   }
-  return convertStandalone(value, ctx)
+  // OpenAPI Generator reads an `allOf` around a `$ref` to an array or map here as one
+  // of unknown items, which does not compile in Go, Rust, Swift or TypeScript.
+  const ref = getAnnotatedRef(value, ctx)
+  return ref !== undefined &&
+    !isInlined(ref, ctx) &&
+    nullPair(value) === undefined &&
+    isListOrMap(resolvePointer(ref, ctx))
+    ? convertSchemaRef(ref, ctx, value)
+    : convertStandalone(value, ctx)
+}
+
+function isListOrMap(schema: unknown): boolean {
+  return (
+    isRecord(schema) &&
+    (hasType(schema.type, 'array') ||
+      (schema.properties === undefined && Boolean(schema.additionalProperties)))
+  )
 }
 
 export function convertSchema(value: unknown, ctx: Context): unknown {
