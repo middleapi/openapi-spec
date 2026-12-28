@@ -734,7 +734,7 @@ function convertTuple(
   for (const item of all) {
     const itemKey = jsonKey(item)
     // A cyclic item is only equal to itself, not to its copy.
-    const bare = itemKey === item ? item : withoutAnnotations(item)
+    const bare = itemKey === item ? item : omitKeys(item, isAnnotation)
     const key = jsonKey(bare)
     const known = variants.get(key)
     variants.set(key, known === undefined || jsonKey(known) === itemKey ? item : bare)
@@ -801,12 +801,6 @@ function joinLimits(schemas: unknown[]): unknown {
     }
   }
   return joined
-}
-
-function withoutAnnotations(schema: unknown): unknown {
-  return isRecord(schema) && Object.keys(schema).some(isAnnotation)
-    ? omitKeys(schema, isAnnotation)
-    : schema
 }
 
 function omitKeys(schema: unknown, omits: (key: string) => boolean): unknown {
@@ -1526,10 +1520,9 @@ function isSameBranch(a: unknown, b: unknown): boolean {
     names.length === Object.keys(b).length &&
     names.every(
       (name) =>
-        Object.hasOwn(b, name) &&
         // Each `{ type: "null" }` becomes its own `enum: [null]`, as Effect
         // writes null twice for a nullish union.
-        (a[name] === b[name] || (isOnlyNull(a[name]) && isOnlyNull(b[name]))),
+        a[name] === b[name] || (isOnlyNull(a[name]) && isOnlyNull(b[name])),
     )
   )
 }
@@ -2215,10 +2208,7 @@ function hasEnum(schema: unknown): boolean {
 // them.
 function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf'): void {
   const branches = out[key] as unknown[]
-  const hasNotes = branches.some(
-    (branch) => isRecord(branch) && Object.keys(branch).some(isAnnotation),
-  )
-  const notes = hasNotes ? enumNotes(out, branches) : undefined
+  const notes = enumNotes(out, branches)
   const merged = new Map<unknown, { enum: unknown[]; seen: Set<unknown> }>()
   const result: unknown[] = []
   for (const branch of branches) {
@@ -2675,7 +2665,7 @@ function finishRare(
   }
   // Zod writes this beside every record. Property names are strings anyway.
   const isAnyName = isPlain(schema.propertyNames, 'string')
-  const names = schema.propertyNames === undefined || isAnyName ? undefined : enumNames(schema, ctx)
+  const names = enumNames(schema, ctx)
   // With `false`, no name has a value, so none needs a property.
   if (names !== undefined && out.additionalProperties !== false) {
     const value = isRecord(out.additionalProperties) ? out.additionalProperties : {}
@@ -2817,7 +2807,7 @@ function finishSchema(
     out.enum = [...out.enum, null]
     loose = true
   }
-  if (type !== undefined && (out.anyOf ?? out.oneOf) !== undefined && repeatsType(schema, ctx)) {
+  if ((out.anyOf ?? out.oneOf) !== undefined && repeatsType(schema, ctx)) {
     delete out.type
   } else if (type === 'null' || Array.isArray(type)) {
     convertType(out, type)
@@ -2994,10 +2984,7 @@ function namedPair(
 function convertPlaced(value: unknown, ctx: Context): unknown {
   const ref = getRef(value)
   const target = ref?.startsWith('#/components/') ? resolvePointer(ref, ctx) : undefined
-  const pair =
-    isRecord(target) && (target.anyOf ?? target.oneOf) !== undefined
-      ? namedPair(value, target, ctx)
-      : undefined
+  const pair = isRecord(target) ? namedPair(value, target, ctx) : undefined
   return convertSchema(pair ?? value, ctx)
 }
 
