@@ -145,9 +145,11 @@ export function throughRef(schema: unknown, ctx: Context): unknown {
   if (ref !== undefined && nullPair(schema) === undefined) {
     target = cutHolders.has(schema) ? undefined : resolvePointer(ref, ctx)
     // A schema that is only a `$ref` into its own `$defs` becomes that definition.
-    const whole = getRef(target)
-    if (whole !== undefined && wholeOf(whole, ctx) !== undefined) {
-      target = resolvePointer(whole, ctx)
+    // Another `$ref` to the definition can take null too, by a `nullable: true` beside it.
+    const definition = getRef(target)
+    const whole = definition === undefined ? undefined : wholeOf(definition, ctx)
+    if (whole !== undefined && resolvePointer(whole, ctx) === target) {
+      target = resolvePointer(definition!, ctx)
     }
   }
   return nullPair(target) === undefined ? target : undefined

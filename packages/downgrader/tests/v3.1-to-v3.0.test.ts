@@ -6038,6 +6038,26 @@ describe('downgradeSchemaV31ToV30', () => {
       ).toEqual(node('#', 'oneOf', { type: 'boolean', nullable: true, enum: [null] }))
     })
 
+    it('keeps an anyOf with null for a nullable $ref to a definition that is another whole schema', () => {
+      const definition = '#/components/schemas/Root/$defs/Node'
+      const out = convert({
+        components: {
+          schemas: {
+            Root: { $ref: definition, $defs: { Node: { type: 'object' } } },
+            Alias: { $ref: definition, nullable: true } as OpenAPIV3_1.SchemaObject,
+            Owner: { anyOf: [{ $ref: '#/components/schemas/Alias' }, { type: 'null' }] },
+          },
+        },
+      })
+      // Null matches both branches, so a `oneOf` would reject it.
+      expect(out.components?.schemas?.Owner).toEqual({
+        anyOf: [
+          { $ref: '#/components/schemas/Alias' },
+          { type: 'boolean', nullable: true, enum: [null] },
+        ],
+      })
+    })
+
     it('points a $ref to a definition that is the whole schema, as Pydantic and ArkType write a recursive one, at that schema', () => {
       const node = (ref?: string) => ({
         type: 'object' as const,
