@@ -699,7 +699,11 @@ describe('downgradeSchemaV31ToV30', () => {
       const schemas = {
         Tags: { type: 'array', items: { type: 'string' } },
         Scores: { type: 'object', additionalProperties: { type: 'number' } },
-        User: { type: 'object', properties: { name: { type: 'string' } } },
+        User: {
+          type: 'object',
+          properties: { name: { type: 'string' } },
+          additionalProperties: true,
+        },
       } as const
       const bare = (name: string) => ({ $ref: `#/components/schemas/${name}` })
       const described = (name: string) => ({ ...bare(name), description: 'a' })
