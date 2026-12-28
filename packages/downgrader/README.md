@@ -396,7 +396,7 @@ Four shapes fall outside this, though not at the sizes that generators emit:
 
 - A chain of `$ref`s that point at `$ref`s is followed again from each place that reaches it, so its cost grows with the square of its length.
 - A `oneOf` with a branch that lost a restriction, or inside another `oneOf`, compares its branches pair by pair, so its cost grows with the square of their number, about 50 ms for a thousand.
-- A named union with a plain string, number, or boolean in it can be copied to each place that adds an annotation to it, such as a description, or that lists it beside null in an array or map. So the time and the size of the output grow with the size of the union times the number of such places. With a thousand branches and a thousand places, 150 KB becomes 88 MB in about 2 seconds.
+- A named union with a plain string, number, or boolean in it can be copied to each place that adds an annotation to it, such as a description, or that lists it beside null in an array or map. So can any whose branches share no value, to each union that holds it. So the time and the size of the output grow with the size of the union times the number of such places. With a thousand branches and a thousand places, 150 KB becomes 88 MB in about 2 seconds.
 - Conversion is recursive, so input nested, or chained through `$ref`s, more than about 600 levels deep can throw a `RangeError`.
 
 If you convert untrusted documents, limit their size and depth first.
