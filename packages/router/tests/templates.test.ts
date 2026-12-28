@@ -99,6 +99,8 @@ describe('params with text around them in a segment', () => {
       '/f/me.json',
       '/f/{}.json',
       '/f/{+rest}',
+      '/g/{x}%63',
+      '/g/ab{x}',
     )
 
     expectMatches(router, {
@@ -110,6 +112,9 @@ describe('params with text around them in a segment', () => {
       '/f/xyn': ['/f/x{b}n', { b: 'y' }],
       '/f/you': ['/f/{x}', { x: 'you' }],
       '/f/a/b': ['/f/{+rest}', { rest: 'a/b' }],
+      // counted decoded, on either side
+      '/g/ab1c': ['/g/ab{x}', { x: '1c' }],
+      '/g/1c': ['/g/{x}%63', { x: '1' }],
     })
   })
 

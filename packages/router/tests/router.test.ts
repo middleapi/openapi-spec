@@ -341,6 +341,34 @@ describe('Router', () => {
     })
   })
 
+  it('matches with over a thousand routes, segments, params, and methods, and with long text', () => {
+    const range = Array.from({ length: 1100 }, (_, i) => i)
+    const long = 'x'.repeat(1100)
+    const params = range.map((i) => `/{p${i}}` as const).join('') as `/${string}`
+    const router = routerOf(
+      ...range.map((i) => `/a/b${i}` as const),
+      ...range.map((i) => `/a/{x}.${i}` as const),
+      `/${long}/{${long}}/${long}{y}`,
+      params,
+    )
+    for (const i of range) {
+      router.add(`METHOD${i}`, '/', String(i))
+    }
+
+    expectMatches(router, {
+      '/a/b0': ['/a/b0'],
+      '/a/b1099': ['/a/b1099'],
+      '/a/1.0': ['/a/{x}.0', { x: '1' }],
+      '/a/1.1099': ['/a/{x}.1099', { x: '1' }],
+      [`/${long}/${long}/${long}1`]: [`/${long}/{${long}}/${long}{y}`, { [long]: long, y: '1' }],
+      [range.map((i) => `/${i}`).join('')]: [
+        params,
+        Object.fromEntries(range.map((i) => [`p${i}`, String(i)])),
+      ],
+    })
+    expectMatches(router, { '/': ['1099'] }, 'METHOD1099')
+  })
+
   it('keeps every route when a request runs out of stack', () => {
     const router = routerOf('/a/{x}/b/{y}', '/a/{x}/{y}.json', '/a/{+x}/c')
     // Overflows the stack, then asks again with a frame more of it each time,
