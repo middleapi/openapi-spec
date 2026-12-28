@@ -106,7 +106,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 
 - Kubb 4.39 reads the null branch as `never`, so a nullable `$ref` leaves null out. From 3.1 it keeps the null.
 - Kubb 4.39 leaves null out of the type of an array item, and out of a union branch with `nullable: true`.
-- Kubb 5.45 leaves null out of a nullable file. Its Zod plugin also leaves null out of a map value, and makes each object `$ref` in a `oneOf` strict, so a nullable `$ref` rejects keys the schema does not list. The plugin also requires a discriminator's tag that has a `default`, from 3.1 too.
+- Kubb 5.45 leaves null out of a nullable file. Its Zod plugin also leaves null out of a map value, and makes each object `$ref` in a `oneOf` strict, so a nullable `$ref`, or one in a union with a string, rejects keys the schema does not list. The plugin also requires a discriminator's tag that has a `default`, from 3.1 too.
 - Reads an array `const`, such as `["a", "b"]`, as an array of such arrays in Kubb 5.45, and of the string `"a,b"` in Kubb 4.39.
 
 ### Modelina 5
@@ -382,6 +382,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - Rejects `openapi: 3.1.2`, so set `3.1.1` to give it 3.1.
 - Escapes the backslash of a `\/` in a `pattern` again, as `z.cidrv4()` writes one, so the file has a syntax error.
 - Calls `z.instanceof(File).max()` for a file with a `maxLength`, such as `z.file().max(1000)`, so the file it writes throws on import, from 3.1 too. Remove the limit.
+- Calls `.int()` on a union of only integers, as Pydantic writes `Literal[-1] | PositiveInt`, so the file it writes throws on import. From 3.1 it does not. Remove the `type` beside the union.
 
 ### openapi2aspida 0.24
 
@@ -390,6 +391,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 ### Orval 8.57
 
 - The file that its Zod client writes throws on import for a string with three patterns, and for a nullable one with two, such as `z.string().regex(/a/).regex(/b/).nullable()`. From 3.1 it does not. One pattern that checks all of them works.
+- Its Zod client leaves null out of a nullable array that is a whole body or response, such as `z.array(z.string()).nullable()`. From 3.1 it does not.
 - Does not compile a record of literals of two types, such as `z.record(z.string(), z.literal(["a", 1]))`, or of a nullable `$ref` to an enum, such as `z.record(z.string(), Color.nullable())`. From 3.1 it does.
 - Does not compile a form field that is a nullable `$ref` to an array or object, such as `z.object({ tags: Tags.nullable() })` with a named `Tags`, a described `$ref` to an array or a nullable string, or a list of described `$ref`s to a number or boolean. From 3.1 it does.
 - Types each event of a `text/event-stream` or `application/x-ndjson` as the array of events that a 3.2 `itemSchema` becomes, as [Hey API](#hey-api) does. From 3.2 it does not.
