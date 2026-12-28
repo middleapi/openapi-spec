@@ -158,28 +158,142 @@ Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 - Fails on `default: null` for a nullable object, such as `z.record(z.string(), z.string()).nullable().default(null)`, or a nullable `$ref`, as Pydantic writes `Optional[User] = None` outside FastAPI, which leaves the default out. From 3.1 it reads one. `ignore_not_implemented` keeps the type and skips only the default.
 - Fails on an `anyOf` with two branches of the same type, such as `z.union([Cat, Dog])` or `z.url().or(z.literal(""))`, from 3.1 too. It reads the `oneOf` of a `z.discriminatedUnion()`.
 - In 3.1, it fails on a `type` list with two types besides `"null"`.
-- Fails on a parameter or URL-encoded form field that is a nullable `$ref` to an array or object. From 3.1 it reads one.
+- Fails on a parameter or form field that is a nullable array, and on a parameter or URL-encoded form field that is a nullable `$ref` to an array or object. From 3.1 it reads them.
 - Fails on a typed oRPC error, whose two branches differ only in the value of `defined`.
 
 ### OpenAPI Generator
 
-We tried 7.29.
+We tried 7.29. Look for your client below, and under [Several clients](#several-clients).
 
-**A nullable `$ref` to an enum**, as an array item or map value, becomes a class for the `oneOf`. We tried it with a number enum.
+#### `csharp`
 
-- Rejects every number: `spring`, `kotlin-spring`, `go-gin-server`, `go-echo-server`, `haskell-http-client`, `python-fastapi`, `kotlin`. `typescript-node` and `php` read each as `{}`.
-- Does not compile: `dart`, `csharp` with `httpclient` or `restsharp`, `cpp-restsdk`, `cpp-pistache-server`, `typescript-redux-query`, `dart-dio` with `json_serializable`, `scala-sttp4`, `kotlin` with Gson and `generateOneOfAnyOfWrappers`, and `java` with `useOneOfInterfaces`.
+- Does not compile a whole response that is a described or nullable `$ref` to a named array or map, such as `Tags.nullable()`, where `Tags` is a named array, from 3.1 too.
+- Does not compile a union with an `enum` in a branch, such as `z.union([z.literal("all"), z.number()])`. An `id` on the enum helps, or `--inline-schema-options RESOLVE_INLINE_ENUMS=true`. But with that option it does not compile a schema that is only null (`z.null()`), and neither do `java` and `python`.
+- Does not compile a union of two arrays or two maps, such as `z.union([z.array(z.string()), z.array(z.number())])`, from 3.1 too.
+- Does not compile a union of two strings, such as `z.union([z.ipv4(), z.ipv6()])` or `z.union([z.file(), z.url()])`, from 3.1 too.
+- Reads an array item or map value that is a nullable named tagged union, such as `z.array(Pet.nullable())`, where `Pet` is a named `z.discriminatedUnion()`, as one class with the fields of every branch, so it rejects all tags but one. With a `discriminator`, which oRPC does not write, it does not compile. From 3.1 it reads the first and compiles both.
+- Does not compile a nullable union as the `.catchall()` of an object with properties. From 3.1 it does.
+- Does not compile `z.float32()`, from 3.1 too, as it writes the limits as a `decimal`.
+- Sends the C# names of an enum in an array or map, such as `Cat` for `"cat"` or `NUMBER_1` for `1`, and throws on a value that is no C# name, such as `"a-b"`. So it does from 3.1.
+- Throws on null in an array or map of numbers, booleans, dates or an enum, such as `z.array(z.number().nullable())`, from 3.1 too.
+- Leaves out the properties that an object does not name, as `z.looseObject()` allows, from 3.1 too.
+- With `httpclient`, `restsharp` or `unityWebRequest`, reads a whole number as null in a union with a number, such as `1` for `z.union([z.string(), z.number()])`, from 3.1 too, and in a tuple such as `z.tuple([z.string(), z.number()])`, which it reads from 3.1. The default library reads both.
+- With `httpclient` or `restsharp`, sends the C# names of a nullable enum of whole numbers, such as `NUMBER_5` for `5` with `z.literal(5).nullable()`, and throws on null where the property is required. From 3.1 it sends `5` for one literal, but text for more. With an `id` on the enum, it sends the numbers from 3.0.
+- With `httpclient` or `restsharp`, does not compile a `default` of a nullable date or UUID, such as `z.uuid().nullable().default("…")`. From 3.1 it does.
 
-**Null in an array item or map value** that is a nullable `$ref` is left out of a map's type in `swift5`, and up to 7.27 out of the types of the TypeScript clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map. `python` and `go` also throw on null there in a nullable union of types, such as `z.array(z.union([z.string(), z.number()]).nullable())` or Pydantic's `list[str | float | None]`, which they read from 3.1. Writing that `oneOf` as an `anyOf` helps, but costs `typescript-fetch` the type. `java` rejects null as an array item there, also when the `$ref` is to a nullable union, and so it does from 3.1. `go` reads null in an array or map of a nullable `$ref` to an object, an enum, or a union without a `discriminator`, but fails to send it. From 3.1 it sends it.
+#### `dart`
 
-**`format: byte`**, such as `z.base64()`:
+- Does not compile a `default` on an inline enum or literal, such as `z.enum(["a"]).default("a")`, or on a named string, from 3.1 too. An `id` on the enum helps.
+- Throws on a value of a union of objects, such as a `z.discriminatedUnion()`, that lacks a property another branch requires, from 3.1 too.
+- Throws on null in an array or map of strings, numbers or booleans, such as `z.array(z.string().nullable())`, and leaves it out of an array of objects, from 3.1 too.
+- Does not compile an array of dates or of a named map, from 3.1 too.
 
-- `rust` and `spring` do not compile a required nullable one, and `rust-axum` none that is nullable and has a `pattern`.
-- `kotlin` with `kotlinx_serialization` reads it as an array of numbers.
-- `python` types it as `bytes | str`, but fails to send `bytes`. Give it the base64 string.
-- `csharp` does not compile a union with one. From 3.1 it does.
+#### `go`
 
-**Several clients:**
+- Does not compile a `default` on a nullable enum, such as `z.enum(["a"]).nullable().default("a")`, or on an object with properties, which fails from 3.1 too. `z.record(z.enum(["a"]), z.string()).default({})` becomes such an object only in 3.0.
+- Does not compile `default: null` on an inline union, such as `z.union([z.string(), z.int()]).nullable().default(null)` or Pydantic's `str | int | None = None` outside FastAPI, which leaves the default out. From 3.1 it does.
+- Does not compile a nullable file or a union with a file, such as `z.file().nullable()` or `z.union([z.file(), z.url()])`. From 3.1 it does, but the file is a string. `z.file().optional()` compiles.
+- Does not compile a union with a list or map of nullable strings, such as `z.union([z.string(), z.array(z.string().nullable())])`, from 3.1 too.
+- Does not compile an array item or map value that is a nullable named union with a `discriminator`, which oRPC does not write. From 3.1 it does. A `type: "object"` on the union helps, but then `typescript-fetch` does not compile it.
+- Does not compile an operation whose whole response is a date, or a list or map of dates, such as oRPC's `.output(z.iso.datetime())`, unless a parameter is a date too. So it does from 3.1. An object with the date in a property compiles.
+- Does not compile two named enums that share a value, from 3.1 too. Pass `enumClassPrefix=true`.
+- Leaves out a required property of any value that is null, such as `z.unknown()`, from 3.1 too. So it does with `z.json()`, which it sends from 3.1.
+- Returns a whole response that is a string, such as oRPC's `.output(z.string())`, as its JSON text with the quotes, and null there as the text `null`, or as `0` for a number, from 3.1 too. An object around the value helps, such as `z.object({ name: z.string().nullable() })`.
+
+#### `java`
+
+- With `native`, coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`, and a FastAPI validation error with an index in its `loc`, such as `["body", 0]`, throws. `apiClient.setObjectMapper(JSON.getDefault().getMapper())` helps, as that mapper does not coerce, and `jersey3` uses it from the start.
+- With `native`, throws on every value of a `oneOf` of objects that only the names of their properties tell apart, such as `z.xor([z.strictObject({ a: z.string() }), z.strictObject({ b: z.string() })])` or a Rust enum by schemars, from 3.1 too. `failOnUnknownProperties=true` helps, but then a property that the document does not name throws too.
+- Does not compile an `anyOf` with a map in a branch, such as `z.union([z.string(), z.record(z.string(), z.number())])`, with its default library `okhttp-gson`. Most other unions with a map become a `oneOf`, which compiles.
+- With `okhttp-gson`, does not compile an inline `oneOf` of one type, such as `z.xor([z.email(), z.literal("")])`, nor with `native` one of fractions. `z.union()` helps with both.
+- With `okhttp-gson`, does not compile a union with a `date` or `date-time`, such as `z.union([z.iso.datetime(), z.boolean()])`, from 3.1 too. `native` compiles it, but beside a number it reads the number as a date or throws. `z.string()` for the date helps with both.
+- With `okhttp-gson`, does not compile a union with a URL either, such as `z.union([z.url(), z.number()])`, from 3.1 too. `--type-mappings URI=String` helps. Nor does it compile one with a file or a `format: decimal`.
+- With `okhttp-gson`, loses the value of a named union, such as a `z.discriminatedUnion()`, in another union whose class name sorts before its own. So `Order` with `pet: z.union([Pet, z.string()])` sends `{"isNullable":false,"schemaType":"oneOf"}` for a `Pet`, from 3.1 too. In 3.0, `z.array(Pet.nullable())` is such a union as well. A name that sorts first, such as `APet`, helps.
+- With `okhttp-gson`, throws on null in an array of a nullable `$ref`, such as `z.array(User.nullable())`, or of a nullable union. From 3.1 it reads null only where the `$ref` is to an enum.
+- With `okhttp-gson`, throws on a list in a union of two lists or with a list of anything, such as `z.union([z.string(), z.array(z.unknown())])`, from 3.1 too. In that example, it reads a list of only numbers from 3.0.
+- Reads a fraction as a whole number in a union that names a whole number first, such as `2.5` as `2` for `z.union([z.literal(-1), z.number()])`. From 3.1 it reads `2.5`, and so it does from 3.0 with `z.number()` first.
+- With `native` or `jersey3`, rejects null in a tuple with a nullable member.
+- With `resttemplate`, `restclient`, `webclient`, `feign` or `rest-assured`, reads no value of a union of types, such as `z.union([z.string(), z.number()])`, from 3.1 too. All but `feign` also reject all tags of a `z.discriminatedUnion()` but one. From 3.0 they throw on an array or map of a nullable `$ref` to an enum and on a tuple of several types too. `jersey3` reads all of these.
+- With `native`, throws on null as a whole response that is a nullable named union, such as `.output(Pet.nullable())`, from 3.1 too.
+- With `native` or `jersey3`, throws on null in a property that is a nullable named union, such as `Pet.nullable()`, where `Pet` is a named `z.discriminatedUnion()`, from 3.1 too. An array of them reads null, but throws from 3.1.
+- Throws on a string for a `oneOf` of a string and a plain `{ type: "object" }`, from 3.1 too, and with `okhttp-gson` on an object as well. `additionalProperties: true` on the object helps, but `swift6` does not compile that.
+- With `jersey3`, rejects the map in a union with a map of strings, whole numbers, booleans or anything, such as `z.union([z.string(), z.record(z.string(), z.any())])`, which it reads from 3.1.
+- With `native`, does not compile a named string or a record in a query with `style: deepObject`, as oRPC 1.x writes them, from 3.1 too.
+
+#### `kotlin`
+
+- Sends a number with no `format`, such as `z.number()`, as a string, which `z.number().meta({ format: "double" })` helps, and it rejects every value of a union, such as `z.union([z.string(), z.number()])`. So it does from 3.1. It also rejects every tuple of several types, which it reads from 3.1. With `serializationLibrary=kotlinx_serialization` and `generateOneOfAnyOfWrappers=true` it reads unions, but then does not compile one with a URL, a UUID or a number with no `format`, nor any `z.looseObject()`.
+- With `serializationLibrary=gson` and `generateOneOfAnyOfWrappers=true`, reads such a union and tuple, but does not compile a number literal or a union with a URL, a map or a list of anything, and throws on null for a nullable enum or object, from 3.1 too.
+- With `serializationLibrary=jackson`, sends a number as one and reads enums of numbers. But it leaves out the properties that the schema names when it sends an object that allows others, such as a `z.looseObject()`, from 3.1 too. With `gson`, it throws on every such object.
+- Rejects every value of an enum of numbers, which `z.literal(5)` becomes too. In 3.1 it does so for one with `type: "integer"`, and does not compile Zod's literal.
+- Throws on every value of an object with a file, as Pydantic's `bytes` becomes, in a JSON body, from 3.1 too.
+
+#### `php`
+
+- Reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one.
+- Throws on an array or map of a described `$ref` to an object or enum, such as `z.array(User.describe("a"))`, from 3.1 only on the map.
+
+#### `python`
+
+- Matches a property's `pattern` only from the start of the text, so it rejects `a@b` for `z.string().includes("@")`, from 3.1 too. `z.string().regex(/.*@/)` helps.
+- Throws on a list or map of a union of types when it is a branch of another union, such as `z.union([z.string(), z.array(z.union([z.string(), z.number()]))])`, from 3.1 too. It also throws on a tuple of several types as such a branch, but reads that one from 3.1.
+- Reads a list of objects of several kinds when it is a branch of another union, such as `z.union([z.string(), z.array(z.discriminatedUnion("type", [Text, Image]))])`, but sends keys of its own wrapper class, such as `"oneof_schema_1_validator"`, for each object, from 3.1 too.
+
+#### `python-fastapi`
+
+- Answers 422 to every value of a union of types, such as `z.union([z.string(), z.number()])`, and 500 to a `z.xor()` of objects, from 3.1 too. It also answers 422 to every tuple of several types, which it reads from 3.1.
+- Answers 500 to every array or map of a nullable `$ref` to an object, such as `z.array(User.nullable())`, which it reads from 3.1. Without an `id` on the object, it reads them.
+- Answers 500 to every `z.uuid()`, `z.iso.date()` and `z.iso.datetime()`, as it checks their `pattern` on an object, and imports a class that does not exist for a `z.looseObject()`, from 3.1 too.
+
+#### `ruby`
+
+- Reads null in an array or map of strings, numbers or booleans, such as `z.array(z.string().nullable())`, as `""`, `0` or `false`, from 3.1 too.
+- Throws on an array or map of a named array or map, such as `z.array(Tags)`, where `Tags` is a named array, from 3.1 too.
+- Rejects a whole number in a union with a number, such as `1` for `z.union([z.string(), z.number()])`, and a list or map of any value in a union, such as `z.union([z.string(), z.array(z.unknown())])`, from 3.1 too. It also leaves a whole number out of a tuple, such as `z.tuple([z.string(), z.number()])`, but keeps it from 3.1.
+- Reads an object with a property that the schema does not name as null, where the schema is a nullable `$ref` in an array or a map. From 3.1 it leaves out only that property, but rejects `z.literal(true)`, which it reads from 3.0.
+
+#### `rust`
+
+- Does not compile a `oneOf` with an array whose `title` has a space.
+- Does not compile a union with a list of maps, dates, UUIDs, files or anything, such as `z.union([z.string(), z.array(z.any())])`. From 3.1 it compiles, but the union is an empty struct that rejects every value. A `title` on the list helps, such as `z.array(z.any()).meta({ title: "Items" })`.
+- Rejects every value of a string with known values, such as `z.union([z.string(), z.enum(["small", "large"])])`, as of any union of only strings. `z.string().meta({ examples: ["small", "large"] })` helps. `--openapi-normalizer SIMPLIFY_ANYOF_STRING_AND_ENUM_STRING=true` does not, as only the two values of the enum are left.
+- Rejects every value of a number literal or enum in an array or map, such as `z.array(z.literal(5))`, and in a property of one with a fraction, such as `z.literal(1.5)`, from 3.1 too. It reads `z.literal(5)` in a property only from 3.0. `--inline-schema-options RESOLVE_INLINE_ENUMS=true` helps with the array and the map.
+- Rejects null in an array or map, such as `z.array(z.string().nullable())`, from 3.1 too.
+- Throws on null as a whole response, such as `.output(User.nullable())`, from 3.1 too. An object around the value helps, such as `z.object({ user: User.nullable() })`.
+
+#### `rust-server`
+
+- Writes no code for an array of a described `$ref` to an object or enum, such as `z.array(User.describe("a"))`.
+
+#### `spring` and `kotlin-spring`
+
+- Read no union of types, such as `z.union([z.string(), z.number()])`, from 3.1 too, and a union of objects only with a `discriminator`, with which `kotlin-spring` does not compile it.
+- Throw on every array or map of a nullable `$ref` to an object, such as `z.array(User.nullable())`, which they read from 3.1. Without an `id` on the object, they read it. An array of a nullable union with a `discriminator` does not compile, which it does from 3.1 in `spring`.
+- `useDeductionForOneOfInterfaces=true` makes them read such an array or map, and a `oneOf` of objects without a `discriminator`, as a `z.discriminatedUnion()` is. But if an array or map holds a nullable `$ref` to an enum, they then throw on that enum everywhere. In `spring`, `useOneOfInterfaces=false` helps without that cost, but then no union with a `discriminator` is read.
+- Throw on every tuple of several types, such as `z.tuple([z.string(), z.number()])`, which they read from 3.1.
+- `kotlin-spring` leaves out the properties that the schema names when it sends an object that allows others, such as a `z.looseObject()`, from 3.1 too.
+
+#### `swift6`
+
+- Does not compile a union with a map of strings, whole numbers, booleans or anything, or a list of such maps, such as `z.union([z.string(), z.record(z.string(), z.any())])`. From 3.1 it compiles, but the union is an empty struct. An `id` on the map and `--generate-alias-as-model` help.
+- Does not compile an array or map of a named array or map, such as `z.array(Tags)`, where `Tags` is a named array, from 3.1 too, unless you pass `--generate-alias-as-model`.
+- Does not compile an array of a number literal or an enum of numbers, such as `z.array(z.literal(5))`, from 3.1 too.
+- Throws on null in an array of a nullable named union, such as `Pet.nullable()`, where `Pet` is a named `z.discriminatedUnion()`. From 3.1 it does not.
+- Sends a `date`, such as `z.iso.date()`, with a time, from 3.1 too. `useCustomDateWithoutTime=true` helps.
+
+#### `typescript-fetch`
+
+- Does not compile a parameter that is a described or nullable `$ref` to a named array, such as `Tags.nullable()`, where `Tags` is a named array, from 3.1 too.
+- Types an array item or map value that is a nullable named tagged union, such as `z.array(Pet.nullable())`, where `Pet` is a named `z.discriminatedUnion()`, as one object with the fields of every branch, or with a `discriminator` as an empty interface. The values stay as they are. From 3.1 the first is a `Pet | null`.
+- Does not compile a union with a list of a named `oneOf`, such as `z.union([z.string(), z.array(Part)])`, where `Part` is a named `z.discriminatedUnion()`, or a union with a list of an inline one, such as `z.union([z.string(), z.array(z.union([z.string(), z.int()]))])`, also with an object in the inner one. From 3.1 it compiles, but the union is an empty class. `z.union()` in place of the `z.discriminatedUnion()` compiles, and the other clients of OpenAPI Generator that we tried read it as well. The same goes for a list or map of a nullable inline one, such as `z.array(z.discriminatedUnion("type", [Text, Image]).nullable())`, and with `z.union()` the `python` client reads null there too. Nor does it compile a nullable union as the `.catchall()` of an object with properties.
+- Reads a list of lists, or a list with null in it, as `{}` in a union, such as `z.union([z.string(), z.array(z.array(z.number()))])`. From 3.1 it keeps the list, but not in a union with an object.
+- Does not compile an inline union of a date and another type, such as `z.union([z.iso.datetime(), z.number()])`, but does with an object in it. From 3.1 it compiles, but the union is an empty class.
+- Does not compile a query parameter that is an object with other keys, such as `z.looseObject({ a: z.string() })`, from 3.1 too.
+- Does not compile an inline `oneOf` of only integers, such as `z.xor([z.literal(-1), z.int().min(1)])`. From 3.1 it compiles, and so does an `anyOf`, as `z.union()` writes.
+- Does not compile an inline union with a set (`uniqueItems: true`), such as `z.union([z.set(z.string()), z.number()])`, but does with an object in it. From 3.1 it compiles, but the union is an empty class. It compiles without `uniqueItems`.
+- Throws on null as a whole response that is a nullable list of objects, such as `.output(z.array(User).nullable())`, from 3.1 too. An object around the list helps.
+
+#### Several clients
 
 - `python`, and `java` with `native`, throw on every typed oRPC error, as they find both branches to match: only the value of `defined` tells them apart. The oRPC option `errorResponseBodySchema: (errors, status, defaultSchema) => ({ anyOf: defaultSchema().oneOf })` helps in `python`, and `--openapi-normalizer SIMPLIFY_BOOLEAN_ENUM=false` in `java`.
 - `typescript-fetch` reads a union told apart only by `true` or `false` as the first branch whose required fields are there, so `{ ok: false, error }` can lose an optional `error`. From 3.1 it reads the right one. `--openapi-normalizer SIMPLIFY_BOOLEAN_ENUM=false` helps.
@@ -208,133 +322,19 @@ We tried 7.29.
 - `go`, `java` and `rust` do not compile a whole body that is a union of strings, such as `z.union([z.email(), z.literal("")])`. From 3.1 they do.
 - `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response, nor an array or map of it, nor an array of it in a query.
 
-**`csharp`:**
+**A nullable `$ref` to an enum**, as an array item or map value, becomes a class for the `oneOf`. We tried it with a number enum.
 
-- Does not compile a whole response that is a described or nullable `$ref` to a named array or map, such as `Tags.nullable()`, where `Tags` is a named array, from 3.1 too.
-- Does not compile a union with an `enum` in a branch, such as `z.union([z.literal("all"), z.number()])`. An `id` on the enum helps, or `--inline-schema-options RESOLVE_INLINE_ENUMS=true`. But with that option it does not compile a schema that is only null (`z.null()`), and neither do `java` and `python`.
-- Does not compile a union of two arrays or two maps, such as `z.union([z.array(z.string()), z.array(z.number())])`, from 3.1 too.
-- Does not compile a union of two strings, such as `z.union([z.ipv4(), z.ipv6()])` or `z.union([z.file(), z.url()])`, from 3.1 too.
-- Reads an array item or map value that is a nullable named tagged union, such as `z.array(Pet.nullable())`, where `Pet` is a named `z.discriminatedUnion()`, as one class with the fields of every branch, so it rejects all tags but one. With a `discriminator`, which oRPC does not write, it does not compile. From 3.1 it reads the first and compiles both.
-- Does not compile a nullable union as the `.catchall()` of an object with properties. From 3.1 it does.
-- Does not compile `z.float32()`, from 3.1 too, as it writes the limits as a `decimal`.
-- Sends the C# names of an enum in an array or map, such as `Cat` for `"cat"` or `NUMBER_1` for `1`, and throws on a value that is no C# name, such as `"a-b"`. So it does from 3.1.
-- Throws on null in an array or map of numbers, booleans, dates or an enum, such as `z.array(z.number().nullable())`, from 3.1 too.
-- Leaves out the properties that an object does not name, as `z.looseObject()` allows, from 3.1 too.
-- With `httpclient`, `restsharp` or `unityWebRequest`, reads a whole number as null in a union with a number, such as `1` for `z.union([z.string(), z.number()])`, from 3.1 too, and in a tuple such as `z.tuple([z.string(), z.number()])`, which it reads from 3.1. The default library reads both.
-- With `httpclient` or `restsharp`, sends the C# names of a nullable enum of whole numbers, such as `NUMBER_5` for `5` with `z.literal(5).nullable()`, and throws on null where the property is required. From 3.1 it sends `5` for one literal, but text for more. With an `id` on the enum, it sends the numbers from 3.0.
-- With `httpclient` or `restsharp`, does not compile a `default` of a nullable date or UUID, such as `z.uuid().nullable().default("…")`. From 3.1 it does.
+- Rejects every number: `spring`, `kotlin-spring`, `go-gin-server`, `go-echo-server`, `haskell-http-client`, `python-fastapi`, `kotlin`. `typescript-node` and `php` read each as `{}`.
+- Does not compile: `dart`, `csharp` with `httpclient` or `restsharp`, `cpp-restsdk`, `cpp-pistache-server`, `typescript-redux-query`, `dart-dio` with `json_serializable`, `scala-sttp4`, `kotlin` with Gson and `generateOneOfAnyOfWrappers`, and `java` with `useOneOfInterfaces`.
 
-**`dart`:**
+**Null in an array item or map value** that is a nullable `$ref` is left out of a map's type in `swift5`, and up to 7.27 out of the types of the TypeScript clients. `python` rejects null there when the `$ref` is to an enum, and `python-pydantic-v1` rejects every such map. `python` and `go` also throw on null there in a nullable union of types, such as `z.array(z.union([z.string(), z.number()]).nullable())` or Pydantic's `list[str | float | None]`, which they read from 3.1. Writing that `oneOf` as an `anyOf` helps, but costs `typescript-fetch` the type. `java` rejects null as an array item there, also when the `$ref` is to a nullable union, and so it does from 3.1. `go` reads null in an array or map of a nullable `$ref` to an object, an enum, or a union without a `discriminator`, but fails to send it. From 3.1 it sends it.
 
-- Does not compile a `default` on an inline enum or literal, such as `z.enum(["a"]).default("a")`, or on a named string, from 3.1 too. An `id` on the enum helps.
-- Throws on a value of a union of objects, such as a `z.discriminatedUnion()`, that lacks a property another branch requires, from 3.1 too.
-- Throws on null in an array or map of strings, numbers or booleans, such as `z.array(z.string().nullable())`, and leaves it out of an array of objects, from 3.1 too.
-- Does not compile an array of dates or of a named map, from 3.1 too.
+**`format: byte`**, such as `z.base64()`:
 
-**`go`:**
-
-- Does not compile a `default` on a nullable enum, such as `z.enum(["a"]).nullable().default("a")`, or on an object with properties, which fails from 3.1 too. `z.record(z.enum(["a"]), z.string()).default({})` becomes such an object only in 3.0.
-- Does not compile `default: null` on an inline union, such as `z.union([z.string(), z.int()]).nullable().default(null)` or Pydantic's `str | int | None = None` outside FastAPI, which leaves the default out. From 3.1 it does.
-- Does not compile a nullable file or a union with a file, such as `z.file().nullable()` or `z.union([z.file(), z.url()])`. From 3.1 it does, but the file is a string. `z.file().optional()` compiles.
-- Does not compile a union with a list or map of nullable strings, such as `z.union([z.string(), z.array(z.string().nullable())])`, from 3.1 too.
-- Does not compile an array item or map value that is a nullable named union with a `discriminator`, which oRPC does not write. From 3.1 it does. A `type: "object"` on the union helps, but then `typescript-fetch` does not compile it.
-- Does not compile an operation whose whole response is a date, or a list or map of dates, such as oRPC's `.output(z.iso.datetime())`, unless a parameter is a date too. So it does from 3.1. An object with the date in a property compiles.
-- Does not compile two named enums that share a value, from 3.1 too. Pass `enumClassPrefix=true`.
-- Leaves out a required property of any value that is null, such as `z.unknown()`, from 3.1 too. So it does with `z.json()`, which it sends from 3.1.
-- Returns a whole response that is a string, such as oRPC's `.output(z.string())`, as its JSON text with the quotes, and null there as the text `null`, or as `0` for a number, from 3.1 too. An object around the value helps, such as `z.object({ name: z.string().nullable() })`.
-
-**`java`:**
-
-- With `native`, coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`, and a FastAPI validation error with an index in its `loc`, such as `["body", 0]`, throws. `apiClient.setObjectMapper(JSON.getDefault().getMapper())` helps, as that mapper does not coerce, and `jersey3` uses it from the start.
-- With `native`, throws on every value of a `oneOf` of objects that only the names of their properties tell apart, such as `z.xor([z.strictObject({ a: z.string() }), z.strictObject({ b: z.string() })])` or a Rust enum by schemars, from 3.1 too. `failOnUnknownProperties=true` helps, but then a property that the document does not name throws too.
-- Does not compile an `anyOf` with a map in a branch, such as `z.union([z.string(), z.record(z.string(), z.number())])`, with its default library `okhttp-gson`. Most other unions with a map become a `oneOf`, which compiles.
-- With `okhttp-gson`, does not compile an inline `oneOf` of one type, such as `z.xor([z.email(), z.literal("")])`, nor with `native` one of fractions. `z.union()` helps with both.
-- With `okhttp-gson`, does not compile a union with a `date` or `date-time`, such as `z.union([z.iso.datetime(), z.boolean()])`, from 3.1 too. `native` compiles it, but beside a number it reads the number as a date or throws. `z.string()` for the date helps with both.
-- With `okhttp-gson`, does not compile a union with a URL either, such as `z.union([z.url(), z.number()])`, from 3.1 too. `--type-mappings URI=String` helps. Nor does it compile one with a file or a `format: decimal`.
-- With `okhttp-gson`, loses the value of a named union, such as a `z.discriminatedUnion()`, in another union whose class name sorts before its own. So `Order` with `pet: z.union([Pet, z.string()])` sends `{"isNullable":false,"schemaType":"oneOf"}` for a `Pet`, from 3.1 too. In 3.0, `z.array(Pet.nullable())` is such a union as well. A name that sorts first, such as `APet`, helps.
-- With `okhttp-gson`, throws on null in an array of a nullable `$ref`, such as `z.array(User.nullable())`, or of a nullable union. From 3.1 it reads null only where the `$ref` is to an enum.
-- With `okhttp-gson`, throws on a list in a union of two lists or with a list of anything, such as `z.union([z.string(), z.array(z.unknown())])`, from 3.1 too. In that example, it reads a list of only numbers from 3.0.
-- Reads a fraction as a whole number in a union that names a whole number first, such as `2.5` as `2` for `z.union([z.literal(-1), z.number()])`. From 3.1 it reads `2.5`, and so it does from 3.0 with `z.number()` first.
-- With `native` or `jersey3`, rejects null in a tuple with a nullable member.
-- With `resttemplate`, `restclient`, `webclient`, `feign` or `rest-assured`, reads no value of a union of types, such as `z.union([z.string(), z.number()])`, from 3.1 too. All but `feign` also reject all tags of a `z.discriminatedUnion()` but one. From 3.0 they throw on an array or map of a nullable `$ref` to an enum and on a tuple of several types too. `jersey3` reads all of these.
-- With `native`, throws on null as a whole response that is a nullable named union, such as `.output(Pet.nullable())`, from 3.1 too.
-- With `native` or `jersey3`, throws on null in a property that is a nullable named union, such as `Pet.nullable()`, where `Pet` is a named `z.discriminatedUnion()`, from 3.1 too. An array of them reads null, but throws from 3.1.
-- Throws on a string for a `oneOf` of a string and a plain `{ type: "object" }`, from 3.1 too, and with `okhttp-gson` on an object as well. `additionalProperties: true` on the object helps, but `swift6` does not compile that.
-- With `jersey3`, rejects the map in a union with a map of strings, whole numbers, booleans or anything, such as `z.union([z.string(), z.record(z.string(), z.any())])`, which it reads from 3.1.
-- With `native`, does not compile a named string or a record in a query with `style: deepObject`, as oRPC 1.x writes them, from 3.1 too.
-
-**`kotlin`:**
-
-- Sends a number with no `format`, such as `z.number()`, as a string, which `z.number().meta({ format: "double" })` helps, and it rejects every value of a union, such as `z.union([z.string(), z.number()])`. So it does from 3.1. It also rejects every tuple of several types, which it reads from 3.1. With `serializationLibrary=kotlinx_serialization` and `generateOneOfAnyOfWrappers=true` it reads unions, but then does not compile one with a URL, a UUID or a number with no `format`, nor any `z.looseObject()`.
-- With `serializationLibrary=gson` and `generateOneOfAnyOfWrappers=true`, reads such a union and tuple, but does not compile a number literal or a union with a URL, a map or a list of anything, and throws on null for a nullable enum or object, from 3.1 too.
-- With `serializationLibrary=jackson`, sends a number as one and reads enums of numbers. But it leaves out the properties that the schema names when it sends an object that allows others, such as a `z.looseObject()`, from 3.1 too. With `gson`, it throws on every such object.
-- Rejects every value of an enum of numbers, which `z.literal(5)` becomes too. In 3.1 it does so for one with `type: "integer"`, and does not compile Zod's literal.
-- Throws on every value of an object with a file, as Pydantic's `bytes` becomes, in a JSON body, from 3.1 too.
-
-**`php`:**
-
-- Reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one.
-- Throws on an array or map of a described `$ref` to an object or enum, such as `z.array(User.describe("a"))`, from 3.1 only on the map.
-
-**`python`:**
-
-- Matches a property's `pattern` only from the start of the text, so it rejects `a@b` for `z.string().includes("@")`, from 3.1 too. `z.string().regex(/.*@/)` helps.
-- Throws on a list or map of a union of types when it is a branch of another union, such as `z.union([z.string(), z.array(z.union([z.string(), z.number()]))])`, from 3.1 too. It also throws on a tuple of several types as such a branch, but reads that one from 3.1.
-- Reads a list of objects of several kinds when it is a branch of another union, such as `z.union([z.string(), z.array(z.discriminatedUnion("type", [Text, Image]))])`, but sends keys of its own wrapper class, such as `"oneof_schema_1_validator"`, for each object, from 3.1 too.
-
-**`python-fastapi`:**
-
-- Answers 422 to every value of a union of types, such as `z.union([z.string(), z.number()])`, and 500 to a `z.xor()` of objects, from 3.1 too. It also answers 422 to every tuple of several types, which it reads from 3.1.
-- Answers 500 to every array or map of a nullable `$ref` to an object, such as `z.array(User.nullable())`, which it reads from 3.1. Without an `id` on the object, it reads them.
-- Answers 500 to every `z.uuid()`, `z.iso.date()` and `z.iso.datetime()`, as it checks their `pattern` on an object, and imports a class that does not exist for a `z.looseObject()`, from 3.1 too.
-
-**`ruby`:**
-
-- Reads null in an array or map of strings, numbers or booleans, such as `z.array(z.string().nullable())`, as `""`, `0` or `false`, from 3.1 too.
-- Throws on an array or map of a named array or map, such as `z.array(Tags)`, where `Tags` is a named array, from 3.1 too.
-- Rejects a whole number in a union with a number, such as `1` for `z.union([z.string(), z.number()])`, and a list or map of any value in a union, such as `z.union([z.string(), z.array(z.unknown())])`, from 3.1 too. It also leaves a whole number out of a tuple, such as `z.tuple([z.string(), z.number()])`, but keeps it from 3.1.
-- Reads an object with a property that the schema does not name as null, where the schema is a nullable `$ref` in an array or a map. From 3.1 it leaves out only that property, but rejects `z.literal(true)`, which it reads from 3.0.
-
-**`rust`:**
-
-- Does not compile a `oneOf` with an array whose `title` has a space.
-- Does not compile a union with a list of maps, dates, UUIDs, files or anything, such as `z.union([z.string(), z.array(z.any())])`. From 3.1 it compiles, but the union is an empty struct that rejects every value. A `title` on the list helps, such as `z.array(z.any()).meta({ title: "Items" })`.
-- Rejects every value of a string with known values, such as `z.union([z.string(), z.enum(["small", "large"])])`, as of any union of only strings. `z.string().meta({ examples: ["small", "large"] })` helps. `--openapi-normalizer SIMPLIFY_ANYOF_STRING_AND_ENUM_STRING=true` does not, as only the two values of the enum are left.
-- Rejects every value of a number literal or enum in an array or map, such as `z.array(z.literal(5))`, and in a property of one with a fraction, such as `z.literal(1.5)`, from 3.1 too. It reads `z.literal(5)` in a property only from 3.0. `--inline-schema-options RESOLVE_INLINE_ENUMS=true` helps with the array and the map.
-- Rejects null in an array or map, such as `z.array(z.string().nullable())`, from 3.1 too.
-- Throws on null as a whole response, such as `.output(User.nullable())`, from 3.1 too. An object around the value helps, such as `z.object({ user: User.nullable() })`.
-
-**`rust-server`:**
-
-- Writes no code for an array of a described `$ref` to an object or enum, such as `z.array(User.describe("a"))`.
-
-**`spring` and `kotlin-spring`:**
-
-- Read no union of types, such as `z.union([z.string(), z.number()])`, from 3.1 too, and a union of objects only with a `discriminator`, with which `kotlin-spring` does not compile it.
-- Throw on every array or map of a nullable `$ref` to an object, such as `z.array(User.nullable())`, which they read from 3.1. Without an `id` on the object, they read it. An array of a nullable union with a `discriminator` does not compile, which it does from 3.1 in `spring`.
-- `useDeductionForOneOfInterfaces=true` makes them read such an array or map, and a `oneOf` of objects without a `discriminator`, as a `z.discriminatedUnion()` is. But if an array or map holds a nullable `$ref` to an enum, they then throw on that enum everywhere. In `spring`, `useOneOfInterfaces=false` helps without that cost, but then no union with a `discriminator` is read.
-- Throw on every tuple of several types, such as `z.tuple([z.string(), z.number()])`, which they read from 3.1.
-- `kotlin-spring` leaves out the properties that the schema names when it sends an object that allows others, such as a `z.looseObject()`, from 3.1 too.
-
-**`swift6`:**
-
-- Does not compile a union with a map of strings, whole numbers, booleans or anything, or a list of such maps, such as `z.union([z.string(), z.record(z.string(), z.any())])`. From 3.1 it compiles, but the union is an empty struct. An `id` on the map and `--generate-alias-as-model` help.
-- Does not compile an array or map of a named array or map, such as `z.array(Tags)`, where `Tags` is a named array, from 3.1 too, unless you pass `--generate-alias-as-model`.
-- Does not compile an array of a number literal or an enum of numbers, such as `z.array(z.literal(5))`, from 3.1 too.
-- Throws on null in an array of a nullable named union, such as `Pet.nullable()`, where `Pet` is a named `z.discriminatedUnion()`. From 3.1 it does not.
-- Sends a `date`, such as `z.iso.date()`, with a time, from 3.1 too. `useCustomDateWithoutTime=true` helps.
-
-**`typescript-fetch`:**
-
-- Does not compile a parameter that is a described or nullable `$ref` to a named array, such as `Tags.nullable()`, where `Tags` is a named array, from 3.1 too.
-- Types an array item or map value that is a nullable named tagged union, such as `z.array(Pet.nullable())`, where `Pet` is a named `z.discriminatedUnion()`, as one object with the fields of every branch, or with a `discriminator` as an empty interface. The values stay as they are. From 3.1 the first is a `Pet | null`.
-- Does not compile a union with a list of a named `oneOf`, such as `z.union([z.string(), z.array(Part)])`, where `Part` is a named `z.discriminatedUnion()`, or a union with a list of an inline one, such as `z.union([z.string(), z.array(z.union([z.string(), z.int()]))])`, also with an object in the inner one. From 3.1 it compiles, but the union is an empty class. `z.union()` in place of the `z.discriminatedUnion()` compiles, and the other clients of OpenAPI Generator that we tried read it as well. The same goes for a list or map of a nullable inline one, such as `z.array(z.discriminatedUnion("type", [Text, Image]).nullable())`, and with `z.union()` the `python` client reads null there too. Nor does it compile a nullable union as the `.catchall()` of an object with properties.
-- Reads a list of lists, or a list with null in it, as `{}` in a union, such as `z.union([z.string(), z.array(z.array(z.number()))])`. From 3.1 it keeps the list, but not in a union with an object.
-- Does not compile an inline union of a date and another type, such as `z.union([z.iso.datetime(), z.number()])`, but does with an object in it. From 3.1 it compiles, but the union is an empty class.
-- Does not compile a query parameter that is an object with other keys, such as `z.looseObject({ a: z.string() })`, from 3.1 too.
-- Does not compile an inline `oneOf` of only integers, such as `z.xor([z.literal(-1), z.int().min(1)])`. From 3.1 it compiles, and so does an `anyOf`, as `z.union()` writes.
-- Does not compile an inline union with a set (`uniqueItems: true`), such as `z.union([z.set(z.string()), z.number()])`, but does with an object in it. From 3.1 it compiles, but the union is an empty class. It compiles without `uniqueItems`.
-- Throws on null as a whole response that is a nullable list of objects, such as `.output(z.array(User).nullable())`, from 3.1 too. An object around the list helps.
+- `rust` and `spring` do not compile a required nullable one, and `rust-axum` none that is nullable and has a `pattern`.
+- `kotlin` with `kotlinx_serialization` reads it as an array of numbers.
+- `python` types it as `bytes | str`, but fails to send `bytes`. Give it the base64 string.
+- `csharp` does not compile a union with one. From 3.1 it does.
 
 ### openapi-client-axios-typegen 7.8
 
@@ -383,7 +383,7 @@ We tried 7.29.
 
 - The file that its Zod client writes throws on import for a string with three patterns, and for a nullable one with two, such as `z.string().regex(/a/).regex(/b/).nullable()`. From 3.1 it does not. One pattern that checks all of them works.
 - Does not compile a record of literals of two types, such as `z.record(z.string(), z.literal(["a", 1]))`, or of a nullable `$ref` to an enum, such as `z.record(z.string(), Color.nullable())`. From 3.1 it does.
-- Does not compile a form field that is a nullable `$ref` to an array or object, such as `z.object({ tags: Tags.nullable() })` with a named `Tags`. From 3.1 it does.
+- Does not compile a form field that is a nullable `$ref` to an array or object, such as `z.object({ tags: Tags.nullable() })` with a named `Tags`, a described `$ref` to an array or a nullable string, or a list of described `$ref`s to a number or boolean. From 3.1 it does.
 - Its `fetch` client sends a nullable array in a query, such as FastAPI's `tags: list[str] | None`, as `tags=a,b`, not `tags=a&tags=b`. From 3.1 it repeats the name, unless null is in a `type` list.
 
 ### progenitor 0.17 (3.0 only)
