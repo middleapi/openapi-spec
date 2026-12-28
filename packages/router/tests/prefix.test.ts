@@ -136,6 +136,7 @@ describe('createPrefixMatcher', () => {
       '/cafe': false,
       '/caf%E9': false,
     })
+    expectPrefix('/caf%C3%A9/%ZZ', { '/café/%ZZ': true, '/café/x': false })
     expectPrefix('/%7Bid%7D', {
       '/{id}': true,
       '/%7bid%7d/x': true,

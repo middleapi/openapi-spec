@@ -39,6 +39,7 @@ describe('percent-encoding', () => {
       '/a/long/static/path/x%2fy': ['/a/long/static/path/x%2Fy'],
       '/a/long/1/path/é2é': ['/a/long/{b}/path/%C3%A9{c}%C3%A9', { b: '1', c: '2' }],
       '/a/long/catch-all/path/a%20b': ['/a/long/{+rest}', { rest: 'catch-all/path/a b' }],
+      '/a/long/a%20b/%2525': ['/a/long/{+rest}', { rest: 'a b/%25' }],
       '/a/long/x%2Fy/path/a%20b': ['/a/long/{+rest}', { rest: 'x/y/path/a b' }],
       [`/a/long${'/a%20b'.repeat(100)}`]: [
         '/a/long/{+rest}',

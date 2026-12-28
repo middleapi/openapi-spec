@@ -114,6 +114,8 @@ describe('Router', () => {
         '///': undefined,
         '////': undefined,
         '/a/1//': undefined,
+        '/a/%31//': undefined,
+        '//p%69ng': undefined,
         '/b/1//': undefined,
         // an encoded slash is not a trailing slash
         '/a/1%2F': ['/a/{x}', { x: '1/' }],
@@ -144,7 +146,7 @@ describe('Router', () => {
     })
 
     it('matches empty segments before, between, and after params', () => {
-      expectMatches(routerOf('/a//{x}', '/{a}//{b}', '/c/{x}//', '/d/{+x}//b'), {
+      expectMatches(routerOf('/a//{x}', '/{a}//{b}', '/c/{x}//', '/d/{+x}//b', '/e//{+x}'), {
         '/a//1': ['/a//{x}', { x: '1' }],
         '/a/1': undefined,
         '/a///1': undefined,
@@ -156,6 +158,8 @@ describe('Router', () => {
         '/c/1/': undefined,
         '/d/1/2//b': ['/d/{+x}//b', { x: '1/2' }],
         '/d/1/2/b': undefined,
+        '/e//1/2': ['/e//{+x}', { x: '1/2' }],
+        '/e/1/2': undefined,
       })
     })
   })
@@ -280,6 +284,17 @@ describe('Router', () => {
         '/a/1/c/x2/3/f/4': undefined,
         '/a/1/c/v2//f/4': undefined,
         '/a/1/c/v2/3/x/4': undefined,
+      })
+    })
+
+    it('reads each param around it by itself', () => {
+      const path = '/{a}/{b}/{+path}/v{n}.json/{id}'
+
+      expectMatches(routerOf(path), {
+        '/%20a/b%20//c//d/e/v1.json/%C3%A9/': [
+          path,
+          { a: ' a', b: 'b ', path: '/c//d/e', n: '1', id: 'é' },
+        ],
       })
     })
 
