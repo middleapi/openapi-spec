@@ -260,7 +260,8 @@ function finishParameter(out: Record<string, unknown>, parameter: Record<string,
     // 3.2 sends such a value as written, where the `form` or `simple` style
     // 3.1 falls back to percent-decodes it, so the schema would read another
     // string. Neither version percent-encodes a header.
-    out.schema = {}
+    const { schema } = parameter
+    out.schema = isRecord(schema) && schema.type === 'string' ? { type: 'string' } : {}
   }
 }
 
