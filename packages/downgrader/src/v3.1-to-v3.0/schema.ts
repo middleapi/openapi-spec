@@ -18,6 +18,7 @@ import { enumNames } from './enums'
 import {
   acceptsAll,
   COMMON_KEYWORDS,
+  holds,
   includesJson,
   isAnnotatedOnly,
   isAnnotation,
@@ -424,13 +425,19 @@ function finishBound(
   }
 }
 
-// 3.0 allows no other keywords, so unknown ones become extensions.
-function extendUnknown(out: Record<string, unknown>): void {
+// 3.0 allows no other keywords, so unknown ones become extensions, but for one
+// that holds a `$ref` to a replaced part, such as another schema of the group that
+// it is in. The `$ref` would dangle, where swagger-parser and oazapfts stop.
+function extendUnknown(out: Record<string, unknown>, ctx: Context): void {
   const keys = Object.keys(out)
   for (let index = 0; index < keys.length; index++) {
     const key = keys[index]!
     if (!V30_SCHEMA_KEYWORDS.has(key) && !key.startsWith('x-')) {
-      if (!Object.hasOwn(out, `x-${key}`)) {
+      const isLeftOut = holds(out[key], (part) => {
+        const ref = getRef(part)
+        return ref !== undefined && isInlined(ref, ctx)
+      })
+      if (!isLeftOut && !Object.hasOwn(out, `x-${key}`)) {
         out[`x-${key}`] = out[key]
       }
       delete out[key]
@@ -506,7 +513,7 @@ function finishRare(
     // A `format` that only repeats the encoding, as Zod writes, gives way.
     out.format = format
   }
-  extendUnknown(out)
+  extendUnknown(out, ctx)
   return loose
 }
 
