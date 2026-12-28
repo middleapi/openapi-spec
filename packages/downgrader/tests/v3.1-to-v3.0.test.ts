@@ -5886,6 +5886,11 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(convertUse({ anyOf: [text, cat] }, { oneOf: [ref, dog] })).toEqual({
         oneOf: [text, cat, dog],
       })
+      // An object can be an `allOf`, as Zod writes an intersection.
+      const both = { allOf: [cat, dog] }
+      expect(convertUse({ anyOf: [text, both] }, { anyOf: [ref, number] })).toEqual({
+        oneOf: [text, both, number],
+      })
       // Null comes last, and an integer is a number.
       const primitive = { type: ['boolean', 'integer', 'null', 'number', 'string'] }
       expect(convertUse(primitive, { anyOf: [ref, cat] })).toEqual({
@@ -6758,6 +6763,7 @@ describe('downgradeSchemaV31ToV30', () => {
 
   it('drops a nullable type that only repeats those of the union beside it, as SmallRye writes it', () => {
     const user = { $ref: '#/components/schemas/User' }
+    const loop = { $ref: '#/components/schemas/Loop' }
     const none = { type: 'null' }
     const onlyNull = { type: 'boolean', nullable: true, enum: [null] }
     expect(
@@ -6773,6 +6779,10 @@ describe('downgradeSchemaV31ToV30', () => {
             Beside: { type: ['object', 'null'], minProperties: 1, anyOf: [user, none] },
             Other: { type: ['string', 'null'], anyOf: [user, none] },
             Untyped: { type: ['string', 'null'], anyOf: [{ minLength: 1 }, none] },
+            // A loop of `$ref`s has no type to repeat.
+            Loop: { $ref: '#/components/schemas/Back' },
+            Back: loop,
+            Looped: { type: ['object', 'null'], anyOf: [loop] },
           } as any,
         },
       }).components?.schemas,
@@ -6793,6 +6803,9 @@ describe('downgradeSchemaV31ToV30', () => {
         nullable: true,
         oneOf: [{ type: 'string', minLength: 1 }, onlyNull],
       },
+      Loop: { $ref: '#/components/schemas/Back' },
+      Back: loop,
+      Looped: { type: 'object', nullable: true, anyOf: [loop] },
     })
   })
 

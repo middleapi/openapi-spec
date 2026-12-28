@@ -192,7 +192,10 @@ describe('downgradeSpecV32ToV31', () => {
           '/a': {
             parameters: [{ $ref: '#/components/parameters/Alias' }, { in: 'query', name: 'kept' }],
             get: {
-              parameters: [{ in: 'querystring', name: 'q', content: { 'text/plain': {} } }],
+              parameters: [
+                { in: 'querystring', name: 'q', content: { 'text/plain': {} } },
+                { $ref: '#/components/parameters/Kept' },
+              ],
               responses: {},
             },
           },
@@ -206,7 +209,7 @@ describe('downgradeSpecV32ToV31', () => {
         },
       })
       expect(out.paths?.['/a']?.parameters).toEqual([{ in: 'query', name: 'kept' }])
-      expect(out.paths?.['/a']?.get?.parameters).toEqual([])
+      expect(out.paths?.['/a']?.get?.parameters).toEqual([{ $ref: '#/components/parameters/Kept' }])
       expect(out.components?.parameters).toEqual({ Kept: { in: 'query', name: 'k' } })
     })
 
@@ -246,6 +249,7 @@ describe('downgradeSpecV32ToV31', () => {
           { in: 'cookie', name: 'session', style: 'cookie', schema: id, example: 'a%3D' },
           { in: 'cookie', name: 'pref', allowReserved: true, schema: id },
           { in: 'path', name: 'p', required: true, allowReserved: true, schema: id },
+          { in: 'path', name: 'q', required: true, allowReserved: false, schema: id },
           // Neither version percent-encodes a header.
           { in: 'header', name: 'X-Id', allowReserved: true, schema: id },
         ],
@@ -254,6 +258,7 @@ describe('downgradeSpecV32ToV31', () => {
         { in: 'cookie', name: 'session', schema: {}, example: 'a%3D' },
         { in: 'cookie', name: 'pref', schema: {} },
         { in: 'path', name: 'p', required: true, schema: {} },
+        { in: 'path', name: 'q', required: true, schema: id },
         { in: 'header', name: 'X-Id', schema: id },
       ])
     })
