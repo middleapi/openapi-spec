@@ -184,28 +184,31 @@ function joinUnions(out: Record<string, unknown>): unknown[] {
 // The branches of a `oneOf`, where another `oneOf`, as Zod nests one
 // `z.discriminatedUnion()` in another, gives way to its own branches if no value
 // matches two of them. OpenAPI Generator's TypeScript client does not compile
-// one inside another.
+// one inside another. If a value could match two of them in 3.0 only, the inner
+// one got looser, so the outer one is an `anyOf` by now.
 function joinOneOfs(out: Record<string, unknown>, ctx: Context): unknown[] {
-  return joinNested(out, out.oneOf as unknown[], (branch) =>
-    isRecord(branch) && Array.isArray(branch.oneOf) && isDisjoint(branch.oneOf, ctx)
-      ? 'oneOf'
-      : undefined,
+  return joinNested(
+    out,
+    out.oneOf as unknown[],
+    () => 'oneOf',
+    (inner) => isDisjoint(inner, ctx),
   )
 }
 
 // The branches of a union, where one that adds nothing else to the union at
-// `keyOf` it gives way to the branches of that.
+// `keyOf` it gives way to the branches of that, if they pass `mayJoin`.
 function joinNested(
   out: Record<string, unknown>,
   branches: unknown[],
-  keyOf: (branch: unknown) => 'anyOf' | 'oneOf' | undefined,
+  keyOf: (branch: unknown) => 'anyOf' | 'oneOf',
+  mayJoin: (inner: unknown[]) => boolean = () => true,
 ): unknown[] {
   return branches.flatMap((branch) => {
     const name = keyOf(branch)
-    return name !== undefined &&
-      isRecord(branch) &&
+    return isRecord(branch) &&
       Array.isArray(branch[name]) &&
-      hasOnly(branch, (key) => key === name || repeats(out, branch, key))
+      hasOnly(branch, (key) => key === name || repeats(out, branch, key)) &&
+      mayJoin(branch[name])
       ? branch[name]
       : [branch]
   })
