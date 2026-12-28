@@ -39,6 +39,7 @@ describe('percent-encoding', () => {
       '/a/long/static/path/x%2fy': ['/a/long/static/path/x%2Fy'],
       '/a/long/1/path/é2é': ['/a/long/{b}/path/%C3%A9{c}%C3%A9', { b: '1', c: '2' }],
       '/a/long/catch-all/path/a%20b': ['/a/long/{+rest}', { rest: 'catch-all/path/a b' }],
+      '/a/long/a%20b/%2525': ['/a/long/{+rest}', { rest: 'a b/%25' }],
       '/a/long/x%2Fy/path/a%20b': ['/a/long/{+rest}', { rest: 'x/y/path/a b' }],
       [`/a/long${'/a%20b'.repeat(100)}`]: [
         '/a/long/{+rest}',
@@ -59,12 +60,13 @@ describe('percent-encoding', () => {
       '/v/caf%E9': ['/v/{value}', { value: 'caf%E9' }],
       '/v/%C3': ['/v/{value}', { value: '%C3' }],
       // the segments of a catch-all param decode one by one
+      '/files/a%20b/%ZZ/c%20d': ['/files/{+path}', { path: 'a b/%ZZ/c d' }],
       '/files/a%20b/%ZZ/c%2Fd': ['/files/{+path}', { path: 'a b/%ZZ/c/d' }],
     })
   })
 
   it('matches malformed escapes as literal text, in routes and requests', () => {
-    const router = routerOf('/a%25b', '/c%ZZ', '/caf%E9')
+    const router = routerOf('/a%25b', '/c%ZZ', '/caf%E9', '/caf%C3%A9/%ZZ')
 
     expectMatches(router, {
       '/a%25b': ['/a%25b'],
@@ -72,6 +74,7 @@ describe('percent-encoding', () => {
       '/c%ZZ': ['/c%ZZ'],
       '/c%25ZZ': ['/c%ZZ'],
       '/caf%E9': ['/caf%E9'],
+      '/café/%ZZ': ['/caf%C3%A9/%ZZ'],
       '/café': undefined,
       '/caf%C3%A9': undefined,
       '/ab': undefined,
