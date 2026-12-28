@@ -126,7 +126,7 @@ export const TYPE_KEYWORDS = new Map([
 export const MOVED_KEYWORDS = new Set(['enum', ...TYPE_KEYWORDS.values()].flat())
 
 // What a member of an `allOf` can hold for `joinChecks`, besides annotations. Null passes each.
-const CHECKS = new Set([
+export const CHECKS = new Set([
   ...NUMBER_KEYWORDS,
   'format',
   'maxItems',

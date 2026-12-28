@@ -1,5 +1,6 @@
 import { getRef, isRecord } from '../shared'
 import {
+  CHECKS,
   hasOnly,
   hasTypeOf,
   isAnnotatedOnly,
@@ -75,9 +76,11 @@ export function addAnyOf(out: Record<string, unknown>, variants: unknown[]): voi
 
 // A union or an `allOf` of one schema gives way to it when only annotations sit
 // beside it, keywords that it repeats, or a `type` or `format` that it lacks.
-// An annotation there describes the whole, so it wins. NSwag and oapi-codegen
-// otherwise write a class around the schema, and Kiota gives several such
-// schemas the same class or loses the properties.
+// Beside a union also other limits, as Litestar writes an optional field
+// `Annotated[str, Meta(max_length=5)] | UnsetType`. `joinChecks` joins those of
+// an `allOf`. An annotation there describes the whole, so it wins. NSwag and
+// oapi-codegen otherwise write a class around the schema, and Kiota gives
+// several such schemas the same class or loses the properties.
 export function unwrap(out: Record<string, unknown>, key: 'allOf' | 'anyOf' | 'oneOf'): void {
   const [member] = out[key] as unknown[]
   if (
@@ -91,7 +94,8 @@ export function unwrap(out: Record<string, unknown>, key: 'allOf' | 'anyOf' | 'o
         name === key ||
         isAnnotation(name) ||
         repeats(member, out, name) ||
-        ((name === 'type' || name === 'format') && member[name] === undefined),
+        ((name === 'type' || name === 'format' || (key !== 'allOf' && CHECKS.has(name))) &&
+          member[name] === undefined),
     )
   ) {
     delete out[key]
