@@ -923,11 +923,19 @@ describe('downgradeSchemaV31ToV30', () => {
       allOf: [ref],
       description: 'd',
     })
-    // A lone branch stays in the `anyOf` beside keywords that are not annotations.
-    expect(downgradeSchemaV31ToV30({ ...file, minLength: 1 })).toEqual({
-      anyOf: [binary],
-      minLength: 1,
-    })
+    // A lone branch takes the limits beside it, as Litestar writes for an optional
+    // field, but not another value of one it has.
+    expect(downgradeSchemaV31ToV30({ ...file, minLength: 1 })).toEqual({ ...binary, minLength: 1 })
+    expect(
+      downgradeSchemaV31ToV30({
+        oneOf: [{ type: 'array', items: { type: 'integer' }, maxItems: 3 }],
+        minItems: 1,
+        maxItems: 3,
+      }),
+    ).toEqual({ type: 'array', items: { type: 'integer' }, minItems: 1, maxItems: 3 })
+    expect(
+      downgradeSchemaV31ToV30({ oneOf: [{ type: 'array', maxItems: 3 }], maxItems: 2 }),
+    ).toEqual({ oneOf: [{ type: 'array', items: {}, maxItems: 3 }], maxItems: 2 })
     const described = { type: 'string', description: 'b' } as const
     expect(downgradeSchemaV31ToV30({ anyOf: [described, described], description: 'a' })).toEqual({
       type: 'string',

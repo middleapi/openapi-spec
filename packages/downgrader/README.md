@@ -277,7 +277,7 @@ Unions that become another schema:
 - Literals of one type become one `enum`. Beside other branches, there is one `enum` per type.
 - So do literals and enums of one type with annotations, as Discord documents an enum, but not beside other branches. A `description` moves to `x-enum-descriptions`, once for each value, and the titles to `x-enum-varnames`. Titles that cannot name a value in code, such as `Very low`, stand in for missing descriptions. Other annotations, such as `default` and `deprecated`, are removed.
 - An empty union, as Discord writes an enum with no known values, is removed. 3.1 forbids it.
-- A union of one branch, or an `allOf` of one schema, gives way to that schema when only annotations, a `type` or `format` that it lacks, or keywords that it repeats sit beside it. An annotation beside it wins. A `$ref` stays in an `allOf`.
+- A union of one branch, or an `allOf` of one schema, gives way to that schema when only annotations, a `type` or `format` that it lacks, or keywords that it repeats sit beside it. Limits that it lacks join it too, such as `{ oneOf: [{ type: "string" }], maxLength: 5 }`, which Litestar writes for an optional field. An annotation beside it wins. A `$ref` stays in an `allOf`.
 - A union that accepts any value is removed, such as one of all six types or `z.json()`. So is one with a branch that held only `contentMediaType`, or whose branches all hold only `format`, as Zod 3 writes an IP address.
 
 Its branches:
