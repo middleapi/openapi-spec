@@ -5473,6 +5473,16 @@ describe('downgradeSchemaV31ToV30', () => {
               C: { type: 'array', items: described('User') },
               D: { type: 'object', properties: { tags: described('Tags') } },
               E: { type: 'array', items: { ...bare('Tags'), nullable: true } },
+              Names: { type: ['array', 'null'], items: { type: 'string' } },
+              Meta: { type: 'object', additionalProperties: true },
+              F: { type: 'array', items: described('Names') },
+              G: { type: 'array', items: described('Meta') },
+              // Inlined, so nothing stands around it.
+              H: {
+                type: 'array',
+                items: { $ref: '#/components/schemas/H/$defs/Row', description: 'a' },
+                $defs: { Row: { type: 'array', items: { type: 'string' } } },
+              },
             },
           },
         }).components?.schemas,
@@ -5485,6 +5495,14 @@ describe('downgradeSchemaV31ToV30', () => {
         E: {
           type: 'array',
           items: { oneOf: [bare('Tags'), { type: 'boolean', nullable: true, enum: [null] }] },
+        },
+        Names: { type: 'array', nullable: true, items: { type: 'string' } },
+        Meta: { type: 'object', additionalProperties: true },
+        F: { type: 'array', items: bare('Names') },
+        G: { type: 'array', items: bare('Meta') },
+        H: {
+          type: 'array',
+          items: { description: 'a', type: 'array', items: { type: 'string' } },
         },
       })
     })
