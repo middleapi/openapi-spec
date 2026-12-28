@@ -204,11 +204,13 @@ We tried 7.29.
 - `csharp` does not compile a `date` or `date-time` with a `pattern`, as Zod writes `z.iso.date()` and `z.iso.datetime()`, `php` rejects every value of one, and `ruby` throws on one, from 3.1 too.
 - `csharp`, `php`, `python`, `kotlin` and `dart` fail on an array or map of arrays of an enum, such as `z.record(z.string(), z.array(z.enum(["a"])))`, and `kotlin` and `dart` on a map of an enum. With an `id` on the enum, `csharp`, `php` and `kotlin` read it.
 - `php` and `python` reject null in an array or map of an inline nullable enum, such as `z.array(z.enum(["a"]).nullable())`, from 3.1 too. `--inline-schema-options RESOLVE_INLINE_ENUMS=true` helps with an array in `python`, but not in a document with a schema that is only null.
-- `rust` and `go` do not compile an array item or map value that is a described `$ref` to an array or map, such as `z.array(Tags.describe("a"))`, where `Tags` is a named array. `kotlin` does not compile the map value. `java` compiles neither an array nor a map of a described `$ref` to a named `z.int()`. In 3.1, only the map value fails.
+- `java` compiles neither an array nor a map of a described `$ref` to a named `z.int()`. In 3.1, only the map value fails.
+- `go`, `java` and `rust` do not compile a whole body that is a union of strings, such as `z.union([z.email(), z.literal("")])`. From 3.1 they do.
 - `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response, nor an array or map of it, nor an array of it in a query.
 
 **`csharp`:**
 
+- Does not compile a whole response that is a described or nullable `$ref` to a named array or map, such as `Tags.nullable()`, where `Tags` is a named array, from 3.1 too.
 - Does not compile a union with an `enum` in a branch, such as `z.union([z.literal("all"), z.number()])`. An `id` on the enum helps, or `--inline-schema-options RESOLVE_INLINE_ENUMS=true`. But with that option it does not compile a schema that is only null (`z.null()`), and neither do `java` and `python`.
 - Does not compile a union of two arrays or two maps, such as `z.union([z.array(z.string()), z.array(z.number())])`, from 3.1 too.
 - Does not compile a union of two strings, such as `z.union([z.ipv4(), z.ipv6()])` or `z.union([z.file(), z.url()])`, from 3.1 too.
@@ -324,7 +326,7 @@ We tried 7.29.
 
 **`typescript-fetch`:**
 
-- Does not compile an array item or map value that is a described `$ref` to an array. It reads one in a property.
+- Does not compile a parameter that is a described or nullable `$ref` to a named array, such as `Tags.nullable()`, where `Tags` is a named array, from 3.1 too.
 - Types an array item or map value that is a nullable named tagged union, such as `z.array(Pet.nullable())`, where `Pet` is a named `z.discriminatedUnion()`, as one object with the fields of every branch, or with a `discriminator` as an empty interface. The values stay as they are. From 3.1 the first is a `Pet | null`.
 - Does not compile a union with a list of a named `oneOf`, such as `z.union([z.string(), z.array(Part)])`, where `Part` is a named `z.discriminatedUnion()`, or a union with a list of an inline one, such as `z.union([z.string(), z.array(z.union([z.string(), z.int()]))])`, also with an object in the inner one. From 3.1 it compiles, but the union is an empty class. `z.union()` in place of the `z.discriminatedUnion()` compiles, and the other clients of OpenAPI Generator that we tried read it as well. The same goes for a list or map of a nullable inline one, such as `z.array(z.discriminatedUnion("type", [Text, Image]).nullable())`, and with `z.union()` the `python` client reads null there too. Nor does it compile a nullable union as the `.catchall()` of an object with properties.
 - Reads a list of lists, or a list with null in it, as `{}` in a union, such as `z.union([z.string(), z.array(z.array(z.number()))])`. From 3.1 it keeps the list, but not in a union with an object.
