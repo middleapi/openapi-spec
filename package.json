@@ -11,7 +11,7 @@
     "repo:fix": "sherif --fix",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "bench": "vitest bench --run",
+    "bench": "pnpm --filter @openapi-spec/downgrader run prepack && vitest bench --run",
     "sync:sponsors": "node scripts/sync-sponsors.ts && oxfmt '**/README.md'"
   },
   "devDependencies": {
