@@ -1523,6 +1523,16 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgradeSchemaV31ToV30(Pet as never)).toEqual(converted('#'))
     })
 
+    it('reads # as the component around it', () => {
+      const tree = (ref: string) => ({
+        type: 'object' as const,
+        properties: { children: { type: 'array' as const, items: { $ref: ref } } },
+      })
+      expect(convert({ components: { schemas: { Tree: tree('#') } } }).components).toEqual({
+        schemas: { Tree: tree('#/components/schemas/Tree') },
+      })
+    })
+
     it.each(['$defs', 'definitions'])('reads #/%s/… as those of the component around it', (key) => {
       const schemas = {
         User: {

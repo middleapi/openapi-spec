@@ -248,6 +248,25 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('keeps every branch of a named union in a pair with null when its first is a union', () => {
+    const first: OpenAPIV3_1.SchemaObject = { oneOf: [{ type: 'string' }, { type: 'integer' }] }
+    const pet = { type: 'object', properties: { name: { type: 'string' } } } as const
+    const user = { $ref: '#/components/schemas/User' }
+    const none = { type: 'null' } as const
+    const schemas = convert({
+      components: {
+        schemas: {
+          User: pet,
+          Value: { anyOf: [{ anyOf: [first, pet, user, none] }, none] },
+          Values: { type: 'array', items: { $ref: '#/components/schemas/Value' } },
+        },
+      },
+    }).components?.schemas
+    expect(schemas?.Value).toEqual({
+      anyOf: [first, pet, user, { type: 'boolean', nullable: true, enum: [null] }],
+    })
+  })
+
   it('keeps a pair of null and a union whose type rejects its null', () => {
     const none: OpenAPIV3_1.SchemaObject = { type: 'null' }
     const inner: OpenAPIV3_1.SchemaObject = { type: 'object', anyOf: [{ minProperties: 1 }, none] }
