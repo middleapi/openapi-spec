@@ -55,6 +55,14 @@ describe('priority', () => {
     })
   })
 
+  it('falls back from a literal to a catch-all param at the same segment', () => {
+    expectMatches(routerOf('/users/{id}', '/{+path}'), {
+      '/users/1': ['/users/{id}', { id: '1' }],
+      '/users': ['/{+path}', { path: 'users' }],
+      '/users/1/posts': ['/{+path}', { path: 'users/1/posts' }],
+    })
+  })
+
   it('falls back from a param to a catch-all param at the same segment', () => {
     const router = routerOf('/f/{+p}/raw', '/f/{name}/{v}', '/a/{x}/b', '/a/{+r}')
 
