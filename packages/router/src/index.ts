@@ -482,7 +482,8 @@ function matchesCatchAll<T>(
   const [param] = patterns
   return last === index
     ? matchesPattern(param, segments[index]!)
-    : segments[last]!.endsWith(param.after) && segments[index]!.lastIndexOf(param.before, 0) === 0
+    : segments[last]!.endsWith(param.after) &&
+        (!param.before || segments[index]!.lastIndexOf(param.before, 0) === 0)
 }
 
 /** Reads the value of each param of a route that matched. */
