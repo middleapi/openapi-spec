@@ -494,7 +494,8 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(convert({ components: { schemas: { Cycle } } }).components?.schemas).toEqual({
         Cycle: { type: 'array', items: {}, readOnly: true },
       })
-      // Nor does such a property tell branches apart as a required tag.
+      // Such a tag still tells branches apart where both require it, since 3.1
+      // rejects a value without it.
       const tagged = (kind: string, more: object = {}): OpenAPIV3_1.SchemaObject => ({
         type: 'object',
         properties: { kind: { const: kind, ...more } },
@@ -505,16 +506,18 @@ describe('downgradeSchemaV31ToV30', () => {
         properties: { kind: { type: 'string', enum: [kind], ...more } },
         required: ['kind'],
       })
-      // A request without either tag matches both.
       const readOnly = { readOnly: true }
-      expect(
-        downgradeSchemaV31ToV30({ oneOf: [tagged('a', readOnly), tagged('b', readOnly)] }),
-      ).toEqual({ anyOf: [tagged30('a', readOnly), tagged30('b', readOnly)] })
-      // A response without either writeOnly tag matches both too.
       const writeOnly = { writeOnly: true }
-      expect(
-        downgradeSchemaV31ToV30({ oneOf: [tagged('a', writeOnly), tagged('b', writeOnly)] }),
-      ).toEqual({ anyOf: [tagged30('a', writeOnly), tagged30('b', writeOnly)] })
+      for (const [first, second] of [
+        [readOnly, readOnly],
+        [writeOnly, writeOnly],
+        [readOnly, writeOnly],
+        [readOnly, {}],
+      ]) {
+        expect(
+          downgradeSchemaV31ToV30({ oneOf: [tagged('a', first), tagged('b', second)] }),
+        ).toEqual({ oneOf: [tagged30('a', first), tagged30('b', second)] })
+      }
       // Also through a $ref to the readOnly tag.
       const byRef = (kind: string): OpenAPIV3_1.SchemaObject => ({
         type: 'object',
@@ -531,10 +534,15 @@ describe('downgradeSchemaV31ToV30', () => {
             },
           },
         }).components?.schemas?.Union,
-      ).toEqual({ anyOf: [byRef('A'), byRef('B')] })
-      // One required both ways still tells them apart.
-      expect(downgradeSchemaV31ToV30({ oneOf: [tagged('a', readOnly), tagged('b')] })).toEqual({
-        oneOf: [tagged30('a', readOnly), tagged30('b')],
+      ).toEqual({ oneOf: [byRef('A'), byRef('B')] })
+      // 3.1 accepts a value without the tag where only one requires it, and a
+      // request without it matches both in 3.0.
+      const untagged: OpenAPIV3_1.SchemaObject = {
+        type: 'object',
+        properties: { kind: { type: 'string', enum: ['b'] } },
+      }
+      expect(downgradeSchemaV31ToV30({ oneOf: [tagged('a', readOnly), untagged] })).toEqual({
+        anyOf: [tagged30('a', readOnly), untagged],
       })
       // A cycle of $refs, which never reaches a schema, holds neither keyword.
       const loop: OpenAPIV3_1.SchemaObject = {

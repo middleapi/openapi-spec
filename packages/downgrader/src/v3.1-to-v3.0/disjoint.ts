@@ -6,29 +6,34 @@ import { follow } from './nulls'
 import { getAnnotatedRef } from './references'
 
 // What 3.0 keeps of a schema however loose the rest of it becomes: its type,
-// the properties that an object requires, all that a closed one allows, and the
-// values, each a string, number, boolean or null, of a `const` or an `enum`
-// that it holds a property to, also through a `$ref` beside only annotations,
-// as Zod writes a literal with its own id. Null matches a `nullable` schema,
-// even with an `enum`, as some read it, so such a schema or property keeps
-// nothing, nor does a property whose `type` names null, which becomes `nullable`.
+// the properties that an object requires, in both directions or in one only,
+// all that a closed one allows, and the values, each a string, number, boolean
+// or null, of a `const` or an `enum` that it holds a property to, also through
+// a `$ref` beside only annotations, as Zod writes a literal with its own id.
+// Null matches a `nullable` schema, even with an `enum`, as some read it, so
+// such a schema or property keeps nothing, nor does a property whose `type`
+// names null, which becomes `nullable`.
 interface Tags {
   readonly type: unknown
   readonly values: Map<string, unknown[]>
   readonly required: string[]
+  readonly oneWay: string[]
   readonly closedTo?: string[] | undefined
 }
 
 function tagsOf(schema: Record<string, unknown>, ctx: Context): Tags {
   const values: Tags['values'] = new Map()
   if (schema.nullable === true) {
-    return { type: undefined, values, required: [] }
+    return { type: undefined, values, required: [], oneWay: [] }
   }
   const properties = isRecord(schema.properties) ? schema.properties : {}
-  const required: string[] =
-    schema.type === 'object' && Array.isArray(schema.required)
-      ? schema.required.filter((name) => !isOneWay(properties[name as string], ctx))
-      : []
+  const required: string[] = []
+  const oneWay: string[] = []
+  if (schema.type === 'object' && Array.isArray(schema.required)) {
+    for (const name of schema.required as string[]) {
+      ;(isOneWay(properties[name], ctx) ? oneWay : required).push(name)
+    }
+  }
   for (const name of Object.keys(properties)) {
     const value = properties[name]
     const property = getAnnotatedRef(value, ctx) === undefined ? value : follow(value, ctx)
@@ -47,6 +52,7 @@ function tagsOf(schema: Record<string, unknown>, ctx: Context): Tags {
     type: schema.type,
     values,
     required,
+    oneWay,
     closedTo: isClosed ? Object.keys(properties) : undefined,
   }
 }
@@ -86,10 +92,12 @@ export function isOneWay(value: unknown, ctx: Context): boolean {
   return partsOf(value, ctx).some((part) => part.readOnly === true || part.writeOnly === true)
 }
 
-// Whether no value matches both: they have different types, other than an
-// integer and a number, or one requires a property that the other holds to
-// other values, as OpenAI, Zod and oRPC write a tagged union, or does not
-// allow, as schemars writes an enum of Rust.
+// Whether no value that 3.1 accepts matches both: they have different types,
+// other than an integer and a number, or one requires a property that the other
+// holds to other values, as OpenAI, Zod and oRPC write a tagged union, or does
+// not allow, as schemars writes an enum of Rust. Where both require such a tag
+// in one direction only, a value without it matches both in 3.0, but it matched
+// neither in 3.1.
 function isApart(a: Tags, b: Tags): boolean {
   if (typeof a.type === 'string' && typeof b.type === 'string' && a.type !== b.type) {
     return ![a.type, b.type].every((type) => type === 'integer' || type === 'number')
@@ -101,7 +109,9 @@ function isApart(a: Tags, b: Tags): boolean {
     const others = b.values.get(name)
     if (
       others !== undefined &&
-      (a.required.includes(name) || b.required.includes(name)) &&
+      (a.required.includes(name) ||
+        b.required.includes(name) ||
+        (a.oneWay.includes(name) && b.oneWay.includes(name))) &&
       values.every((value) => !others.includes(value))
     ) {
       return true
@@ -154,7 +164,8 @@ export function mapTags(out: Record<string, unknown>, branches: unknown, ctx: Co
   }
 }
 
-// Whether no value matches two of the branches, however loose they become.
+// Whether no value that one of the branches accepts in 3.1 matches another,
+// however loose they become.
 export function isDisjoint(branches: unknown[], ctx: Context): boolean {
   const tags = branches.map((branch) => partTags(branch, ctx))
   return tags.every((parts, index) =>
