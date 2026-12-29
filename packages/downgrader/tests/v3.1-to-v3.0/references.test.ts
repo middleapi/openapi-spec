@@ -1125,7 +1125,7 @@ describe('downgradeSchemaV31ToV30', () => {
       }
       expect(convertUses(mixed, { list: { type: 'array', items: nullable } })).toHaveProperty(
         'list.items',
-        pair,
+        { anyOf: pair.oneOf },
       )
       // The pair stays where the union does, or has more than annotations beside it.
       const lists: OpenAPIV3_1.SchemaObject = { anyOf: [pet, list] }

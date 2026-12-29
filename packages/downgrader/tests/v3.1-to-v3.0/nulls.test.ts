@@ -1504,7 +1504,11 @@ describe('downgradeSchemaV31ToV30', () => {
 
     it('makes an anyOf of a $ref and null a oneOf when the target rejects null without a type, as Zod writes a registered union', () => {
       const ref = { $ref: '#/components/schemas/Pet' }
-      const pet = (target: OpenAPIV3_1.SchemaObject, branch: OpenAPIV3_1.SchemaObject = ref) =>
+      const pet = (
+        target: OpenAPIV3_1.SchemaObject,
+        branch: OpenAPIV3_1.SchemaObject = ref,
+        key: 'anyOf' | 'oneOf' = 'anyOf',
+      ) =>
         convert({
           components: {
             schemas: {
@@ -1512,7 +1516,7 @@ describe('downgradeSchemaV31ToV30', () => {
               Dog: { type: 'object', properties: { bark: { type: 'string' } } },
               Name: { anyOf: [{ type: 'string' }, { type: 'null' }] },
               Pet: target,
-              Owner: { anyOf: [branch, { type: 'null' }] },
+              Owner: { [key]: [branch, { type: 'null' }] },
             },
           },
         }).components?.schemas?.Owner
@@ -1544,6 +1548,14 @@ describe('downgradeSchemaV31ToV30', () => {
         anyOf: [ref, onlyNull],
       })
       expect(pet({ oneOf: [cat, { type: 'string' }] })).toEqual({ anyOf: [ref, onlyNull] })
+      // utoipa writes an optional Rust enum as a `oneOf`, and swagger-core a base class
+      // with a `type` beside its `oneOf`.
+      expect(pet({ oneOf: [cat, dog] }, ref, 'oneOf')).toEqual({ anyOf: [ref, onlyNull] })
+      expect(pet({ type: 'object', oneOf: [cat, dog] })).toEqual({ anyOf: [ref, onlyNull] })
+      expect(pet(literals, ref, 'oneOf')).toEqual({ oneOf: [ref, onlyNull] })
+      // An author's `oneOf` rejects the null that its target takes.
+      const optional: OpenAPIV3_1.SchemaObject = { oneOf: [cat, { type: 'null' }] }
+      expect(pet(optional, ref, 'oneOf')).toEqual({ oneOf: [ref, onlyNull] })
       // It reads an inline one as its first branch, so that pair still becomes a `oneOf`.
       expect(pet({}, { oneOf: [cat, dog] })).toEqual({ oneOf: [{ oneOf: [cat, dog] }, onlyNull] })
       expect(pet({ oneOf: [{ type: ['object'] }, { type: 'string' }] })).toEqual({
