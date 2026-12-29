@@ -186,8 +186,8 @@ function bareRef(branch: unknown): unknown {
 
 // The branches of an `anyOf`, where another union gives way to its own branches.
 // Null gets a branch of its own, since code generators ignore `nullable` in a
-// branch, as Zod writes a nullable member. A union beside only null stays, since
-// NSwag reads null only from such a pair.
+// branch, as Zod writes a nullable member. A union beside only null is left to
+// `mergeNullable` and `joinNullable`.
 function joinUnions(out: Record<string, unknown>, ctx: Context): unknown[] {
   const branches = out.anyOf as unknown[]
   if (branches.filter((branch) => !isNullBranch(branch, out)).length < 2) {
