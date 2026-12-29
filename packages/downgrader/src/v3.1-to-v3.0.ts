@@ -8,6 +8,7 @@ import {
   copyTargets,
   copyUnions,
   finishUnions,
+  heldStrictly,
   holdsKnownLoose,
   joinObjects,
   settle,
@@ -122,8 +123,10 @@ function convertOnce(root: unknown, convert: Convert): unknown {
       schema.anyOf = anyOf
     }
     // This copies schemas, so it waits until they are settled.
+    let held: Set<unknown> | undefined
+    const isHeld = (schema: unknown): boolean => (held ??= heldStrictly(outCtx)).has(schema)
     for (const [schema, isTarget] of Array.from(objectUnions)) {
-      joinObjects(schema as Record<string, unknown>, isTarget, outCtx)
+      joinObjects(schema as Record<string, unknown>, isTarget, isHeld, outCtx)
     }
     // A lone schema has no components.
     if (state.schemaRoot === undefined) {
