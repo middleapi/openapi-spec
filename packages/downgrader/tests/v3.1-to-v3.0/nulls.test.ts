@@ -643,7 +643,7 @@ describe('downgradeSchemaV31ToV30', () => {
       // Each means something else, or says more.
       for (const schema of [
         { oneOf: [integer, { ...number, minimum: 1 }] },
-        { oneOf: [{ ...integer, format: 'int64' }, number] },
+        { oneOf: [{ ...integer, minimum: 1 }, number] },
         { anyOf: [{ ...integer, description: 'a' }, number] },
         { anyOf: [integer, { ...number, minimum: 1 }] },
       ]) {

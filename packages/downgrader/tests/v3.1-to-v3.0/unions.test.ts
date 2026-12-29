@@ -404,6 +404,7 @@ describe('downgradeSchemaV31ToV30', () => {
 
   it('gives a union of one scalar type that type, as NSwag reads it as an empty class otherwise', () => {
     const email = { type: 'string', format: 'email' } as const
+    const longEmail = { ...email, minLength: 9 } as const
     const none = { type: 'null' } as const
     const status: OpenAPIV3_0.SchemaObject & OpenAPIV3_1.SchemaObject = {
       type: 'integer',
@@ -564,11 +565,14 @@ describe('downgradeSchemaV31ToV30', () => {
       ],
       // It keeps the null branch where its own branches may take null already.
       [
-        { oneOf: [{ type: 'string', oneOf: [{ type: ['string', 'null'] }, email] }, none] },
+        { oneOf: [{ type: 'string', oneOf: [{ type: ['string', 'null'] }, longEmail] }, none] },
         {
           type: 'string',
           nullable: true,
-          oneOf: [{ type: 'string', oneOf: [{ type: 'string', nullable: true }, email] }, onlyNull],
+          oneOf: [
+            { type: 'string', oneOf: [{ type: 'string', nullable: true }, longEmail] },
+            onlyNull,
+          ],
         },
       ],
       [
@@ -1172,13 +1176,21 @@ describe('downgradeSchemaV31ToV30', () => {
       [{ anyOf: [{ type: 'integer', minimum: 1 }, { type: 'integer' }] }, { type: 'integer' }],
       [{ anyOf: [date, number, string] }, { oneOf: [number, string] }],
       [{ not: { anyOf: [date, string] } }, { not: string }],
+      // Litestar writes a `oneOf`, which rejects a date, as both match it.
+      [{ oneOf: [date, string] }, string],
+      [{ oneOf: [string, date, number, none] }, { oneOf: [string, number, onlyNull] }],
+      [{ not: { oneOf: [date, string] } }, {}],
     ]
     for (const [schema, expected] of cases) {
       expect(downgradeSchemaV31ToV30(schema)).toEqual(expected)
     }
-    // A `oneOf` rejects a date, and the others say more.
+    expect(downgradeSchemaV31ToV30({ oneOf: [{ ...date, description: 'a' }, string] })).toEqual({
+      anyOf: [{ ...date, description: 'a' }, string],
+      type: 'string',
+    })
+    // Each means something else, or says more.
     for (const schema of [
-      { oneOf: [date, string] },
+      { oneOf: [{ ...date, pattern: '^2' }, string] },
       { anyOf: [{ ...date, description: 'a' }, string] },
       { anyOf: [date, { ...string, description: 'a' }] },
       { anyOf: [{ ...string, enum: ['a'] }, string] },
