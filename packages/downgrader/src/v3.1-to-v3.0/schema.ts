@@ -628,6 +628,32 @@ function takeProperties(out: Record<string, unknown>): boolean {
   return true
 }
 
+// A `const` that is an object or a list, as an object with a `const` for each property or
+// a tuple with one for each item. With an `enum` of it, the clients of NSwag, ogen and
+// most of OpenAPI Generator's do not compile or refuse it, and Hey API writes `never`.
+function constStructure(schema: Record<string, unknown>): Record<string, unknown> | undefined {
+  const { const: value, type } = schema
+  if (typeof value !== 'object' || !isAnnotatedOnly(schema, 'const', 'type')) {
+    return undefined
+  }
+  if (Array.isArray(value) && (type ?? 'array') === 'array') {
+    const { length } = value
+    const prefixItems = value.map((item) => ({ const: item }))
+    return { type: 'array', ...(length > 0 && { prefixItems }), minItems: length, maxItems: length }
+  }
+  if (isRecord(value) && (type ?? 'object') === 'object') {
+    const required = Object.keys(value).filter((name) => value[name] !== undefined)
+    const properties = Object.fromEntries(required.map((name) => [name, { const: value[name] }]))
+    return {
+      type: 'object',
+      properties,
+      ...(required.length > 0 && { required }),
+      additionalProperties: false,
+    }
+  }
+  return undefined
+}
+
 function finishSchema(
   out: Record<string, unknown>,
   input: Record<string, unknown>,
@@ -670,8 +696,16 @@ function finishSchema(
       schema = moveRef(out, input, input.$ref, ctx)
     }
   }
+  let isLooserConst = false
   if (schema.const !== undefined) {
-    out.enum = [clone(schema.const)]
+    const structure = constStructure(schema)
+    if (structure === undefined) {
+      out.enum = [clone(schema.const)]
+    } else {
+      const converted = convertSchema(structure, ctx) as object
+      Object.assign(out, converted)
+      isLooserConst = LOOSE.has(converted)
+    }
   }
   if (Array.isArray(schema.enum)) {
     if (schema.enum.length === 0) {
@@ -703,6 +737,7 @@ function finishSchema(
       loosen(out, schema, ctx)) ||
     lost ||
     constOutsideEnum ||
+    isLooserConst ||
     items !== undefined ||
     isEmptyList(schema.oneOf) ||
     isEmptyList(schema.anyOf) ||

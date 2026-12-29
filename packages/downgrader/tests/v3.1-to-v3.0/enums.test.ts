@@ -125,20 +125,65 @@ describe('downgradeSchemaV31ToV30', () => {
     }
   })
 
+  it('writes a const that is an object or a list by its properties or items', () => {
+    const context = { '@vocab': 'https://example.com', 'ids': [1, 2], 'none': {}, 'empty': [] }
+    expect(
+      downgradeSchemaV31ToV30({ title: 'Context', const: { ...context, unset: undefined } }),
+    ).toEqual({
+      title: 'Context',
+      type: 'object',
+      properties: {
+        '@vocab': { type: 'string', enum: ['https://example.com'] },
+        'ids': {
+          type: 'array',
+          items: { type: 'integer', enum: [1, 2] },
+          minItems: 2,
+          maxItems: 2,
+        },
+        'none': { type: 'object', properties: {}, additionalProperties: false },
+        'empty': { type: 'array', items: {}, minItems: 0, maxItems: 0 },
+      },
+      required: ['@vocab', 'ids', 'none', 'empty'],
+      additionalProperties: false,
+    })
+    // The list lost the order of its items, so it takes more, and one item has none.
+    expect(downgradeSchemaV31ToV30({ not: { type: 'array', const: ['a', 'b'] } })).toEqual({})
+    expect(downgradeSchemaV31ToV30({ not: { type: 'array', const: ['a'] } })).toEqual({
+      not: { type: 'array', items: { type: 'string', enum: ['a'] }, minItems: 1, maxItems: 1 },
+    })
+    // Beside another type or keyword, which can rule it out, it stays a value.
+    expect(downgradeSchemaV31ToV30({ type: ['object', 'null'], const: { a: 1 } })).toEqual({
+      type: 'object',
+      nullable: true,
+      enum: [{ a: 1 }, null],
+    })
+    expect(downgradeSchemaV31ToV30({ type: 'array', const: { a: 1 } })).toEqual({
+      type: 'array',
+      items: {},
+      enum: [{ a: 1 }],
+    })
+    expect(downgradeSchemaV31ToV30({ type: 'object', const: [1] })).toEqual({
+      type: 'object',
+      enum: [[1]],
+    })
+    expect(downgradeSchemaV31ToV30({ const: [1], minItems: 1 })).toEqual({
+      type: 'array',
+      items: {},
+      minItems: 1,
+      enum: [[1]],
+    })
+    expect(downgradeSchemaV31ToV30({ const: { a: 1 }, additionalProperties: false })).toEqual({
+      type: 'object',
+      additionalProperties: false,
+      enum: [{ a: 1 }],
+    })
+  })
+
   it('types a const with no type after its value', () => {
     expect(downgradeSchemaV31ToV30({ const: true })).toEqual({ type: 'boolean', enum: [true] })
     expect(downgradeSchemaV31ToV30({ const: 'a' })).toEqual({ type: 'string', enum: ['a'] })
     expect(downgradeSchemaV31ToV30({ const: 1 })).toEqual({ type: 'integer', enum: [1] })
     expect(downgradeSchemaV31ToV30({ const: 1.5 })).toEqual({ type: 'number', enum: [1.5] })
-    expect(downgradeSchemaV31ToV30({ const: { a: 1 } })).toEqual({
-      type: 'object',
-      enum: [{ a: 1 }],
-    })
-    expect(downgradeSchemaV31ToV30({ const: [1] })).toEqual({
-      type: 'array',
-      enum: [[1]],
-      items: {},
-    })
     expect(Object.keys(downgradeSchemaV31ToV30({ description: 'd', const: true }))).toEqual([
       'description',
       'type',
@@ -496,7 +541,7 @@ describe('downgradeSchemaV31ToV30', () => {
 
   it('keeps a oneOf of literals that share a value whatever the order of its keys', () => {
     // Equal objects match both branches, which the oneOf rejects.
-    const objects = { oneOf: [{ const: { a: 1, b: 2 } }, { const: { b: 2, a: 1 } }] }
+    const objects = { oneOf: [{ enum: [{ a: 1, b: 2 }] }, { enum: [{ b: 2, a: 1 }] }] }
     expect(downgradeSchemaV31ToV30({ not: objects })).toEqual({
       not: {
         oneOf: [
@@ -569,8 +614,8 @@ describe('downgradeSchemaV31ToV30', () => {
         properties: { a: {} },
         description: 'd',
         anyOf: [
-          { const: { a: 1 }, description: 'd' },
-          { const: { a: 2 }, description: 'd' },
+          { enum: [{ a: 1 }], description: 'd' },
+          { enum: [{ a: 2 }], description: 'd' },
         ],
       }),
     ).toEqual({
