@@ -1301,6 +1301,7 @@ describe('downgradeSchemaV31ToV30', () => {
         ],
       },
       { allOf: [{ ...base, discriminator: { propertyName: 'id' } }, { oneOf: [a, b] }] },
+      { allOf: [base, { oneOf: [a, b] }], discriminator: { propertyName: 'id' } },
     ]
     for (const schema of schemas) {
       expect(downgradeSchemaV31ToV30(schema)).toEqual(schema)

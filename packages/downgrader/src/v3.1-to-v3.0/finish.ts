@@ -117,7 +117,9 @@ export function joinObjects(
     base.nullable !== true &&
     (base.properties !== undefined ||
       hasOnly(base, (name) => name === 'type' && base.type === 'object')) &&
-    (union === schema || isAnnotatedOnly(union, 'anyOf', 'oneOf', 'discriminator')) &&
+    (union === schema ||
+      (schema.discriminator === undefined &&
+        isAnnotatedOnly(union, 'anyOf', 'oneOf', 'discriminator'))) &&
     [...objects, ...branches].every((part) => isObject(part, ctx)) &&
     objects.every((part) => (throughRef(part, ctx) as typeof base).discriminator === undefined) &&
     // Branches that only narrow the object's own properties tell clients little.
