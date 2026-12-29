@@ -180,7 +180,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - Does not compile a whole response that is a described or nullable `$ref` to a named array or map, such as `Tags.nullable()`, where `Tags` is a named array, from 3.1 too.
 - Does not compile a union with an `enum` in a branch, such as `z.union([z.literal("all"), z.number()])`. An `id` on the enum helps, or `--inline-schema-options RESOLVE_INLINE_ENUMS=true`. But with that option it does not compile a schema that is only null (`z.null()`), and neither do `java` and `python`.
 - Does not compile a union of two arrays or two maps, such as `z.union([z.array(z.string()), z.array(z.number())])`, from 3.1 too.
-- Does not compile a union of two strings, such as `z.union([z.ipv4(), z.ipv6()])` or `z.union([z.file(), z.url()])`, from 3.1 too.
+- Does not compile a union of two strings, such as `z.union([z.ipv4(), z.ipv6()])` or `z.union([z.file(), z.url()])`, or one of objects and two documented strings, as utoipa writes a Rust enum, from 3.1 too.
 - Reads an array item or map value that is a nullable named tagged union, such as `z.array(Pet.nullable())`, where `Pet` is a named `z.discriminatedUnion()`, as one class with the fields of every branch, so it rejects all tags but one. With a `discriminator`, which oRPC does not write, it does not compile. From 3.1 it reads the first and compiles both.
 - Does not compile a nullable union as the `.catchall()` of an object with properties. From 3.1 it does.
 - Does not compile `z.float32()`, from 3.1 too, as it writes the limits as a `decimal`.
@@ -596,11 +596,11 @@ These notes are from their documentation in December 2026. We have not run them.
 
 ## Documentation pages
 
-### Swagger UI 5, Redoc 3, Scalar 1, RapiDoc 16, Stoplight Elements 9, OpenAPI Explorer 2, VitePress OpenAPI 0.2, and Mintlify
+### Swagger UI 5, Redoc 3, Scalar 1, RapiDoc 16, Stoplight Elements 9, OpenAPI Explorer 2, VitePress OpenAPI 0.2, `docusaurus-plugin-openapi-docs` 5, and Mintlify
 
 - Show the null branch as a boolean that can be null, beside the other choices.
 - All but Scalar leave out the titles and descriptions of documented enum values. OpenAPI 3.0 has no place for them, and these pages don't read the `x-enum-varnames` and `x-enum-descriptions` that they move to.
-- Swagger UI, Redoc, Scalar and RapiDoc don't show that an object needs, say, an `id` or an `email`, since the downgrader writes such a union as a `not`. Redoc and RapiDoc show only the properties, and Swagger UI and Scalar add nested entries named "not". From 3.1, all four show the choices.
+- Swagger UI, Redoc, Scalar, RapiDoc and Docusaurus don't show that an object needs, say, an `id` or an `email`, since the downgrader writes such a union as a `not`. Redoc, RapiDoc and Docusaurus show only the properties, and Swagger UI and Scalar add nested entries named "not". From 3.1, all five show the choices.
 - RapiDoc and OpenAPI Explorer ignore a boolean `exclusiveMinimum`, so `z.number().positive()` shows a range and a sample with 0.
 
 ## Test generators and fuzzers
