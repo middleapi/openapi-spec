@@ -106,9 +106,9 @@ export function loosen(
 }
 
 // Whether a `oneOf` rejects each value of one branch, since another is its type
-// alone, as in Litestar's `str | datetime`, `int | float`, and `bytes | str`. The
-// `anyOf` then becomes that type. With a file, a description, or an `enum`, it
-// would stay an `anyOf`, and Rust and PHP clients read only the `oneOf`.
+// alone, as in Litestar's `str | datetime`, `int | float`, and `bytes | str`. As an
+// `anyOf`, it becomes that type. A `oneOf` with a file, a description, or an
+// `enum` stays, since Rust and PHP clients lose values of the `anyOf` it would be.
 function overlaps(oneOf: unknown[]): boolean {
   const branches = oneOf
     .filter(isRecord)
