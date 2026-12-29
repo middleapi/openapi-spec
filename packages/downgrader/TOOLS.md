@@ -443,6 +443,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 
 - Types `format: byte`, such as `z.base64()`, as a `Blob`.
 - Leaves null out of a nullable record anywhere but in a property, out of the values or items of a record or an array, and out of a component that is a nullable enum.
+- Types a property, component, array item or map value that is only null, such as `z.null()`, as `any`.
 - Does not compile a named boolean literal, such as `z.literal(true)` with an id. Pass `--generate-union-enums`.
 
 ### `@tim-smart/openapi-gen` 1.0
@@ -460,6 +461,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 ### typed-openapi
 
 - Types `format: byte`, such as `z.base64()`, as a `Blob`.
+- Types a property, component, array item or map value that is only null, such as `z.null()`, as `unknown`. It does the same with an object whose union only tells what is `required`, from 3.1 too.
 - With `runtime: "typebox"` and components that hold each other, its check of a `oneOf` with a `$ref` throws, such as the one that `z.union([Pet, z.string()])` becomes. From 3.1 it reads that union, but throws for a `oneOf` of the author.
 
 ### TypeSpec's `tsp-openapi3`
