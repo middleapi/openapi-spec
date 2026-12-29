@@ -100,6 +100,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Reads an array of `format: byte` strings, such as `z.array(z.base64())`, as one byte array in TypeScript, and throws on it in C#.
 - Reads an object in a `oneOf` as nothing unless a `discriminator` names it, so C#, Java and Python lose the object of `z.union([z.object({ a: z.string() }), z.string()])`. C# also throws when it writes such an object back. TypeScript reads it, and from 3.1 all do. Writing that `oneOf` as an `anyOf` helps, but OpenAPI Generator's TypeScript, Rust and Swift clients need the `oneOf`.
 - Reads a nullable enum of numbers or booleans, such as `z.literal([1, 2]).nullable()`, as one of strings, so the C# client throws on `1`. From 3.1 it reads the number.
+- Stops at a whole body or response that is a list of an inline union, such as `z.array(z.union([z.number(), z.string()]))`, when the path ends with a slash. From 3.1 it reads only the first type. An `id` on the union helps.
 - The TypeScript generator stops at a union with a `$ref` to an enum, from 3.1 too. The C# client throws on the number of a union of such a `$ref` and a number, but not from 3.1.
 - Its C# client does not compile a `default` on a `format: duration`, such as Pydantic's `timedelta`, or beside no `type`, from 3.1 too. Nor does it compile one on a `format: byte`, such as `z.base64().default("YQ==")`, which it does from 3.1.
 
@@ -108,7 +109,6 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Kubb 4.39 reads the null branch as `never`, so a nullable `$ref` leaves null out. From 3.1 it keeps the null.
 - Kubb 4.39 leaves null out of the type of an array item, and out of a union branch with `nullable: true`.
 - Kubb 5.45 leaves null out of a nullable file. Its Zod plugin also leaves null out of a map value, and makes each object `$ref` in a `oneOf` strict, so a nullable `$ref`, or one in a union with a string, rejects keys the schema does not list. The plugin also requires a discriminator's tag that has a `default`, from 3.1 too.
-- Reads an array `const`, such as `["a", "b"]`, as an array of such arrays in Kubb 5.45, and of the string `"a,b"` in Kubb 4.39.
 
 ### Modelina 5
 
