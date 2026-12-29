@@ -106,7 +106,8 @@ export function joinObjects(
     Array.isArray(branches) &&
     branches.length > 1 &&
     base.nullable !== true &&
-    (base.properties !== undefined || hasOnly(base, (name) => name === 'type')) &&
+    (base.properties !== undefined ||
+      hasOnly(base, (name) => name === 'type' && base.type === 'object')) &&
     (union === schema || isAnnotatedOnly(union, 'anyOf', 'oneOf')) &&
     [...objects, ...branches].every((part) => isObject(part, ctx)) &&
     [schema, ...objects].every((part) => !holdsTag(part, ctx)) &&
@@ -137,6 +138,7 @@ function isRepeated(object: unknown, branch: unknown, ctx: Context): boolean {
     (other) =>
       other === part ||
       (isRecord(other) &&
+        (other.nullable !== true || part.nullable === true) &&
         hasOnly(
           part,
           (name) =>

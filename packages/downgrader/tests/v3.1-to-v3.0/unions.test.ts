@@ -1171,6 +1171,7 @@ describe('downgradeSchemaV31ToV30', () => {
       Child: { allOf: [ref('Base'), { type: 'object', properties: { b: text } }] },
       Loose: { type: 'object', properties: { id: text } },
       Other: { type: 'object', properties: { id: { type: 'number' } }, required: ['id'] },
+      Null: { type: 'object', nullable: true, properties: { id: text }, required: ['id'] },
     }
     const all = Object.keys(schemas).map(ref)
     const Union = { allOf: [ref('Base'), { anyOf: all }] }
@@ -1184,6 +1185,7 @@ describe('downgradeSchemaV31ToV30', () => {
             ref('Child'),
             { allOf: [ref('Base'), ref('Loose')] },
             { allOf: [ref('Base'), ref('Other')] },
+            { allOf: [ref('Base'), ref('Null')] },
           ],
         },
       },
@@ -1232,6 +1234,8 @@ describe('downgradeSchemaV31ToV30', () => {
       { allOf: [base, { oneOf: [a, text] }] },
       { ...base, nullable: true, anyOf: [a, b] },
       { ...base, anyOf: [a, b], oneOf: [b, a] },
+      // No value is both.
+      { type: 'string', allOf: [base, { oneOf: [a, b] }] },
       // Only names, which are often a mistake.
       { type: 'object', required: ['id'], oneOf: [a, b] },
       { ...base, oneOf: [a, b], discriminator: { propertyName: 'id' } },
