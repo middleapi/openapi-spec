@@ -132,6 +132,8 @@ Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 - Its C# client does not compile a form field that is a `$ref` to a file, as ASP.NET writes an `IFormFile`, unless another field holds its file inline.
 - Its C# client sends `false`, `0` or the first `enum` value for an optional boolean, number, enum or `const` left unset, unless `GenerateOptionalPropertiesAsNullable` is on. So it does from 3.1.
 - Its C# client does not compile an `enum` of integers with one over 32 bits, such as Pydantic's `Literal[1, 5000000000]`, from 3.1 too. `json_schema_extra={"format": "int64"}` helps.
+- Its C# client does not compile a response for a range of statuses, such as `4XX`, from 3.1 too.
+- Its C# client does not compile a response that is JSON or a file, unless another operation returns only a file, from 3.1 too.
 - Its C# client does not compile an optional header that is a date-time, or a header that is a list of a named enum, from 3.1 too.
 - Its C# client throws on null in a property without a `type`, as `z.unknown()` writes. `nullable: true` there helps, but Ajv 8 refuses one without a `type`, so the output has none. 3.1 has the problem too.
 - Its C# client throws on null in a property or whole response that is a nullable named `z.discriminatedUnion()`, such as `Pet.nullable()`. In a list or map it reads null. `type: "object"` and `nullable: true` there would help, but ogen fails on that. A `z.union([Cat, Dog, z.null()])` works, named or not. From 3.1 the client throws on null there too.
