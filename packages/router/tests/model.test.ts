@@ -27,8 +27,10 @@ function modelRoute(kinds: readonly Kind[]) {
   const source = path
     .replaceAll('.', String.raw`\.`)
     .replaceAll(/\{(\w+)\}/g, '(?<$1>[^/]+)')
+    // At the end of a route its value keeps the last slash, but is more than a slash.
+    .replace(/\{\+(\w+)\}$/, '(?<$1>.+/|.*[^/])')
     .replace(/\{\+(\w+)\}/, '(?<$1>.+)')
-  const pattern = new RegExp(`^${source}$`)
+  const pattern = new RegExp(`^${source}/?$`)
 
   // Of two routes that match, the one with the lower rank wins. It has a digit a
   // segment, from left to right, but from the last one after a catch-all param.
@@ -42,7 +44,7 @@ function modelRoute(kinds: readonly Kind[]) {
     path,
     rank: Number(`0.${digits}9`),
     matches: requests.map((pathname) => {
-      const match = pattern.exec(pathname.replace(/(.)\/$/, '$1'))
+      const match = pattern.exec(pathname)
       return match ? { data: path, params: match.groups } : undefined
     }),
   }
