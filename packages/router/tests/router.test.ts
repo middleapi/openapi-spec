@@ -460,6 +460,10 @@ describe('Router', () => {
   })
 
   it('keeps every route when a request runs out of stack', () => {
+    // V8 compiles a regex on its second use, and up to Node 22 ends the process if
+    // the stack is full then, so the router's has to be compiled before.
+    routerOf('/{x}/{y}').match('GET', '/1/2')
+
     const router = routerOf('/a/{x}/b/{y}', '/a/{x}/{y}.json', '/a/{+x}/c')
     // Overflows the stack, then asks again with a frame more of it each time,
     // until a request gets through.
