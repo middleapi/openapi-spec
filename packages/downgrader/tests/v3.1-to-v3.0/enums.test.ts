@@ -679,6 +679,17 @@ describe('downgradeSchemaV31ToV30', () => {
       items: { ...items, description: 'A letter' },
     })
 
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'array',
+        enum: values,
+        items: { type: ['string', 'null'] },
+      }),
+    ).toStrictEqual({
+      type: 'array',
+      items: { type: 'string', nullable: true, enum: [...values, null] },
+    })
+
     // Items that say more than the enum could keep their own.
     const others: OpenAPIV3_1.SchemaObject[] = [
       { type: 'string', enum: ['a'] },
@@ -690,13 +701,17 @@ describe('downgradeSchemaV31ToV30', () => {
         items: own,
       })
     }
-    const ref = { $ref: '#/components/schemas/Letter' }
+    const ref = { $ref: '#/components/schemas/Tags' }
     expect(
       convert({
         components: {
-          schemas: { Letter: items, Letters: { type: 'array', enum: values, items: ref } },
+          schemas: {
+            Tags: { type: 'array', items: { type: 'string' } },
+            // As without the enum, a bare `$ref` to an array.
+            Lists: { type: 'array', enum: values, items: { ...ref, description: 'Tags' } },
+          },
         },
-      }).components?.schemas?.Letters,
+      }).components?.schemas?.Lists,
     ).toStrictEqual({ type: 'array', items: ref })
 
     // It accepts arrays that it rejected, so both branches can match one.

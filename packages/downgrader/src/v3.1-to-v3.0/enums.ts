@@ -73,10 +73,10 @@ export function itemsEnum(schema: Record<string, unknown>, values: unknown[]): u
   ) {
     return undefined
   }
-  const { type } = items
+  const type = singleType(items.type)
   return items.enum === undefined &&
     items.$ref === undefined &&
-    (type === undefined || names.every((name) => isOfType(name, type as string)))
+    (items.type === undefined || names.every((name) => isOfType(name, type as string)))
     ? { ...items, enum: names }
     : items
 }

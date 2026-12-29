@@ -675,7 +675,7 @@ function finishSchema(
     }
     items = itemsEnum(schema, schema.enum)
     if (items !== undefined) {
-      out.items = convertSchema(items, ctx)
+      out.items = convertElement(items, ctx)
       delete out.enum
     }
   }
