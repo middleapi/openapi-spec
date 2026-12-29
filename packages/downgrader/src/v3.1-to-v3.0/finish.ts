@@ -14,7 +14,7 @@ import {
   isAnnotation,
   isArraySchema,
   isIntegerEnum,
-  isOfType,
+  takesDefault,
   isUnion,
   jsonKey,
   omitKeys,
@@ -36,13 +36,16 @@ import {
 } from './unions'
 
 // Puts a copy of each union in its places, once all that it holds is settled.
-export function copyUnions(copies: Map<Record<string, unknown>, Record<string, unknown>>): void {
+export function copyUnions(
+  copies: Map<Record<string, unknown>, Record<string, unknown>>,
+  ctx: Context,
+): void {
   for (const [schema, union] of copies) {
     if (Array.isArray(union.oneOf)) {
       const pair = schema.oneOf ?? schema.anyOf
       delete schema.oneOf
       delete schema.anyOf
-      copyTarget(schema, union)
+      copyTarget(schema, union, ctx)
       if (Array.isArray(pair)) {
         ;(schema.oneOf as unknown[]).push(pair[1])
       }
@@ -68,32 +71,42 @@ export function holdsKnownLoose(root: unknown): boolean {
   return false
 }
 
-// 3.0 requires a `default` to match the `type` beside it. ogen stops at any other,
-// and OpenAPI Generator at some, such as the `"Files"` Elysia writes for an array
-// of files.
-export function settle(schema: Record<string, unknown>): void {
+// 3.0 requires a `default` to match the `type` beside it, or that of a `$ref`, as
+// Pydantic writes `pet: Pet = None`. ogen stops at any other, and OpenAPI Generator at
+// some, such as the `"Files"` Elysia writes for an array of files. NSwag and OpenAPI
+// Generator's Java client do not compile one that is not in the `enum`.
+export function settle(schema: Record<string, unknown>, ctx: Context): void {
   if (isIntegerEnum(schema)) {
     schema.type = 'integer'
   }
-  if (
-    schema.default !== undefined &&
-    typeof schema.type === 'string' &&
-    !isOfType(schema.default, schema.type) &&
-    !(schema.default === null && schema.nullable === true)
-  ) {
+  if (schema.default === undefined) {
+    return
+  }
+  const { type, allOf } = schema
+  const ref =
+    type === undefined && Array.isArray(allOf) && allOf.length === 1 ? getRef(allOf[0]) : undefined
+  if (!takesDefault(ref === undefined ? schema : resolvePointer(ref, ctx), schema.default)) {
     delete schema.default
+    if (ref !== undefined && hasOnly(schema, (key) => key === 'allOf')) {
+      delete schema.allOf
+      schema.$ref = ref
+    }
   }
 }
 
 // Puts a copy of `target` in place of the `allOf` that holds a `$ref` to it.
-function copyTarget(schema: Record<string, unknown>, target: Record<string, unknown>): void {
+function copyTarget(
+  schema: Record<string, unknown>,
+  target: Record<string, unknown>,
+  ctx: Context,
+): void {
   delete schema.allOf
   Object.assign(schema, { ...(clone(target) as object), ...schema })
   // The two may not fit together, as in one schema of the input.
   if (schema.readOnly === true) {
     delete schema.writeOnly
   }
-  settle(schema)
+  settle(schema, ctx)
 }
 
 // OpenAPI Generator reads a component that only adds to a `$ref` to a string,
@@ -123,7 +136,7 @@ export function copyTargets(inputs: unknown, ctx: Context): void {
     }
     for (const schema of chain) {
       if (isRecord(target) && canCopy(schema, target)) {
-        copyTarget(schema, target)
+        copyTarget(schema, target, ctx)
       }
       target = schema
     }

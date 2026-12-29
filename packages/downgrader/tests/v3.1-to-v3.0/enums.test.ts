@@ -1,4 +1,4 @@
-import { downgradeSchemaV31ToV30 } from '@openapi-spec/downgrader'
+import { downgradeSchemaV31ToV30, downgradeSpecV31ToV30 } from '@openapi-spec/downgrader'
 import type * as OpenAPIV3_1 from '@openapi-spec/types/v3.1'
 
 import { convert, onlyNull } from './shared'
@@ -665,6 +665,58 @@ describe('downgradeSchemaV31ToV30', () => {
       nullable: true,
       default: null,
     })
+  })
+
+  it('drops a default that the enum beside it lacks, which NSwag and the Java client do not compile', () => {
+    const size: OpenAPIV3_1.SchemaObject = { type: 'string', enum: ['small', 'large'] }
+    expect(downgradeSchemaV31ToV30({ ...size, default: 'medium' })).toEqual(size)
+    expect(downgradeSchemaV31ToV30({ ...size, default: 'large' })).toEqual({
+      ...size,
+      default: 'large',
+    })
+  })
+
+  it('drops a default that the schema of its $ref refuses, as Pydantic writes `pet: Pet = None`', () => {
+    const $ref = '#/components/schemas/Pet'
+    const convertOwner = (Pet: OpenAPIV3_1.SchemaObject, property: OpenAPIV3_1.SchemaObject) =>
+      downgradeSpecV31ToV30({
+        openapi: '3.1.0',
+        info: { title: 'API', version: '1.0.0' },
+        components: { schemas: { Pet, Owner: { type: 'object', properties: { pet: property } } } },
+      }).components!.schemas!.Owner
+    const owner = (pet: object) => ({ type: 'object', properties: { pet } })
+    const kind: OpenAPIV3_1.SchemaObject = { type: 'string', enum: ['cat', 'dog'] }
+    expect(convertOwner({ type: 'object' }, { $ref, default: null })).toEqual(owner({ $ref }))
+    expect(convertOwner(kind, { $ref, default: 'cow' })).toEqual(owner({ $ref }))
+    expect(convertOwner(kind, { $ref, default: null, description: 'Its kind' })).toEqual(
+      owner({ allOf: [{ $ref }], description: 'Its kind' }),
+    )
+    const kept: [OpenAPIV3_1.SchemaObject, unknown][] = [
+      [kind, 'cat'],
+      [{ type: ['object', 'null'] }, null],
+      [{ not: { type: 'string' } }, 1],
+    ]
+    for (const [Pet, value] of kept) {
+      expect(convertOwner(Pet, { $ref, default: value })).toEqual(
+        owner({ allOf: [{ $ref }], default: value }),
+      )
+    }
+    expect(convertOwner({ not: { type: 'object' } }, { $ref, type: 'string', default: 1 })).toEqual(
+      owner({ allOf: [{ $ref }], type: 'string' }),
+    )
+    const both = [{ $ref }, { $ref: '#/components/schemas/Owner' }]
+    expect(convertOwner({ type: 'object' }, { allOf: both, default: null })).toEqual(
+      owner({ allOf: both, default: null }),
+    )
+    // A union of it and null takes null.
+    expect(
+      convertOwner({ type: 'object' }, { anyOf: [{ $ref, default: null }, { type: 'null' }] }),
+    ).toEqual(
+      owner({
+        oneOf: [{ $ref }, { type: 'boolean', nullable: true, enum: [null] }],
+        default: null,
+      }),
+    )
   })
 
   it('types an enum with no type after its values, as ArkType writes a union of literals', () => {
