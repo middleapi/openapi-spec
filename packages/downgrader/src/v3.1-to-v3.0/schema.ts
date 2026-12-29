@@ -661,22 +661,27 @@ function finishSchema(
     Object.assign(out, onlyNull())
     return
   }
+  let items: unknown
   if (typeof input.$ref === 'string') {
-    schema = moveRef(out, input, input.$ref, ctx)
+    // A list of the target, at whose two types ogen stops.
+    if (follow(input, ctx) === input) {
+      items = { $ref: input.$ref }
+    } else {
+      schema = moveRef(out, input, input.$ref, ctx)
+    }
   }
   if (schema.const !== undefined) {
     out.enum = [clone(schema.const)]
   }
-  let items: unknown
   if (Array.isArray(schema.enum)) {
     if (schema.enum.length === 0) {
       addAllOf(out, { not: {} })
     }
-    items = itemsEnum(schema, schema.enum)
-    if (items !== undefined) {
-      out.items = convertElement(items, ctx)
-      delete out.enum
-    }
+    items = itemsEnum(schema, schema.enum) ?? items
+  }
+  if (items !== undefined) {
+    out.items = convertElement(items, ctx)
+    delete out.enum
   }
   // Before `convertType` moves the keywords of one type into `anyOf` branches.
   // A `const` outside the `enum` beside it matched nothing, and now matches itself.

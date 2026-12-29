@@ -11,6 +11,7 @@ import {
   NOT_NULLABLE_KEYWORDS,
   ONE_OF_TYPES,
   repeats,
+  singleType,
   takesWholeType,
   withoutUndefined,
 } from './keywords'
@@ -21,9 +22,12 @@ import { cutHolders, nullPairs, unsettled } from './state'
 // a target being inlined is cut to `{}`, which keeps nothing, and so is a
 // `$ref` whose chain of `$ref`s reaches one, or that a copy reused here cut.
 // What `nullPair` widens takes both null and the rest, so it tells nothing either.
+// It ends at `{ type: "array", $ref }` when the `$ref` leads to another type. Nothing
+// matches both, so authors mean a list of the target, which it becomes.
 export function follow(value: unknown, ctx: Context): unknown {
   const visited = new Set<string>()
   let target = value
+  let list: Record<string, unknown> | undefined
   for (let ref = getRef(target); ref !== undefined; ref = getRef(target)) {
     if (
       visited.has(ref) ||
@@ -34,9 +38,17 @@ export function follow(value: unknown, ctx: Context): unknown {
       return undefined
     }
     visited.add(ref)
+    const { type, items, prefixItems } = target as Record<string, unknown>
+    if (singleType(type) === 'array' && !isRecord(items) && prefixItems === undefined) {
+      list = target as Record<string, unknown>
+    }
     target = resolvePointer(ref, ctx)
   }
-  return nullPair(target) === undefined ? target : undefined
+  if (nullPair(target) !== undefined) {
+    return undefined
+  }
+  const type = list && isRecord(target) ? singleType(target.type) : undefined
+  return type !== undefined && type !== 'array' ? list : target
 }
 
 // Only null matches it. 3.0 admits null only through `nullable`, which

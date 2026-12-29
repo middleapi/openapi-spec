@@ -1886,6 +1886,38 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(out.components?.schemas?.IntoKept).toStrictEqual(ref('Negated/not'))
   })
 
+  it('reads an array type beside a $ref to another type as a list of the target', () => {
+    const Pet: OpenAPIV3_1.SchemaObject = { type: 'object', properties: { id: {} } }
+    const pet = { $ref: '#/components/schemas/Pet' }
+    const pets = { $ref: '#/components/schemas/Pets' }
+    const Pets: OpenAPIV3_1.SchemaObject = { type: 'array', ...pet, minItems: 1 }
+    const list = { type: 'array', items: pet }
+    const spec = convert({
+      components: {
+        schemas: {
+          Pet,
+          Pets,
+          Nullable: { type: ['array', 'null'], ...pet },
+          // Both branches match an empty list now.
+          Either: { oneOf: [{ ...list, minItems: 2 }, pets] },
+          Same: { type: 'array', ...pets },
+          Untyped: { properties: { id: {} } },
+          // It takes a list of anything.
+          Any: { type: 'array', $ref: '#/components/schemas/Untyped' },
+        } as Record<string, OpenAPIV3_1.SchemaObject>,
+      },
+    })
+    expect(spec.components?.schemas).toEqual({
+      Pet,
+      Pets: { ...list, minItems: 1 },
+      Nullable: { ...list, nullable: true },
+      Either: { anyOf: [{ ...list, minItems: 2 }, pets] },
+      Same: pets,
+      Untyped: { properties: { id: {} } },
+      Any: { type: 'array', allOf: [{ $ref: '#/components/schemas/Untyped' }], items: {} },
+    })
+  })
+
   it('replaces a schema $ref into a parameter, body or response, where OpenAPI Generator stops', () => {
     const ref = ($ref: string) => ({ $ref })
     const content = (schema: OpenAPIV3_1.SchemaObject) => ({
