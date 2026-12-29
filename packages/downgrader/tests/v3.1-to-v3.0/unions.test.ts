@@ -1223,6 +1223,59 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(named(overlapping)).toEqual(overlapping)
   })
 
+  it('joins an object with each branch of a union that a `$ref` names, or that has a `discriminator`', () => {
+    const text = { type: 'string' } as const
+    const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+    const tagged = (value: string, properties = {}): OpenAPIV3_1.SchemaObject => ({
+      type: 'object',
+      properties: { kind: { type: 'string', enum: [value] }, ...properties },
+      required: ['kind'],
+    })
+    const Base: OpenAPIV3_1.SchemaObject = { type: 'object', properties: { id: text } }
+    const discriminator = {
+      propertyName: 'kind',
+      mapping: { a: '#/components/schemas/A', b: '#/components/schemas/B' },
+    }
+    const schemas: Record<string, OpenAPIV3_1.SchemaObject> = {
+      Base,
+      A: tagged('a', { a: text }),
+      B: tagged('b', { b: text }),
+      Content: { description: 'Text or image', anyOf: [ref('A'), Base] },
+      Tagged: { oneOf: [ref('A'), ref('B')], discriminator },
+    }
+    const joined = (value: OpenAPIV3_1.SchemaObject) => {
+      const list = { type: 'array', items: value } as const
+      const { list: out, ...rest } =
+        convert({ components: { schemas: { ...schemas, list } } }).components?.schemas ?? {}
+      expect(rest).toEqual(schemas)
+      return (out as { items: unknown }).items
+    }
+    expect(joined({ allOf: [ref('Base'), ref('Content')] })).toEqual({
+      anyOf: [{ allOf: [ref('Base'), ref('A')] }, Base],
+    })
+    const oneOf = [{ allOf: [ref('Base'), ref('A')] }, { allOf: [ref('Base'), ref('B')] }]
+    expect(joined({ allOf: [ref('Base'), ref('Tagged')] })).toEqual({ oneOf })
+    expect(
+      joined({ allOf: [ref('Base'), { oneOf: [ref('A'), ref('B')], discriminator }] }),
+    ).toEqual({ oneOf })
+    // It stays when each branch that it names does, as each says all of the object.
+    const properties = { kind: text }
+    const Copy: OpenAPIV3_1.SchemaObject = {
+      allOf: [{ type: 'object', properties }, ref('Tagged')],
+    }
+    const out = convert({ components: { schemas: { ...schemas, Copy } } }).components?.schemas as
+      | Record<string, OpenAPIV3_0.SchemaObject>
+      | undefined
+    expect(out?.Copy).toEqual({ oneOf: [ref('A'), ref('B')], discriminator })
+    expect(out?.Copy?.discriminator).not.toBe(out?.Tagged?.discriminator)
+    expect(
+      joined({ type: 'object', properties, discriminator, anyOf: [ref('A'), ref('B'), Base] }),
+    ).toEqual({
+      discriminator,
+      anyOf: [ref('A'), ref('B'), { allOf: [{ type: 'object', properties }, Base] }],
+    })
+  })
+
   it('does not join an object with a union that clients read better beside it', () => {
     const text = { type: 'string' } as const
     const base = { type: 'object', properties: { id: text } } as const
@@ -1238,7 +1291,16 @@ describe('downgradeSchemaV31ToV30', () => {
       { type: 'string', allOf: [base, { oneOf: [a, b] }] },
       // Only names, which are often a mistake.
       { type: 'object', required: ['id'], oneOf: [a, b] },
-      { ...base, oneOf: [a, b], discriminator: { propertyName: 'id' } },
+      // The branches add no property.
+      {
+        type: 'object',
+        properties: { id: text, name: text },
+        oneOf: [
+          { type: 'object', properties: { id: { type: 'string', enum: ['1'] } } },
+          { type: 'object', properties: { id: { type: 'string', enum: ['2'] } } },
+        ],
+      },
+      { allOf: [{ ...base, discriminator: { propertyName: 'id' } }, { oneOf: [a, b] }] },
     ]
     for (const schema of schemas) {
       expect(downgradeSchemaV31ToV30(schema)).toEqual(schema)
@@ -1252,6 +1314,11 @@ describe('downgradeSchemaV31ToV30', () => {
         Part,
       })
     }
+    // Inheritance, where the branches extend the object.
+    const pet = { $ref: '#/components/schemas/Pet' }
+    const cat = { $ref: '#/components/schemas/Cat' }
+    const pets = { Pet: { ...base, oneOf: [cat, b] }, Cat: { allOf: [pet, a] } }
+    expect(convert({ components: { schemas: pets } }).components?.schemas).toEqual(pets)
     // Copies of copies would make a deep schema many times as large.
     const nested = {
       type: 'object',
