@@ -20,8 +20,16 @@ import {
   omitKeys,
   repeats,
 } from './keywords'
-import { branchRejectsNull, isNullBranch, throughRef } from './nulls'
-import { branchTargets, composed, knownLoose, refTargets, strict } from './state'
+import { branchRejectsNull, isNullBranch, isObject, throughRef } from './nulls'
+import {
+  branchTargets,
+  composed,
+  knownLoose,
+  objectUnions,
+  propertyTargets,
+  refTargets,
+  strict,
+} from './state'
 import {
   areDisjoint,
   dropBranches,
@@ -52,6 +60,93 @@ export function copyUnions(
       }
     }
   }
+}
+
+const APPLICATORS = new Set(['allOf', 'anyOf', 'oneOf'])
+
+function noteObjectUnion(schema: Record<string, unknown>, input: object): void {
+  if (
+    (schema.allOf !== undefined || (schema.properties !== undefined && isUnion(schema))) &&
+    !propertyTargets.has(input)
+  ) {
+    objectUnions.set(schema, refTargets.has(input))
+  }
+}
+
+// Makes an object joined with a union of objects, as in `Base.and(z.union([A, B]))`,
+// a union of joined objects, which means the same. Most OpenAPI Generator clients
+// read no value of the former. A branch that says all of the object stays as it
+// is, so that clients keep its name.
+export function joinObjects(
+  schema: Record<string, unknown>,
+  isTarget: boolean,
+  ctx: Context,
+): void {
+  const members = Array.isArray(schema.allOf) ? (schema.allOf as unknown[]) : []
+  const unions = [schema, ...members].filter(isUnion) as Record<string, unknown>[]
+  const [union] = unions
+  if (union === undefined || unions.length > 1) {
+    return
+  }
+  const branches = union.oneOf ?? union.anyOf
+  const base = omitKeys(schema, (name) => APPLICATORS.has(name) || isAnnotation(name))
+  const objects = [
+    ...(base.properties === undefined ? [] : [base]),
+    ...members.filter((member) => member !== union),
+  ]
+  // NSwag does not compile a `$ref` to a `oneOf` of objects.
+  const isLoosened = union !== schema && isTarget && union.oneOf !== undefined
+  const key = union.oneOf === undefined || isLoosened ? 'anyOf' : 'oneOf'
+  if (
+    objects.length > 0 &&
+    Array.isArray(branches) &&
+    branches.length > 1 &&
+    base.nullable !== true &&
+    (base.properties !== undefined || hasOnly(base, (name) => name === 'type')) &&
+    (union === schema || isAnnotatedOnly(union, 'anyOf', 'oneOf')) &&
+    [...objects, ...branches].every((part) => isObject(part, ctx)) &&
+    [schema, ...objects].every((part) => !holdsTag(part, ctx)) &&
+    (!isLoosened || isDisjoint(branches, ctx)) &&
+    // Copies of copies would grow with each level.
+    !holds(objects, (part) => objectUnions.has(part))
+  ) {
+    const notes = {
+      ...omitKeys(union, (name) => !isAnnotation(name)),
+      ...omitKeys(schema, (name) => !isAnnotation(name)),
+    }
+    Object.keys(schema).forEach((name) => delete schema[name])
+    Object.assign(schema, notes, {
+      [key]: branches.map((branch) => {
+        const added = objects.filter((object) => !isRepeated(object, branch, ctx))
+        return added.length === 0 ? branch : { allOf: [...(clone(added) as unknown[]), branch] }
+      }),
+    })
+  }
+}
+
+// Whether the branch, or a member of its `allOf`, says all that the object says.
+function isRepeated(object: unknown, branch: unknown, ctx: Context): boolean {
+  const part = throughRef(object, ctx) as Record<string, unknown>
+  const target = throughRef(branch, ctx) as Record<string, unknown>
+  const members = Array.isArray(target.allOf) ? (target.allOf as unknown[]) : []
+  return [target, ...members.map((member) => throughRef(member, ctx))].some(
+    (other) =>
+      other === part ||
+      (isRecord(other) &&
+        hasOnly(
+          part,
+          (name) =>
+            isAnnotation(name) ||
+            repeats(other, part, name) ||
+            (name === 'properties' && repeatsProperties(other.properties, part.properties)) ||
+            (name === 'required' &&
+              namesOf(part).every((required) => namesOf(other).includes(required))),
+        )),
+  )
+}
+
+function holdsTag(schema: unknown, ctx: Context): boolean {
+  return isRecord(schema) && (throughRef(schema, ctx) as typeof schema).discriminator !== undefined
 }
 
 // Whether a kept `oneOf` or `not` holds a schema that turned out to be loose.
@@ -298,6 +393,9 @@ function settleUnion(
   if (schema.properties !== undefined && !isBranchTarget) {
     negateRequired(schema)
   }
+  if (!isBranchTarget) {
+    noteObjectUnion(schema, input)
+  }
 }
 
 // Finishes the unions and `allOf`s once the whole input is converted, since only
@@ -375,6 +473,7 @@ export function finishUnions(ctx: Context): ReturnType<typeof namedOneOf> {
         negateRequired(schema)
       }
       joinChecks(schema)
+      noteObjectUnion(schema, input)
     }
   }
   return namedOneOf(named, ctx)

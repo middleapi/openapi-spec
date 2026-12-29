@@ -45,9 +45,16 @@ export const composed: {
   readonly key: 'anyOf' | 'oneOf' | 'allOf'
 }[] = []
 
+// Unions beside an object or an `allOf`, or in one, and whether a `$ref` points
+// to each.
+export const objectUnions = new Map<unknown, boolean>()
+
 // Input schemas whose `allOf`, `anyOf` or `oneOf` a `$ref` kept as written
 // points into. They keep every branch, so the `$ref` still resolves to the same one.
 export const branchTargets = new Set<unknown>()
+
+// Input schemas whose `properties` such a `$ref` points into, which stay in place.
+export const propertyTargets = new Set<unknown>()
 
 // Input schemas a `$ref` kept as written points to. Code generators name these, and
 // NSwag and OpenAPI Generator read some named unions differently from inline ones.
@@ -72,9 +79,11 @@ export const collapsedPairs: [schema: Record<string, unknown>, anyOf: unknown[]]
 // Empties all that belongs to one run. `convertRoot` empties the rest after the last.
 export function clearState(): void {
   composed.length = 0
+  objectUnions.clear()
   maybeOnlyNull.length = 0
   unsettled.length = 0
   branchTargets.clear()
+  propertyTargets.clear()
   refTargets.clear()
   cutHolders.clear()
   collapsedPairs.length = 0

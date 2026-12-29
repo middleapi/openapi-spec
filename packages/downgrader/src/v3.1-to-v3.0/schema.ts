@@ -67,6 +67,7 @@ import {
   elementUnions,
   LOOSE,
   maybeOnlyNull,
+  propertyTargets,
   refTargets,
   state,
   unsettled,
@@ -198,11 +199,17 @@ function losesInTarget(ref: string, target: unknown, ctx: Context): boolean {
   return loose
 }
 
+// The `properties` or `additionalProperties` in the path of a `$ref`.
+const PROPERTIES = /\/\w*[pP]roperties(?=\/|$)/g
+
 function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
   if (!isInlined(ref, ctx)) {
     // The schema before each `allOf`, `anyOf` or `oneOf` in the path.
     for (let at = ref.indexOf('Of/'); at !== -1; at = ref.indexOf('Of/', at + 1)) {
       branchTargets.add(resolvePointer(ref.slice(0, ref.lastIndexOf('/', at)), ctx))
+    }
+    for (const { index } of ref.includes('roperties') ? ref.matchAll(PROPERTIES) : []) {
+      propertyTargets.add(resolvePointer(ref.slice(0, index), ctx))
     }
     const target = resolvePointer(ref, ctx)
     if (
