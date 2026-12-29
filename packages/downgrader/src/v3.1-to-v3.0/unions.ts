@@ -487,10 +487,11 @@ export function nullableObjects(schema: Record<string, unknown>, ctx: Context): 
 }
 
 // A pair of null and a union, as Zod nests them, becomes one union, since Kiota
-// skips a union inside another and then reads only null. It stays where the
-// branches are neither all objects nor of different types, as NSwag reads null
-// only from such a pair, unless it is an `anyOf` that a `$ref` points to. A
-// `oneOf` of objects stays, as ogen reads it only there.
+// skips a union inside another and then reads only null. A `oneOf` stays where the
+// branches are neither all objects nor of different types, as NSwag reads null only
+// from such a pair, and one of objects stays, as ogen reads it only there. So does
+// an `anyOf` with a `default`, beside which OpenAPI Generator's Java and Go clients
+// compile no union but such a pair.
 export function joinNullable(
   schema: Record<string, unknown>,
   ctx: Context,
@@ -511,15 +512,18 @@ export function joinNullable(
   ) {
     return
   }
-  if (anyOf !== undefined && own.every((branch) => isObject(branch, ctx))) {
+  if (
+    anyOf !== undefined &&
+    ((key === 'anyOf' && schema.default === undefined && notes.default === undefined) ||
+      own.every((branch) => isObject(branch, ctx)))
+  ) {
     delete schema[key]
     Object.assign(schema, { ...notes, ...schema, anyOf: [...own, nullBranch] })
   } else if (
     (key === 'oneOf' || isTarget) &&
-    ((key === 'anyOf' && anyOf !== undefined) ||
-      (areDisjoint(own, ctx) &&
-        // Null twice, as for `oneOf: [nullable, null]`, is no null.
-        (oneOf === undefined || own.every((branch) => branchRejectsNull(branch, ctx)))))
+    areDisjoint(own, ctx) &&
+    // Null twice, as for `oneOf: [nullable, null]`, is no null.
+    (oneOf === undefined || own.every((branch) => branchRejectsNull(branch, ctx)))
   ) {
     Object.assign(schema, { ...notes, ...schema, [key]: [...own, nullBranch] })
   }

@@ -926,7 +926,26 @@ describe('downgradeSchemaV31ToV30', () => {
           nullable: true,
           anyOf: [{ allOf: [a] }, { allOf: [b] }],
         }),
-      ).toEqual({ description: 'd', anyOf: [{ anyOf: [a, b] }, onlyNull] })
+      ).toEqual({ description: 'd', anyOf: [a, b, onlyNull] })
+    })
+
+    it('joins null and a union that stays an anyOf, as Kiota reads only null from one inside another', () => {
+      const texts: OpenAPIV3_1.SchemaObject = { type: 'array', items: { type: 'string' } }
+      const sizes: OpenAPIV3_1.SchemaObject = { type: 'array', items: { type: 'number' } }
+      const lists = { anyOf: [texts, sizes], title: 'inner', readOnly: true }
+      expect(
+        downgradeSchemaV31ToV30({ title: 'outer', anyOf: [lists, { type: 'null' }] }),
+      ).toStrictEqual({ title: 'outer', readOnly: true, anyOf: [texts, sizes, onlyNull] })
+      // OpenAPI Generator's Java and Go clients do not compile such a union with a `default`.
+      for (const schema of [
+        { default: null, anyOf: [{ anyOf: [texts, sizes] }, { type: 'null' }] },
+        { anyOf: [{ anyOf: [texts, sizes], default: [] }, { type: 'null' }] },
+      ] satisfies OpenAPIV3_1.SchemaObject[]) {
+        expect(downgradeSchemaV31ToV30(schema)).toStrictEqual({
+          ...schema,
+          anyOf: [schema.anyOf[0], onlyNull],
+        })
+      }
     })
 
     it('merges a pair whose branches repeat the description beside it, as ArkType writes a described nullable value', () => {
@@ -1691,7 +1710,7 @@ describe('downgradeSchemaV31ToV30', () => {
       // Null can pass a branch.
       const open: OpenAPIV3_1.SchemaObject[] = [{ type: 'object' }, {}]
       expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: open }, { type: 'null' }] })).toEqual({
-        anyOf: [{ anyOf: open }, onlyNull],
+        anyOf: [...open, onlyNull],
       })
       // A union of one scalar type becomes that type, and one branch takes null.
       const strings: OpenAPIV3_1.SchemaObject[] = [

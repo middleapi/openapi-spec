@@ -228,7 +228,7 @@ describe('downgradeSchemaV31ToV30', () => {
       Unknown: { anyOf: [{ oneOf: [missing, text, onlyNull] }, onlyNull] },
       Twice: { anyOf: [{ oneOf: [pet, dog, onlyNull, onlyNull] }, onlyNull] },
       Typed: { oneOf: [{ type: 'object', anyOf: [pet, dog, onlyNull] }, onlyNull] },
-      NoNull: { anyOf: [{ anyOf: [missing, text] }, onlyNull] },
+      NoNull: { anyOf: [missing, text, onlyNull] },
       Third: { anyOf: [{ oneOf: [pet, dog, onlyNull] }, text, onlyNull] },
       Inner: { anyOf: [pet, text, onlyNull] },
       InnerObjects: { anyOf: [{ oneOf: [pet, dog] }, onlyNull] },
