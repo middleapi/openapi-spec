@@ -1036,6 +1036,37 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(downgrade({ propertyNames: { pattern: '^a' } })).toEqual({ runs: 4, kept: 0 })
     })
 
+    it('loosens a oneOf and not over a recursive schema that is only a $ref into its $defs and loses something', () => {
+      const branch = { type: 'object', required: ['z'] }
+      const node = {
+        type: 'object',
+        propertyNames: { pattern: '^a' },
+        properties: {
+          a: { oneOf: [{ $ref: '#/$defs/Node' }, branch] },
+          b: { not: { $ref: '#/$defs/Node' } },
+        },
+      }
+      const root = { $ref: '#/$defs/Node', $defs: { Node: node } }
+      const expected = (ref: string) => ({
+        type: 'object',
+        properties: { a: { anyOf: [{ $ref: ref }, branch] }, b: {} },
+      })
+      expect(downgradeSchemaV31ToV30(root as any)).toEqual(expected('#'))
+      expect(
+        convert({ components: { schemas: { Root: root as any } } }).components?.schemas,
+      ).toEqual({
+        Root: expected('#/components/schemas/Root'),
+      })
+      // So does one that takes null in 3.0 by a `nullable: true` that means nothing in 3.1.
+      const nullable = {
+        nullable: true,
+        anyOf: [{ type: 'object', properties: { a: { not: { $ref: '#/$defs/Node' } } } }],
+      }
+      expect(
+        downgradeSchemaV31ToV30({ $ref: '#/$defs/Node', $defs: { Node: nullable } } as any),
+      ).toEqual({ type: 'object', properties: { a: {} }, nullable: true })
+    })
+
     it('drops a not over a recursive schema whose oneOf in the same place loses something', () => {
       const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
       const lost = { type: 'object' as const, propertyNames: { pattern: '^a' } }

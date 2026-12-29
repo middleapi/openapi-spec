@@ -2104,6 +2104,28 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(doc.components?.schemas?.Id).toEqual({ type: 'string' })
   })
 
+  it('leaves no $ref to a recursive schema inside $defs whose path is percent-encoded', () => {
+    const outer = '#/components/schemas/Box%2F$defs%2FOuter'
+    const node = { $ref: `${outer}/$defs/Node` }
+    const doc = convert({
+      components: {
+        schemas: {
+          List: { $ref: outer },
+          Box: {
+            type: 'string',
+            $defs: {
+              Outer: {
+                ...node,
+                $defs: { Node: { type: 'object', properties: { next: node } } },
+              },
+            },
+          },
+        },
+      },
+    })
+    expect(doc.components?.schemas?.List).toEqual({ type: 'object', properties: { next: {} } })
+  })
+
   it('converts a shared object once, and keeps a cycle as a cycle', () => {
     const shared = { type: ['string', 'null'] } as OpenAPIV3_1.SchemaObject
     const node: Record<string, any> = { type: 'object', properties: { a: shared, b: shared } }

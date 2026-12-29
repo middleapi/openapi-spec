@@ -182,7 +182,9 @@ export function wholeOf(ref: string, ctx: Context): string | undefined {
   return isRecord(schema) &&
     schema.$ref === ref &&
     getRef(resolvePointer(ref, ctx)) === undefined &&
-    hasOnly(schema, (key) => key === '$ref' || IDENTIFIER_KEYWORDS.has(key) || isAnnotation(key))
+    hasOnly(schema, (key) => key === '$ref' || IDENTIFIER_KEYWORDS.has(key) || isAnnotation(key)) &&
+    // A `%2F` in the name can point into a `$defs`, which is left out.
+    !/%2f/i.test(ref)
     ? whole
     : undefined
 }
