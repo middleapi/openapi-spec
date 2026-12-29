@@ -739,6 +739,13 @@ describe('downgradeSchemaV31ToV30', () => {
     )
   })
 
+  it('lists a repeated enum value once, unless x-enum-varnames names each', () => {
+    const size: OpenAPIV3_1.SchemaObject = { type: 'string', enum: ['small', 'large', 'small'] }
+    expect(downgradeSchemaV31ToV30(size)).toEqual({ type: 'string', enum: ['small', 'large'] })
+    const named = { ...size, 'x-enum-varnames': ['Small', 'Large', 'Tiny'] }
+    expect(downgradeSchemaV31ToV30(named)).toEqual(named)
+  })
+
   it('types an enum with no type after its values, as ArkType writes a union of literals', () => {
     expect(downgradeSchemaV31ToV30({ enum: ['a', 'b'] })).toEqual({
       type: 'string',

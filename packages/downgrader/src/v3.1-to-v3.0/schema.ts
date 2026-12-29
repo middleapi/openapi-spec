@@ -120,7 +120,16 @@ const SCHEMA_FIELDS = defineFields({
       ? DROP
       : convertUnion(item, ctx),
   // An empty one rejects every value, which `finishSchema` keeps another way.
-  enum: (item) => (isEmptyList(item) ? DROP : clone(item)),
+  // NSwag, ogen and OpenAPI Generator's `rust` do not compile one that repeats a value.
+  // An `x-enum-varnames` lists a name for each, so it keeps them.
+  enum: (item, _ctx, schema) =>
+    isEmptyList(item)
+      ? DROP
+      : clone(
+          Array.isArray(item) && !Object.keys(schema).some((key) => key.startsWith('x-enum'))
+            ? [...new Set(item)]
+            : item,
+        ),
   // `finishSchema` builds it from a tuple. Beside another type it says nothing, but
   // OpenAPI Generator reads any 3.0 schema with one as a list.
   items: (item, ctx, schema) =>
