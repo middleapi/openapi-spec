@@ -421,25 +421,31 @@ export function areDisjoint(branches: unknown[], ctx: Context): boolean {
 // or as a type it never defines, and oapi-codegen as a union it wraps. So a union
 // of one scalar type, or of that and null, gets the `type` its branches have, or
 // `"number"` when only some hold integers. Beside a file or a lone `enum`, Orval
-// would read that `type` alone.
+// would read that `type` alone, and beside a named `enum` too, unless another
+// branch of the `anyOf` takes more, as in `Color.or(z.string())`.
 export function typeUnion(
   schema: Record<string, unknown>,
   key: 'anyOf' | 'oneOf',
   isBranchTarget: boolean,
+  ctx: Context,
 ): void {
   const branches = schema[key]
   if (!Array.isArray(branches) || schema.type !== undefined) {
     return
   }
   const others = branches.filter((branch) => !isNullBranch(branch, schema))
+  const isWide =
+    key === 'anyOf' &&
+    others.some((branch) => isRecord(branch) && branch.type !== undefined && !hasEnum(branch))
   const types = new Set(
-    others.map((branch) =>
-      isRecord(branch) && branch.nullable !== true && branch.format !== 'binary'
-        ? isIntegerEnum(branch)
+    others.map((branch) => {
+      const target = isWide && getRef(branch) !== undefined ? throughRef(branch, ctx) : branch
+      return isRecord(target) && target.nullable !== true && target.format !== 'binary'
+        ? isIntegerEnum(target)
           ? 'integer'
-          : branch.type
-        : undefined,
-    ),
+          : target.type
+        : undefined
+    }),
   )
   if (types.has('number')) {
     types.delete('integer')

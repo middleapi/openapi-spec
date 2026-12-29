@@ -402,6 +402,39 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('reads the type of a `$ref` too in an `anyOf` where another branch takes any value of it', () => {
+    const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+    const color = ref('Color')
+    const text = { type: 'string' } as const
+    const hex = { type: 'string', pattern: '^#' } as const
+    // openapi-typescript and Orval would write any string for the union of enums. OpenAPI
+    // Generator's clients read no value of a named `oneOf` with a `type`.
+    const kept = {
+      Color: { type: 'string', enum: ['red', 'blue'] },
+      Level: { type: 'integer', enum: [1, 2] },
+      Enums: { anyOf: [color, { type: 'string', enum: ['x'] }] },
+      OneOf: { oneOf: [color, text] },
+      Mixed: { anyOf: [ref('Level'), color, text] },
+      Missing: { anyOf: [ref('Nowhere'), text] },
+    } satisfies Record<string, OpenAPIV3_0.SchemaObject & OpenAPIV3_1.SchemaObject>
+    const downgraded = convert({
+      components: {
+        schemas: {
+          ...kept,
+          Any: { anyOf: [color, text] },
+          Hex: { anyOf: [hex, color] },
+          Nullable: { anyOf: [color, text, { type: 'null' }] },
+        },
+      },
+    })
+    expect(downgraded.components?.schemas).toEqual({
+      ...kept,
+      Any: { type: 'string', anyOf: [color, text] },
+      Hex: { type: 'string', anyOf: [hex, color] },
+      Nullable: { type: 'string', nullable: true, anyOf: [color, text, onlyNull] },
+    })
+  })
+
   it('gives a union of one scalar type that type, as NSwag reads it as an empty class otherwise', () => {
     const email = { type: 'string', format: 'email' } as const
     const longEmail = { ...email, minLength: 9 } as const

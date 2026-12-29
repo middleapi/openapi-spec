@@ -166,7 +166,7 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(key([list(ref), ref, none], { type: 'string', enum: ['a'] })).toBe('oneOf')
       // A value, or null, could match two branches.
       expect(key([pet, ref, text])).toBe('anyOf')
-      expect(key([ref, { type: 'number' }], { type: 'integer' })).toBe('anyOf')
+      expect(key([ref, { type: 'number' }], { type: 'integer' })).toBe('anyOf,type')
       expect(key([ref, { type: 'number' }], { type: ['string', 'null'] })).toBe('anyOf')
       expect(key([ref, { type: 'number' }], { ...text, nullable: true })).toBe('anyOf')
       expect(key([ref, text], {})).toBe('anyOf')
