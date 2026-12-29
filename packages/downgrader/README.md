@@ -261,7 +261,7 @@ Some libraries mean to allow null, an integer, or a date, but write a schema tha
 - An `allOf` that ends with `{ type: "null" }`, as swagger-php writes a nullable one.
 - A nullable `enum` without null, such as `{ type: ["string", "null"], enum: ["a"] }`. It gains the null that its `type` names.
 - A `oneOf` of null and a schema that admits null, as ASP.NET writes a `JsonNode?` or a nullable enum of strings. Both match null, so it becomes an `anyOf`.
-- A `oneOf` of a plain type and the same type with a `format`, as Litestar writes `str | datetime`, or of a plain `"integer"` and a plain `"number"`, also with null in their `type`. Both match the date or the integer, so it becomes an `anyOf`. One with a file stays.
+- A `oneOf` of a type and the same type with a `format`, as Litestar writes `str | datetime`, of a type twice, as for `bytes | str`, or of `"integer"` and `"number"`, also with null in their `type`. Both match the date, the string, or the integer, so it becomes the one type. It stays if a branch is a file, or has a description or other keywords.
 
 #### Unions
 

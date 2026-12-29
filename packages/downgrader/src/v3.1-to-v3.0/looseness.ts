@@ -5,7 +5,7 @@ import type { Context } from '../shared'
 import { getRef, isRecord, resolvePointer } from '../shared'
 import { addAnyOf } from './all-of'
 import { isAlone, isDisjoint, isOneWay, partsOf } from './disjoint'
-import { isAnnotatedOnly, isOnlyNull } from './keywords'
+import { hasOnly, isOnlyNull } from './keywords'
 import { admitsNull, isNullBranch, nullPair } from './nulls'
 import { knownLoose, LOOSE, metUnfinished, state, strict } from './state'
 
@@ -106,17 +106,23 @@ export function loosen(
 }
 
 // Whether a `oneOf` rejects each value of one branch, since another is its type
-// alone, as in Litestar's `str | datetime` and `int | float`. A file stays, since
-// clients read one only from its `format`.
+// alone, as in Litestar's `str | datetime`, `int | float`, and `bytes | str`. The
+// `anyOf` then becomes that type. With a file, a description, or an `enum`, it
+// would stay an `anyOf`, and Rust and PHP clients read only the `oneOf`.
 function overlaps(oneOf: unknown[]): boolean {
   const branches = oneOf
     .filter(isRecord)
-    .filter((branch) => isAnnotatedOnly(branch, 'type', 'format', 'nullable'))
+    .filter((branch) =>
+      hasOnly(branch, (name) => name === 'type' || name === 'format' || name === 'nullable'),
+    )
   const types = branches.filter(({ format }) => format === undefined).map(({ type }) => type)
-  return branches.some(
-    ({ type, format }) =>
-      (type === 'integer' && types.includes('number')) ||
-      (format !== undefined && format !== 'binary' && types.includes(type)),
+  return (
+    new Set(types).size < types.length ||
+    branches.some(
+      ({ type, format }) =>
+        (type === 'integer' && types.includes('number')) ||
+        (format !== undefined && format !== 'binary' && types.includes(type)),
+    )
   )
 }
 

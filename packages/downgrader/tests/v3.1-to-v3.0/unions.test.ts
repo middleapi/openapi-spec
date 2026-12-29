@@ -1156,7 +1156,7 @@ describe('downgradeSchemaV31ToV30', () => {
     const long = { type: 'string', minLength: 9 } as const
     const others = { anyOf: [{ ...string, title: 'A' }, number, long] }
     expect(downgradeSchemaV31ToV30(others)).toEqual(others)
-    const one = { oneOf: [string, number, string] }
+    const one = { oneOf: [string, number, { ...string, title: 'A' }] }
     expect(downgradeSchemaV31ToV30(one)).toEqual(one)
   })
 
@@ -1180,17 +1180,17 @@ describe('downgradeSchemaV31ToV30', () => {
       [{ oneOf: [date, string] }, string],
       [{ oneOf: [string, date, number, none] }, { oneOf: [string, number, onlyNull] }],
       [{ not: { oneOf: [date, string] } }, {}],
+      // It also writes `bytes | str` so, which rejects every string.
+      [{ oneOf: [string, string, none] }, { ...string, nullable: true }],
     ]
     for (const [schema, expected] of cases) {
       expect(downgradeSchemaV31ToV30(schema)).toEqual(expected)
     }
-    expect(downgradeSchemaV31ToV30({ oneOf: [{ ...date, description: 'a' }, string] })).toEqual({
-      anyOf: [{ ...date, description: 'a' }, string],
-      type: 'string',
-    })
     // Each means something else, or says more.
     for (const schema of [
       { oneOf: [{ ...date, pattern: '^2' }, string] },
+      { oneOf: [{ ...date, description: 'a' }, string] },
+      { oneOf: [{ ...string, enum: ['a'] }, string] },
       { anyOf: [{ ...date, description: 'a' }, string] },
       { anyOf: [date, { ...string, description: 'a' }] },
       { anyOf: [{ ...string, enum: ['a'] }, string] },
