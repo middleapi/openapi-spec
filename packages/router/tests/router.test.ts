@@ -232,19 +232,53 @@ describe('Router', () => {
       const long = `${'a/'.repeat(100_000)}b` as const
       expectMatches(routerOf('/files/{+path}'), {
         '/files/a': ['/files/{+path}', { path: 'a' }],
-        '/files/a/b/c%2Fd/': ['/files/{+path}', { path: 'a/b/c/d' }],
+        '/files/a/b/c%2Fd': ['/files/{+path}', { path: 'a/b/c/d' }],
         '/files/https%3A//example.com/a': ['/files/{+path}', { path: 'https://example.com/a' }],
         '/files//etc/hosts': ['/files/{+path}', { path: '/etc/hosts' }],
-        '/files/a//': ['/files/{+path}', { path: 'a/' }],
+        '/files/a//': ['/files/{+path}', { path: 'a//' }],
         '/files/%2F': ['/files/{+path}', { path: '/' }],
         '/files/..%2Fetc': ['/files/{+path}', { path: '../etc' }],
         [`/files/${long}`]: ['/files/{+path}', { path: long }],
-        '/files///': ['/files/{+path}', { path: '/' }],
-        '/files////': ['/files/{+path}', { path: '//' }],
+        '/files///': ['/files/{+path}', { path: '//' }],
+        '/files////': ['/files/{+path}', { path: '///' }],
         '/files': undefined,
         '/files/': undefined,
         '/files//': undefined,
       })
+    })
+
+    it('keeps the last slash of a request in its value only when it ends the route', () => {
+      const router = routerOf(
+        '/files/{+path}',
+        '/v{n}/{+path}',
+        '/x{+path}',
+        '/slash/{+path}/',
+        '/json/{+path}.json',
+        '/raw/{+path}/raw',
+        '/last/{+path}/{id}',
+      )
+
+      expectMatches(router, {
+        '/files/docs': ['/files/{+path}', { path: 'docs' }],
+        '/files/docs/': ['/files/{+path}', { path: 'docs/' }],
+        '/files/a/b/': ['/files/{+path}', { path: 'a/b/' }],
+        '/files/a%20b/': ['/files/{+path}', { path: 'a b/' }],
+        '/files/docs%2F': ['/files/{+path}', { path: 'docs/' }],
+        '/files/docs%2F/': ['/files/{+path}', { path: 'docs//' }],
+        '/v1/docs/': ['/v{n}/{+path}', { n: '1', path: 'docs/' }],
+        '/xa/': ['/x{+path}', { path: 'a/' }],
+        '/xa/b/': ['/x{+path}', { path: 'a/b/' }],
+        '/x/': undefined,
+        '/slash/docs/': ['/slash/{+path}/', { path: 'docs' }],
+        '/slash/docs//': ['/slash/{+path}/', { path: 'docs/' }],
+        '/json/a.json/': ['/json/{+path}.json', { path: 'a' }],
+        '/raw/a/raw/': ['/raw/{+path}/raw', { path: 'a' }],
+        '/last/a/1/': ['/last/{+path}/{id}', { path: 'a', id: '1' }],
+      })
+
+      // The two are one route, so the first one added decides.
+      expectMatches(routerOf('/{+path}', '/{+path}/'), { '/a/': ['/{+path}', { path: 'a/' }] })
+      expectMatches(routerOf('/{+path}/', '/{+path}'), { '/a/': ['/{+path}/', { path: 'a' }] })
     })
 
     it('matches segments after it', () => {
@@ -266,7 +300,7 @@ describe('Router', () => {
         '/files/a/draw': ['/{name}/{+rest}', { name: 'files', rest: 'a/draw' }],
         '/files/a/RAW': ['/{name}/{+rest}', { name: 'files', rest: 'a/RAW' }],
         '/blobs/a/b/v2': ['/blobs/{+path}/{version}', { path: 'a/b', version: 'v2' }],
-        '/a/b/c%2Fd/': ['/{name}/{+rest}', { name: 'a', rest: 'b/c/d' }],
+        '/a/b/c%2Fd': ['/{name}/{+rest}', { name: 'a', rest: 'b/c/d' }],
       })
 
       // Fewer segments than the route needs.
