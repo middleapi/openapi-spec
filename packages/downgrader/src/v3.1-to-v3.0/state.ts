@@ -45,8 +45,8 @@ export const composed: {
   readonly key: 'anyOf' | 'oneOf' | 'allOf'
 }[] = []
 
-// Unions beside an object or an `allOf`, or in one, and whether a `$ref` points
-// to each.
+// Each `allOf`, and each union beside `properties`, and whether a `$ref` points to
+// it. `joinObjects` leaves only the unions that it made.
 export const objectUnions = new Map<unknown, boolean>()
 
 // Input schemas whose `allOf`, `anyOf` or `oneOf` a `$ref` kept as written

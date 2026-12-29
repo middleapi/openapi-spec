@@ -122,7 +122,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
       schema.anyOf = anyOf
     }
     // This copies schemas, so it waits until they are settled.
-    for (const [schema, isTarget] of objectUnions) {
+    for (const [schema, isTarget] of Array.from(objectUnions)) {
       joinObjects(schema as Record<string, unknown>, isTarget, outCtx)
     }
     // A lone schema has no components.
