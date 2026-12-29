@@ -109,7 +109,7 @@ Of two params with text around them, the one with more literal text wins, whatev
 - `/files/{+path}:copy` beats `/files/{+path}/{name}` for `/files/a/b:copy`.
 - `/files/{+path}.tar.gz` beats `/files/{+path}.gz`, which beats `/files/{+path}`.
 
-A route with the same method and segments as an earlier one, even with other param names, is ignored.
+A route with the same method and segments as an earlier one, even with other param names or a trailing slash, is ignored.
 
 ## Performance
 
