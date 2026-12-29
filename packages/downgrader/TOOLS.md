@@ -319,6 +319,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - A named string with two patterns, such as `z.string().regex(/a/).regex(/b/)`, breaks some clients: `go` and `rust` do not compile a `$ref` to one, `java` and `csharp` no parameter that is one, `java` with `native` also no map of it or union with it, and `python` writes a package that does not import if one is a whole body or response. `typescript-fetch` loses the value of one in a union. Written inline it works.
 - Most clients cannot send an array in a query with `style: deepObject`, as oRPC writes each one, from 3.1 too. `typescript-fetch`, `typescript-axios`, `javascript`, `java`, `kotlin`, `csharp`, `rust`, `ruby` and `dart` send `v=a,b`, and `python` takes only a list of lists. Rename the parameter from `v` to `v[]` and give it `style: form`, which oRPC also reads.
 - `typescript-axios` sends an object in a query with `style: deepObject` as `a=1` in place of `v[a]=1`, and `rust` does not compile one, from 3.1 too.
+- A `$ref` to a property of another schema that is a list, such as `#/components/schemas/User/properties/tags`: `go` and `rust` do not compile, from 3.1 too. A component for the list helps.
 - `go` and `java` with `native` do not compile a union of only strings, such as `z.union([z.ipv4(), z.ipv6()])`, as a whole JSON body. From 3.1 they do.
 - `go`, `java` and `typescript-fetch` do not compile a `multipart/form-data` response, as oRPC 2.0 writes an object with a file, from 3.1 too. Pass `--global-property skipFormModel=false`.
 - `python`, `go`, `java`, `csharp` and `rust` read no value of a named `oneOf` of one type, such as a named `z.xor([z.email(), z.literal("")])`. From 3.1, `go` and `csharp` read most and `python` and `java` some. `z.union()` helps, but not in `csharp` and `rust`.
@@ -350,7 +351,6 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - `kotlin` with `kotlinx_serialization` reads it as an array of numbers.
 - `python` types it as `bytes | str`, but fails to send `bytes`. Give it the base64 string.
 - `csharp` does not compile a union with one. From 3.1 it does.
-- A `$ref` to a property of another schema that is a list, such as `#/components/schemas/User/properties/tags`: `go` and `rust` do not compile, from 3.1 too. A component for the list helps.
 
 ### openapi-client-axios-typegen 7.8
 
