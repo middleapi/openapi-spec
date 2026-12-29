@@ -1,7 +1,7 @@
 // `$ref`s to an `$id` or an anchor, and `$recursiveRef`s, turned into JSON Pointers.
 
 import { clone, find, isRecord } from '../shared'
-import { state } from './state'
+import { anchored, state } from './state'
 
 function pointTo(pointer: string, key: string): string {
   return `${pointer}/${key.replaceAll('~', '~0').replaceAll('/', '~1')}`
@@ -14,6 +14,8 @@ function idPointers(schemas: unknown, pointer: string): [id: unknown, pointer: s
         .map(([name, schema]) => [(schema as { $id: string }).$id, pointTo(pointer, name)])
     : []
 }
+
+const INNER_SCHEMA = /^#\/components\/schemas\/[^/]+\//
 
 // Adds the pointer of each `$anchor` to `ids`, as `#name` and after the `$id` around it,
 // as Swagger's petstore names one. A `#name` in two places tells neither.
@@ -30,6 +32,9 @@ function addAnchors(
     ids.set(`#${$anchor}`, ids.has(`#${$anchor}`) ? undefined : pointer)
     if ($id !== undefined) {
       ids.set(`${$id as string}#${$anchor}`, pointer)
+    }
+    if (INNER_SCHEMA.test(pointer)) {
+      anchored.add(pointer)
     }
   }
   for (const [key, item] of Object.entries(node)) {
