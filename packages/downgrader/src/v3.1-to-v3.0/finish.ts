@@ -266,7 +266,7 @@ function settleUnion(
 ): void {
   const isBranchTarget = branchTargets.has(input)
   const isTarget = refTargets.has(input)
-  typeUnion(schema, key, isBranchTarget)
+  typeUnion(schema, key, isBranchTarget, ctx)
   const branches = schema.anyOf ?? schema.oneOf
   // Most unions have no null, which comes last.
   if (Array.isArray(branches) && isNullBranch(branches.at(-1), schema)) {
