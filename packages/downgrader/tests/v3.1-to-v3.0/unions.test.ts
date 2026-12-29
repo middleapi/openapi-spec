@@ -1231,6 +1231,7 @@ describe('downgradeSchemaV31ToV30', () => {
       { allOf: [base, { oneOf: [a, b], properties: { c: text } }] },
       { allOf: [base, { oneOf: [a, text] }] },
       { ...base, nullable: true, anyOf: [a, b] },
+      { ...base, anyOf: [a, b], oneOf: [b, a] },
       // Only names, which are often a mistake.
       { type: 'object', required: ['id'], oneOf: [a, b] },
       { ...base, oneOf: [a, b], discriminator: { propertyName: 'id' } },
@@ -1238,13 +1239,15 @@ describe('downgradeSchemaV31ToV30', () => {
     for (const schema of schemas) {
       expect(downgradeSchemaV31ToV30(schema)).toEqual(schema)
     }
-    // A `$ref` into its properties would point to nothing.
-    const Target: OpenAPIV3_1.SchemaObject = { ...base, oneOf: [a, b] }
-    const Id = { $ref: '#/components/schemas/Target/properties/id' }
-    expect(convert({ components: { schemas: { Target, Id } } }).components?.schemas).toEqual({
-      Target,
-      Id,
-    })
+    // A `$ref` into it would point to nothing.
+    const Target: OpenAPIV3_1.SchemaObject = { ...base, not: { required: ['c'] }, oneOf: [a, b] }
+    for (const path of ['properties/id', 'not']) {
+      const Part = { $ref: `#/components/schemas/Target/${path}` }
+      expect(convert({ components: { schemas: { Target, Part } } }).components?.schemas).toEqual({
+        Target,
+        Part,
+      })
+    }
     // Copies of copies would make a deep schema many times as large.
     const nested = {
       type: 'object',

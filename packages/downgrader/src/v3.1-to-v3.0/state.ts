@@ -53,8 +53,8 @@ export const objectUnions = new Map<unknown, boolean>()
 // points into. They keep every branch, so the `$ref` still resolves to the same one.
 export const branchTargets = new Set<unknown>()
 
-// Input schemas whose `properties` such a `$ref` points into, which stay in place.
-export const propertyTargets = new Set<unknown>()
+// Input schemas whose `properties` or `not` such a `$ref` points into, which stay in place.
+export const partTargets = new Set<unknown>()
 
 // Input schemas a `$ref` kept as written points to. Code generators name these, and
 // NSwag and OpenAPI Generator read some named unions differently from inline ones.
@@ -83,7 +83,7 @@ export function clearState(): void {
   maybeOnlyNull.length = 0
   unsettled.length = 0
   branchTargets.clear()
-  propertyTargets.clear()
+  partTargets.clear()
   refTargets.clear()
   cutHolders.clear()
   collapsedPairs.length = 0

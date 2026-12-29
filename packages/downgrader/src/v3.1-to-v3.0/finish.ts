@@ -26,7 +26,7 @@ import {
   composed,
   knownLoose,
   objectUnions,
-  propertyTargets,
+  partTargets,
   refTargets,
   strict,
 } from './state'
@@ -67,7 +67,7 @@ const APPLICATORS = new Set(['allOf', 'anyOf', 'oneOf'])
 function noteObjectUnion(schema: Record<string, unknown>, input: object): void {
   if (
     (schema.allOf !== undefined || (schema.properties !== undefined && isUnion(schema))) &&
-    !propertyTargets.has(input)
+    !partTargets.has(input)
   ) {
     objectUnions.set(schema, refTargets.has(input))
   }
@@ -85,7 +85,11 @@ export function joinObjects(
   const members = Array.isArray(schema.allOf) ? (schema.allOf as unknown[]) : []
   const unions = [schema, ...members].filter(isUnion) as Record<string, unknown>[]
   const [union] = unions
-  if (union === undefined || unions.length > 1) {
+  if (
+    union === undefined ||
+    unions.length > 1 ||
+    (union.anyOf !== undefined && union.oneOf !== undefined)
+  ) {
     return
   }
   const branches = union.oneOf ?? union.anyOf
