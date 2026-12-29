@@ -1276,6 +1276,16 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('joins an object with a branch that extends one in another file', () => {
+    const file = { $ref: 'https://example.com/pet.json' }
+    const base = { type: 'object', properties: { id: { type: 'string' } } }
+    const a = { type: 'object', properties: { a: { type: 'string' } }, allOf: [file] }
+    const b = { type: 'object', properties: { b: { type: 'string' } } }
+    expect(downgradeSchemaV31ToV30({ ...base, oneOf: [a, b] } as OpenAPIV3_1.SchemaObject)).toEqual(
+      { oneOf: [{ allOf: [base, a] }, { allOf: [base, b] }] },
+    )
+  })
+
   it('does not join an object with a union that clients read better beside it', () => {
     const text = { type: 'string' } as const
     const base = { type: 'object', properties: { id: text } } as const
@@ -1318,8 +1328,17 @@ describe('downgradeSchemaV31ToV30', () => {
     // Inheritance, where the branches extend the object.
     const pet = { $ref: '#/components/schemas/Pet' }
     const cat = { $ref: '#/components/schemas/Cat' }
-    const pets = { Pet: { ...base, oneOf: [cat, b] }, Cat: { allOf: [pet, a] } }
-    expect(convert({ components: { schemas: pets } }).components?.schemas).toEqual(pets)
+    const feline = { $ref: '#/components/schemas/Feline' }
+    for (const pets of [
+      { Pet: { ...base, oneOf: [cat, b] }, Cat: { allOf: [pet, a] } },
+      {
+        Pet: { ...base, oneOf: [cat, b] },
+        Cat: { allOf: [feline, a] },
+        Feline: { allOf: [pet, { type: 'object', properties: { claws: text } }] },
+      },
+    ] satisfies Record<string, OpenAPIV3_1.SchemaObject>[]) {
+      expect(convert({ components: { schemas: pets } }).components?.schemas).toEqual(pets)
+    }
     // Copies of copies would make a deep schema many times as large.
     const nested = {
       type: 'object',

@@ -124,7 +124,7 @@ export function joinObjects(
     objects.every((part) => (throughRef(part, ctx) as typeof base).discriminator === undefined) &&
     // Branches that only narrow the object's own properties tell clients little.
     (branches.every((branch) => objects.every((object) => isRepeated(object, branch, ctx))) ||
-      [...propertyNames(branches, ctx)].some((name) => !propertyNames(objects, ctx).has(name))) &&
+      addsProperty(branches, objects, ctx)) &&
     // A branch that extends the schema itself, as in inheritance.
     !branches.some((branch) => membersOf(branch, ctx).includes(schema)) &&
     (!isLoosened || isDisjoint(branches, ctx)) &&
@@ -162,8 +162,7 @@ function isRepeated(object: unknown, branch: unknown, ctx: Context): boolean {
   return membersOf(branch, ctx).some(
     (other) =>
       other === part ||
-      (isRecord(other) &&
-        (other.nullable !== true || part.nullable === true) &&
+      ((other.nullable !== true || part.nullable === true) &&
         hasOnly(
           part,
           (name) =>
@@ -176,16 +175,32 @@ function isRepeated(object: unknown, branch: unknown, ctx: Context): boolean {
   )
 }
 
-function propertyNames(objects: unknown[], ctx: Context): Set<string> {
-  const parts = objects.flatMap((object) => membersOf(object, ctx)) as Record<string, unknown>[]
-  return new Set(parts.flatMap(({ properties }) => Object.keys({ ...(properties as object) })))
+function addsProperty(branches: unknown[], objects: unknown[], ctx: Context): boolean {
+  const known = new Set(propertyNames(objects, ctx))
+  return propertyNames(branches, ctx).some((name) => !known.has(name))
 }
 
-// The object and the members of its `allOf`, read through their `$ref`s.
-function membersOf(object: unknown, ctx: Context): unknown[] {
-  const target = throughRef(object, ctx) as Record<string, unknown>
-  const members = Array.isArray(target.allOf) ? (target.allOf as unknown[]) : []
-  return [target, ...members.map((member) => throughRef(member, ctx))]
+function propertyNames(objects: unknown[], ctx: Context): string[] {
+  return objects.flatMap((object) =>
+    membersOf(object, ctx).flatMap(({ properties }) => Object.keys({ ...(properties as object) })),
+  )
+}
+
+// The object and the members of its `allOf`, and of theirs, read through their
+// `$ref`s, but for those into another file.
+function membersOf(
+  object: unknown,
+  ctx: Context,
+  members: Record<string, unknown>[] = [],
+): Record<string, unknown>[] {
+  const target = throughRef(object, ctx)
+  if (isRecord(target) && !members.includes(target)) {
+    members.push(target)
+    if (Array.isArray(target.allOf)) {
+      target.allOf.forEach((member) => membersOf(member, ctx, members))
+    }
+  }
+  return members
 }
 
 // Whether a kept `oneOf` or `not` holds a schema that turned out to be loose.
