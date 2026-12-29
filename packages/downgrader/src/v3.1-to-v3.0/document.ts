@@ -60,7 +60,7 @@ const RESPONSE_FIELDS = defineFields({
 const OPERATION_FIELDS = defineFields({
   callbacks: map(refOr(convertCallback)),
   parameters: list(refOr(convertParameter)),
-  requestBody: refOr(convertRequestBody),
+  requestBody: convertOperationBody,
   responses: map(refOr(convertResponse), isNotExtension, true),
   security: convertSecurity,
 })
@@ -216,6 +216,16 @@ function ignoresMediaType(encoding: Record<string, unknown>): boolean {
 
 function convertRequestBody(value: unknown, ctx: Context): unknown {
   return convertObject(value, ctx, REQUEST_BODY_FIELDS)
+}
+
+const convertBodyOrRef = refOr(convertRequestBody)
+
+// Many write an empty `content` for no body, at which ogen and OpenAPI Generator stop.
+function convertOperationBody(value: unknown, ctx: Context): unknown {
+  const out = convertBodyOrRef(value, ctx)
+  return isRecord(out) && isRecord(out.content) && Object.keys(out.content).length === 0
+    ? DROP
+    : out
 }
 
 function convertResponse(value: unknown, ctx: Context): unknown {

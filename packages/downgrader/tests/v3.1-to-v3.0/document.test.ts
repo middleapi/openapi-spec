@@ -216,6 +216,19 @@ describe('downgradeSpecV31ToV30', () => {
     )
   })
 
+  it('drops a request body whose content is empty, at which OpenAPI Generator stops', () => {
+    const post = (requestBody: OpenAPIV3_1.RequestBodyObject) => ({
+      '/a': { post: { requestBody, responses } },
+    })
+    const convertPost = (requestBody: OpenAPIV3_1.RequestBodyObject) =>
+      convert({ paths: post(requestBody) }).paths
+    expect(convertPost({ description: 'None', content: {} })).toEqual({
+      '/a': { post: { responses } },
+    })
+    const body = { content: { 'text/plain': {} } }
+    expect(convertPost(body)).toEqual(post(body))
+  })
+
   describe('path items', () => {
     it('merges a $ref to components.pathItems into the referencing Path Item, whose own fields win', () => {
       const out = convert({
