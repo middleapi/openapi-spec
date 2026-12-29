@@ -270,7 +270,10 @@ describe('Router', () => {
       })
 
       // Fewer segments than the route needs.
-      expectMatches(routerOf('/{+path}/{id}/{version}'), { '/a': undefined, '/a/b': undefined })
+      expectMatches(routerOf('/{+path}/{id}/{version}', '/{org}/{+path}/{id}/{version}'), {
+        '/a': undefined,
+        '/a/b': undefined,
+      })
     })
 
     it('compares each segment before it', () => {

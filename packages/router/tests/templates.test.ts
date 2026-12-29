@@ -220,12 +220,14 @@ describe('params with text around them in a segment', () => {
 
   it('compares the last segment after a catch-all param first, more literal text first', () => {
     // the first route has a literal before its last segment, and text that sorts first
-    const paths = ['/f/{+p}/x/{a}.gz', '/f/{+p}/{name}.tar.gz'] as const
+    const paths = ['/f/{+p}/x/{a}.gz', '/f/{+p}/{name}.tar.gz', '/f/{+p}/log{n}'] as const
 
     for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
       expectMatches(router, {
         '/f/1/x/a.tar.gz': ['/f/{+p}/{name}.tar.gz', { p: '1/x', name: 'a' }],
         '/f/1/x/a.gz': ['/f/{+p}/x/{a}.gz', { p: '1', a: 'a' }],
+        '/f/1/log2.tar.gz': ['/f/{+p}/{name}.tar.gz', { p: '1', name: 'log2' }],
+        '/f/1/log2': ['/f/{+p}/log{n}', { p: '1', n: '2' }],
       })
     }
   })
@@ -248,8 +250,12 @@ describe('params with text around them in a segment', () => {
       '/v/api/users': false,
       '/x1/api': false,
     })
-    expectPrefix('/files/{name}%2Ejson', { '/files/report.json': true, '/files/report.xml': false })
-    expectPrefix('/{b}/a{a}', { '/1/ab': true, '/1/a': false, '/1/b': false })
+    expectPrefix('/files/{name}%2Ejson', {
+      '/files/report.json': true,
+      '/files/report.xml': false,
+      '/files/.json': false,
+    })
+    expectPrefix('/{b}/a{a}', { '/1/ab': true, '/1/a': false, '/1/bb': false })
   })
 })
 
@@ -388,6 +394,7 @@ describe('a catch-all param with text around it', () => {
       '/f/{+p}/{id}',
       '/f/{+p}:run',
       '/f/{+p}/v{id}',
+      '/f/{+p}/{id}-b:run',
       '/f/{+p}/a:run',
       '/f/{+p}/x/{id}',
       '/f/{+p}/{id}/log',
@@ -403,6 +410,7 @@ describe('a catch-all param with text around it', () => {
         '/f/1/2': ['/f/{+p}/{id}', { p: '1', id: '2' }],
         '/f/1/2:run': ['/f/{+p}:run', { p: '1/2' }],
         '/f/1/v2:run': ['/f/{+p}/v{id}', { p: '1', id: '2:run' }],
+        '/f/1/2-b:run': ['/f/{+p}/{id}-b:run', { p: '1', id: '2' }],
         '/f/1/a:run': ['/f/{+p}/a:run', { p: '1' }],
         '/f/1/x/2:run': ['/f/{+p}:run', { p: '1/x/2' }],
         '/f/1/2/log': ['/f/{+p}/{id}/log', { p: '1', id: '2' }],
