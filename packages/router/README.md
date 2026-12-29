@@ -115,7 +115,7 @@ A route with the same method and segments as an earlier one, even with other par
 
 A path is split into segments once and walks a tree, so the work grows with the number of segments, not routes. The different literal texts at one segment are compared one at a time, as few APIs have more than 50. Params with text around them, as in `{name}.json` and `{name}.xml`, are tried one at a time too, and so are catch-all params that start at the same segment. Falling back never visits a node of the tree twice, so even a path made to cause it costs no more than trying each route once.
 
-`add` keeps routes as written; the tree is built as requests reach it, one segment at a time, so a cold start pays only for the methods and paths its requests use.
+`add` puts each route into the tree at once, which takes a few milliseconds for 1,000 routes, and requests only read it.
 
 Radix-tree routers such as [memoirist](https://github.com/SaltyAom/memoirist) and [find-my-way](https://github.com/delvedor/find-my-way) compare the path in place, without slicing out segments, and can be faster.
 

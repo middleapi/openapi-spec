@@ -1,5 +1,6 @@
 import { createPrefixMatcher, Router } from '@openapi-spec/router'
 
+import type { Expected } from './helpers'
 import { expectMatches, routerOf } from './helpers'
 
 describe('Router', () => {
@@ -482,15 +483,14 @@ describe('Router', () => {
     })
   })
 
-  it('keeps routes and their order when a request runs out of stack anywhere while it builds their nodes', () => {
-    // Throws at the nth step, for each n until a request takes fewer, where the
-    // start and the end of a `push` are a step each, as a full stack can throw at
-    // any call.
+  it('keeps its routes and can add one again when `add` runs out of stack anywhere', () => {
+    // Throws at the nth step, for each n until `add` takes fewer, where the start
+    // and the end of a `push` are a step each, as a full stack can throw at any call.
     const { push } = Array.prototype
     let n = 0
     let steps: number
     do {
-      const router = routerOf('/a/{x}/d', '/b/{x}/d', '/{x}/d', '/{x}.json/d')
+      const router = routerOf('/a/{x}/d', '/{x}/d')
       n++
       steps = 0
       const step = () => {
@@ -506,29 +506,32 @@ describe('Router', () => {
       }
       Reflect.defineProperty(Array.prototype, 'push', { value: throwing })
       try {
-        router.match('GET', '/a/1/d')
+        router.add('GET', '/b/{x}/c/{y}', 'new')
       } catch {}
       Reflect.defineProperty(Array.prototype, 'push', { value: push })
 
-      expectMatches(router, {
+      const kept: Record<string, Expected> = {
         '/a/1/d': ['/a/{x}/d', { x: '1' }],
-        '/b/1/d': ['/b/{x}/d', { x: '1' }],
-        '/1/d': ['/{x}/d', { x: '1' }],
-        '/1.json/d': ['/{x}.json/d', { x: '1' }],
-      })
+        '/b/d': ['/{x}/d', { x: 'b' }],
+      }
+      expectMatches(router, kept)
+      router.add('GET', '/b/{x}/c/{y}', 'new')
+      expectMatches(router, { ...kept, '/b/1/c/2': ['new', { x: '1', y: '2' }] })
     } while (steps >= n)
 
     expect(n).toBeGreaterThan(10)
   })
 
-  it('keeps a route when a request runs out of stack while decoding it', () => {
-    const router = routerOf('/caf%C3%A9/{x}')
+  it('can add a route again when `add` runs out of stack while decoding it', () => {
+    const router = routerOf('/{x}/1')
     const spy = vi.spyOn(globalThis, 'decodeURIComponent').mockImplementationOnce(() => {
       throw new RangeError('Maximum call stack size exceeded')
     })
 
-    expect(() => router.match('GET', '/café/1')).toThrowError(RangeError)
-    expectMatches(router, { '/café/1': ['/caf%C3%A9/{x}', { x: '1' }] })
+    expect(() => router.add('GET', '/caf%C3%A9/{x}', 'new')).toThrowError(RangeError)
+    expectMatches(router, { '/café/1': ['/{x}/1', { x: 'café' }] })
+    router.add('GET', '/caf%C3%A9/{x}', 'new')
+    expectMatches(router, { '/café/1': ['new', { x: '1' }] })
     spy.mockRestore()
   })
 })

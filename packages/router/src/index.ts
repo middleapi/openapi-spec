@@ -9,8 +9,7 @@ export interface RouterMatch<T> {
 interface Route<T> {
   readonly path: string
   readonly data: T
-  /** The params found so far, as the tree is built one segment at a time. */
-  params: RouteParam[] | undefined
+  readonly params: RouteParam[] | undefined
 }
 
 /**
@@ -72,12 +71,6 @@ interface Node<T> {
   /** The routes whose catch-all param starts here, most specific first. */
   catchAlls: CatchAll<T>[] | undefined
   route: Route<T> | undefined
-  /**
-   * Each route waiting here, in the order they were added, followed by where in
-   * its path the segment after this node starts. They move one segment on once a
-   * request gets here, so a cold start builds only the nodes its requests need.
-   */
-  pending: unknown[] | undefined
 }
 
 /**
@@ -111,7 +104,6 @@ const EMPTY_NODE: Readonly<Node<never>> = {
   params: undefined,
   catchAlls: undefined,
   route: undefined,
-  pending: undefined,
 }
 
 /** Stands in for a list that a node lacks. */
@@ -150,7 +142,7 @@ export class Router<T> {
    * Cloudflare Workers and Deno give each request a new string for its method.
    */
   private readonly methods: string[] = []
-  /** The tree of each method's routes, which wait at its root until a request. */
+  /** The tree of each method's routes. */
   private readonly roots: Node<T>[] = []
 
   /**
@@ -170,7 +162,7 @@ export class Router<T> {
       this.roots[at] = { ...EMPTY_NODE }
       this.methods.push(method)
     }
-    ;(this.roots[at]!.pending ??= []).push({ path, data, params: undefined }, 1)
+    addRoute(this.roots[at]!, path, data)
   }
 
   /**
@@ -270,84 +262,48 @@ function matchesHead(head: readonly Pattern[], pathname: string): boolean {
   return true
 }
 
-/**
- * Moves the routes waiting at `node` past their segment at `index`, to where
- * they wait again or end. One loop, as a call per route would look hot to V8 and
- * get optimized during a cold start.
- */
-function expand<T>(node: Node<T>, index: number): void {
-  const pending = node.pending!
-  // The segment of the previous route as written, what it reads as, and the
-  // child it leads to, as routes added one after the other often share it.
-  let previous: string | undefined
-  let segment!: Pattern
-  let child!: Node<T>
-  for (let p = 0; p < pending.length; p += 2) {
-    const route = pending[p] as Route<T>
-    const { path } = route
-    const start = pending[p + 1] as number
-    // Where the segment after this one starts, past the end if this is the last.
-    const next = path.indexOf('/', start) + 1 || path.length + 1
-    const text = path.slice(start, next - 1)
+/** Adds a route to the tree under `node`, unless one with the same segments is there. */
+function addRoute<T>(node: Node<T>, path: string, data: T): void {
+  const texts = split(path)
+  const params: RouteParam[] = []
+  // The catch-all param and the segments after it, which lead to no child.
+  let patterns: [RouteParam, ...Pattern[]] | undefined
+  let key = ''
 
-    if (text !== previous) {
-      previous = text
-      segment = toSegment(text, index)
-      if (typeof segment === 'string') {
-        const literals = (node.literals ??= [])
-        const nodes = (node.literalNodes ??= [])
-        let at = literals.indexOf(segment)
-        if (at === -1) {
-          at = literals.length
-          // The text goes last, so that running out of stack in `push` leaves no
-          // text without its node.
-          nodes[at] = { ...EMPTY_NODE }
-          literals.push(segment)
-        }
-        child = nodes[at]!
-      } else if (!segment.catchAll) {
-        // A catch-all param leads to no child.
-        child = insert((node.params ??= []), { ...segment, node: { ...EMPTY_NODE } }).node
-      }
-    }
-
+  for (let index = 0; index < texts.length; index++) {
+    const segment = toSegment(texts[index]!, patterns ? index - texts.length : index)
     if (typeof segment !== 'string') {
-      ;(route.params ??= []).push(segment)
+      params.push(segment)
     }
 
-    if (typeof segment !== 'string' && segment.catchAll) {
-      insert((node.catchAlls ??= []), toCatchAll(route, segment))
-    } else if (next < path.length) {
-      ;(child.pending ??= []).push(route, next)
+    if (patterns) {
+      patterns.push(segment)
+      key = (typeof segment === 'string' ? JSON.stringify(segment) : segment.key) + key
+    } else if (typeof segment === 'string') {
+      const literals = (node.literals ??= [])
+      let at = literals.indexOf(segment)
+      if (at === -1) {
+        // The text goes last, so that running out of stack in `push` leaves no
+        // text without its node.
+        at = literals.length
+        ;(node.literalNodes ??= [])[at] = { ...EMPTY_NODE }
+        literals.push(segment)
+      }
+      node = node.literalNodes![at]!
+    } else if (segment.catchAll) {
+      patterns = [segment]
+      key = (segment.after ? ':' : 'b') + segment.key
     } else {
-      // The route ends here, with or without a trailing slash.
-      child.route ??= route
+      node = insert((node.params ??= []), { ...segment, node: { ...EMPTY_NODE } }).node
     }
   }
 
-  // Cleared last, so that a request that runs out of stack above loses no
-  // routes: the next one adds them all again. A route may then have a param
-  // twice, which reads the same value twice.
-  node.pending = undefined
-}
-
-/** Reads the segments of `route` after its catch-all param, `param`, and adds their params to it. */
-function toCatchAll<T>(route: Route<T>, param: RouteParam): CatchAll<T> {
-  const texts = split(route.path)
-  const patterns: [RouteParam, ...Pattern[]] = [param]
-  let key = (param.after ? ':' : 'b') + param.key
-  for (let i = param.index + 1; i < texts.length; i++) {
-    const segment = toSegment(texts[i]!, i - texts.length)
-    patterns.push(segment)
-    if (typeof segment === 'string') {
-      key = JSON.stringify(segment) + key
-    } else {
-      route.params!.push(segment)
-      key = segment.key + key
-    }
+  const route = { path, data, params: params.length ? params : undefined }
+  if (patterns) {
+    insert((node.catchAlls ??= []), { ...route, patterns, key })
+  } else {
+    node.route ??= route
   }
-
-  return { ...route, patterns, key }
 }
 
 /**
@@ -437,10 +393,6 @@ function decode(text: string): string {
 function find<T>(node: Node<T>, segments: readonly string[], index: number): Route<T> | undefined {
   if (index === segments.length) {
     return node.route
-  }
-
-  if (node.pending) {
-    expand(node, index)
   }
 
   const segment = segments[index]!
