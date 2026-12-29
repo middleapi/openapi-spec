@@ -2,6 +2,7 @@ import type { Context } from '../shared'
 import { getRef, isRecord, resolvePointer } from '../shared'
 import { joinChecks, unwrap, unwrapAllOf } from './all-of'
 import { isDisjoint } from './disjoint'
+import type { Unchecked } from './keywords'
 import {
   CHECKS,
   hasEnum,
@@ -89,6 +90,13 @@ export function dropBranches(
 ): boolean {
   const branches =
     key === 'anyOf' ? joinUnions(out, ctx) : joinNested(out, out.oneOf as unknown[], key, ctx)
+  const plainTypes = new Set<unknown>()
+  for (const branch of key === 'anyOf' ? branches : []) {
+    const type = (branch as Unchecked)?.type
+    if (isCheckedType(type) && isPlain(branch, type as string)) {
+      plainTypes.add(type)
+    }
+  }
   // Null goes last. Before the others, mock servers and documentation answer with
   // it, and the `unknown` of Hey API's Zod schemas matches first. It is a copy,
   // since a null shared with a property is rewritten there, and a YAML dump
@@ -97,7 +105,7 @@ export function dropBranches(
   const nulls: unknown[] = []
   for (const branch of branches) {
     // oRPC 1.x and Zod write an optional value as a union with `{ not: {} }`.
-    if (matchesNothing(branch) || (key === 'anyOf' && isCovered(branch, branches))) {
+    if (matchesNothing(branch) || (plainTypes.size > 0 && isCovered(branch, plainTypes))) {
       continue
     }
     const isNull = isNullBranch(branch, out)
@@ -143,14 +151,14 @@ export function dropBranches(
 // integer in Pydantic's `int | float`, or the date in `str | datetime`. Code
 // generators write a class for the union, often one that takes no value. A file
 // stays, since clients read one only from its `format`.
-function isCovered(branch: unknown, branches: unknown[]): boolean {
+function isCovered(branch: unknown, plainTypes: Set<unknown>): boolean {
   if (!isRecord(branch) || !isCheckedType(branch.type) || branch.format === 'binary') {
     return false
   }
-  const type = branch.type === 'integer' ? 'number' : (branch.type as string)
+  const { type } = branch
   return (
-    branches.some((other) => other !== branch && isPlain(other, type)) &&
-    !isPlain(branch, type) &&
+    ((type === 'integer' && plainTypes.has('number')) ||
+      (plainTypes.has(type) && !isPlain(branch, type as string))) &&
     hasOnly(branch, (name) => name === 'type' || CHECKS.has(name))
   )
 }

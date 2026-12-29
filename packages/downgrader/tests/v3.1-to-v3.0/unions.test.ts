@@ -1169,6 +1169,7 @@ describe('downgradeSchemaV31ToV30', () => {
       [{ anyOf: [string, date, none] }, { ...string, nullable: true }],
       [{ anyOf: [{ ...string, pattern: '^a', minLength: 2 }, string] }, string],
       [{ anyOf: [{ type: 'integer', minimum: 1 }, number] }, number],
+      [{ anyOf: [{ type: 'integer', minimum: 1 }, { type: 'integer' }] }, { type: 'integer' }],
       [{ anyOf: [date, number, string] }, { oneOf: [number, string] }],
       [{ not: { anyOf: [date, string] } }, { not: string }],
     ]
