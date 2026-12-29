@@ -405,6 +405,17 @@ export function isOfType(value: unknown, type: string): boolean {
   return own === type || (own === 'integer' && type === 'number')
 }
 
+// Whether a converted schema takes `value` as its `default`, by its `type` and `enum`.
+export function takesDefault(schema: unknown, value: unknown): boolean {
+  if (!isRecord(schema) || typeof schema.type !== 'string') {
+    return true
+  }
+  return value === null
+    ? schema.nullable === true
+    : isOfType(value, schema.type) &&
+        (!Array.isArray(schema.enum) || includesJson(schema.enum, value))
+}
+
 // Zod gives `z.literal(1)` and a numeric TypeScript enum the `type` `"number"`.
 // OpenAPI Generator's C# client does not compile such an enum, and NSwag reads
 // any number. Both read one of integers, if 32 bits hold them.

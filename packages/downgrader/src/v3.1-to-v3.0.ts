@@ -95,23 +95,25 @@ function convertOnce(root: unknown, convert: Convert): unknown {
         schema.example ??= null
       }
     }
+    const outCtx = createContext(out)
     for (const { schema } of composed) {
       // A `default` may have moved here from a branch, and a branch may be a copy.
-      settle(schema)
+      settle(schema, outCtx)
       const members = schema.oneOf ?? schema.anyOf ?? schema.allOf
       if (Array.isArray(members)) {
         for (const member of members) {
           if (isRecord(member)) {
-            settle(member)
+            settle(member, outCtx)
           }
         }
       }
     }
-    unsettled.forEach(settle)
-    copyUnions(copies)
+    for (const schema of unsettled) {
+      settle(schema, outCtx)
+    }
+    copyUnions(copies, outCtx)
     // A loop of such `$ref`s, which in 3.1 admits only null, would match
     // nothing, so each keeps its pair.
-    const outCtx = createContext(out)
     for (const [schema, anyOf] of collapsedPairs.filter(([item]) => leadsBack(item, outCtx))) {
       delete schema.$ref
       delete schema.allOf
