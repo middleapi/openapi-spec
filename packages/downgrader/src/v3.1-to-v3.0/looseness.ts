@@ -6,7 +6,7 @@ import { getRef, isRecord, resolvePointer } from '../shared'
 import { addAnyOf } from './all-of'
 import { isAlone, isDisjoint, isOneWay, partsOf } from './disjoint'
 import { isOnlyNull, isPlain } from './keywords'
-import { admitsNull, isNullBranch } from './nulls'
+import { admitsNull, isNullBranch, nullPair } from './nulls'
 import { knownLoose, LOOSE, metUnfinished, state, strict } from './state'
 
 export function isLooseUnfinished(schema: unknown, ctx: Context): boolean {
@@ -14,7 +14,8 @@ export function isLooseUnfinished(schema: unknown, ctx: Context): boolean {
     metUnfinished.add(schema)
     state.hasOneWay ||= isOneWay(schema, ctx)
   }
-  return knownLoose.has(schema)
+  // A schema that is read as nullable takes null too, which it rejected.
+  return knownLoose.has(schema) || nullPair(schema) !== undefined
 }
 
 export function markLoose(schema: unknown): void {

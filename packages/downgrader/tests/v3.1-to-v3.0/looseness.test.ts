@@ -1057,6 +1057,14 @@ describe('downgradeSchemaV31ToV30', () => {
       ).toEqual({
         Root: expected('#/components/schemas/Root'),
       })
+      // So does one that takes null in 3.0 by a `nullable: true` that means nothing in 3.1.
+      const nullable = {
+        nullable: true,
+        anyOf: [{ type: 'object', properties: { a: { not: { $ref: '#/$defs/Node' } } } }],
+      }
+      expect(
+        downgradeSchemaV31ToV30({ $ref: '#/$defs/Node', $defs: { Node: nullable } } as any),
+      ).toEqual({ type: 'object', properties: { a: {} }, nullable: true })
     })
 
     it('drops a not over a recursive schema whose oneOf in the same place loses something', () => {
