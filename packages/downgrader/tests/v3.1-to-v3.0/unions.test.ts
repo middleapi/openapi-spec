@@ -1707,6 +1707,44 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('describes a branch for any value beside an object, as Zod writes z.union([User, z.unknown()])', () => {
+    const User = { type: 'object', properties: { id: { type: 'string' } } } as const
+    const ref = { $ref: '#/components/schemas/User' }
+    const open = {}
+    const titled = { title: 'Any' }
+    const described = { description: 'Any' }
+    const { schemas } = convert({
+      components: {
+        schemas: {
+          User,
+          Union: { anyOf: [ref, open] },
+          Titled: { anyOf: [titled, User] },
+          // Null would match two branches of a `oneOf`.
+          One: { oneOf: [User, open] },
+          Described: { anyOf: [described, ref, { type: 'null' }] },
+          // A branch may stand elsewhere too, where it stays as it is.
+          Items: { type: 'array', items: open },
+          // Beside no object, more clients would lose values than gain some.
+          Scalar: { anyOf: [{ type: 'string' }, open] },
+          Named: { anyOf: [{ $ref: '#/components/schemas/Text' }, open] },
+          Text: { type: 'string' },
+        },
+      },
+    }).components as { schemas: Record<string, unknown> }
+    expect(schemas).toEqual({
+      User,
+      Union: { anyOf: [ref, { description: '' }, onlyNull] },
+      Titled: { anyOf: [{ title: 'Any', description: '' }, User, onlyNull] },
+      One: { oneOf: [User, {}] },
+      Described: { anyOf: [described, ref, onlyNull] },
+      Items: { type: 'array', items: {} },
+      Scalar: { anyOf: [{ type: 'string' }, {}] },
+      Named: { anyOf: [{ $ref: '#/components/schemas/Text' }, {}] },
+      Text: { type: 'string' },
+    })
+    expect(open).toEqual({})
+  })
+
   it('drops allOf members left empty, as an if and then in each member become', () => {
     const rule = (a: string, b: string): OpenAPIV3_1.SchemaObject => ({
       if: { properties: { plan: { const: a } }, required: ['plan'] },

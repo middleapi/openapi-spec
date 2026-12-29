@@ -26,6 +26,7 @@ import {
   strict,
   unsettled,
 } from './v3.1-to-v3.0/state'
+import { describeAny } from './v3.1-to-v3.0/unions'
 
 function downgradeV30(root: unknown, convert: Convert): unknown {
   state.unpointed = root
@@ -103,6 +104,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
           }
         }
       }
+      describeAny(schema, outCtx)
     }
     for (const schema of unsettled) {
       settle(schema, outCtx)

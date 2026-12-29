@@ -290,6 +290,7 @@ Unions that become another schema:
 Its branches:
 
 - One that matches nothing, such as the `{ not: {} }` that Zod writes for `undefined`, is dropped, unless no other is left.
+- One for any value beside an object in an `anyOf` gets an empty `description`, and null a branch of its own, so `z.union([Pet, z.unknown()])` becomes `{ anyOf: [Pet, { description: "" }, null] }`. OpenAPI Generator skips one without a description, and most of its clients then take only a `Pet` or null.
 - Equal ones in an `anyOf` are kept once, unless they hold other schemas or a list, or are apart and hold more than a `type` or a `$ref`.
 - One in an `anyOf` that only limits a type goes when the plain type stands beside it, such as the date in `z.union([z.string(), z.iso.datetime()])` or the `"integer"` beside a `"number"`. The plain one takes all its values, and many code generators cannot read a union of one type. An `enum`, a file, and one with a description stay.
 - An `anyOf` in another, as for `a.or(b).or(c)`, gives way to its own branches, unless it adds other keywords. So does a `oneOf` in any union, as Zod writes a `z.discriminatedUnion()`, if no value matches two of its branches. A `type` list or a nullable `$ref` counts as the union it becomes. Kiota skips a union in another, and OpenAPI Generator's TypeScript client does not compile a `oneOf` in another.

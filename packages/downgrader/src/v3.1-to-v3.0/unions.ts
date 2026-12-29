@@ -6,6 +6,7 @@ import type { Unchecked } from './keywords'
 import {
   CHECKS,
   hasEnum,
+  hasObjectType,
   hasOnly,
   holds,
   isAnnotatedOnly,
@@ -414,6 +415,25 @@ export function areDisjoint(branches: unknown[], ctx: Context): boolean {
       [...types].every((type) => typeof type === 'string') &&
       !(types.has('integer') && types.has('number')))
   )
+}
+
+// OpenAPI Generator leaves a branch for any value out of a union, such as
+// `z.union([User, z.unknown()])`, unless it has a description, and most of its
+// clients then read only a `User` or null. With one they read any value, but null
+// only by a branch of its own. Beside no object, more clients would lose values.
+export function describeAny(schema: Record<string, unknown>, ctx: Context): void {
+  const branches = schema.anyOf
+  if (!Array.isArray(branches)) {
+    return
+  }
+  const index = branches.findIndex((branch) => isRecord(branch) && isAnnotatedOnly(branch))
+  if (index !== -1 && branches.some((branch) => hasObjectType(throughRef(branch, ctx)))) {
+    // A copy, since the branch may stand elsewhere too.
+    branches[index] = { description: '', ...(branches[index] as object) }
+    if (!branches.some((branch) => isNullBranch(branch, schema))) {
+      branches.push(onlyNull())
+    }
+  }
 }
 
 // NSwag reads a union of strings with no `type` beside it, as Zod writes an
