@@ -61,7 +61,7 @@ const OPERATION_FIELDS = defineFields({
   callbacks: map(refOr(convertCallback)),
   parameters: list(refOr(convertParameter)),
   requestBody: refOr(convertRequestBody),
-  responses: map(refOr(convertResponse), isNotExtension),
+  responses: map(refOr(convertResponse), isNotExtension, true),
   security: convertSecurity,
 })
 
@@ -222,7 +222,8 @@ function convertResponse(value: unknown, ctx: Context): unknown {
   return convertObject(value, ctx, RESPONSE_FIELDS)
 }
 
-// 3.0 requires `responses`.
+// 3.0 requires `responses`, and both versions a response in it. ogen stops at an
+// empty one.
 function finishOperation(out: Record<string, unknown>): void {
   out.responses ??= { default: { description: '' } }
 }

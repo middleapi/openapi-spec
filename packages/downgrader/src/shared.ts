@@ -181,13 +181,21 @@ export function finishSummary(out: Record<string, unknown>, source: Record<strin
   }
 }
 
-/** Converts each entry of a map, or only those whose key passes `isEntry`, copying the rest. */
-export function map(convert: Convert, isEntry: (key: string) => boolean = () => true): Convert {
+/**
+ * Converts each entry of a map, or only those whose key passes `isEntry`, copying the rest. With
+ * `needsEntry`, an empty map is left out.
+ */
+export function map(
+  convert: Convert,
+  isEntry: (key: string) => boolean = () => true,
+  needsEntry = false,
+): Convert {
   return (value, ctx) => {
     if (!isRecord(value)) {
       return clone(value)
     }
     const out: Record<string, unknown> = {}
+    let isEmpty = true
     for (const key in value) {
       if (Object.hasOwn(value, key)) {
         const item = value[key]
@@ -195,10 +203,11 @@ export function map(convert: Convert, isEntry: (key: string) => boolean = () => 
           item === undefined ? DROP : isEntry(key) ? convert(item, ctx) : clone(item)
         if (converted !== DROP) {
           setOwn(out, key, converted)
+          isEmpty = false
         }
       }
     }
-    return out
+    return needsEntry && isEmpty ? DROP : out
   }
 }
 
