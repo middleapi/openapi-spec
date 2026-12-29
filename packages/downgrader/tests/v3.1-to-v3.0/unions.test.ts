@@ -112,6 +112,7 @@ describe('downgradeSchemaV31ToV30', () => {
     const onlyNull = { type: 'boolean', nullable: true, enum: [null] }
     const none = { type: 'null' } as const
     const text = { type: 'string' } as const
+    const day = { type: 'string', format: 'date' } as const
     const texts = { type: 'array', items: text } as const
     const pet = { $ref: '#/components/schemas/Pet' }
     const missing = { $ref: '#/components/schemas/Missing' }
@@ -156,7 +157,7 @@ describe('downgradeSchemaV31ToV30', () => {
               properties: { a: { anyOf: [{ anyOf: [id, text] }, none] } },
             },
             Any: { anyOf: [{ anyOf: [missing, text, none] }, none] },
-            Texts: { anyOf: [{ anyOf: [text, { ...text, format: 'email' }, none] }, none] },
+            Texts: { anyOf: [{ anyOf: [day, { ...text, format: 'email' }, none] }, none] },
             Objects: { anyOf: [{ anyOf: [pet, dog, none] }, none] },
             // The `oneOf` may reject null, where the pair takes it.
             Unknown: { anyOf: [{ oneOf: [missing, text, none] }, none] },
@@ -219,7 +220,7 @@ describe('downgradeSchemaV31ToV30', () => {
         type: 'string',
         nullable: true,
         anyOf: [
-          { ...text, nullable: true },
+          { ...day, nullable: true },
           { ...text, format: 'email' },
         ],
       },
@@ -630,14 +631,15 @@ describe('downgradeSchemaV31ToV30', () => {
       type: 'object',
       properties: { a: nullableUnion, b: { type: 'string' }, c: nullableUnion },
     })
-    const nested = { type: 'string', default: 1, anyOf: [{ type: 'string' }, email] }
+    const long = { type: 'string', minLength: 9 } as const
+    const nested = { type: 'string', default: 1, anyOf: [long, email] }
     expect(
       downgradeSchemaV31ToV30({ anyOf: [nested, { const: '' }, none] } as OpenAPIV3_1.SchemaObject),
     ).toStrictEqual({
       type: 'string',
       nullable: true,
       anyOf: [
-        { type: 'string', nullable: true, anyOf: [{ type: 'string', nullable: true }, email] },
+        { type: 'string', nullable: true, anyOf: [{ ...long, nullable: true }, email] },
         { type: 'string', enum: [''] },
       ],
     })
@@ -1148,10 +1150,44 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(downgradeSchemaV31ToV30(file)).toEqual(file)
     // Not a branch with other keywords, and not in a `oneOf`.
     const long = { type: 'string', minLength: 9 } as const
-    const others = { anyOf: [string, number, long] }
+    const others = { anyOf: [{ ...string, title: 'A' }, number, long] }
     expect(downgradeSchemaV31ToV30(others)).toEqual(others)
     const one = { oneOf: [string, number, string] }
     expect(downgradeSchemaV31ToV30(one)).toEqual(one)
+  })
+
+  it('drops a branch of an anyOf that only limits a type beside it, as in str | datetime', () => {
+    const string = { type: 'string' } as const
+    const number = { type: 'number' } as const
+    const date = { type: 'string', format: 'date-time' } as const
+    const none = { type: 'null' } as const
+    const cases: [OpenAPIV3_1.SchemaObject, OpenAPIV3_0.SchemaObject][] = [
+      [
+        { anyOf: [date, string], title: 'At' },
+        { ...string, title: 'At' },
+      ],
+      [{ anyOf: [string, date, none] }, { ...string, nullable: true }],
+      [{ anyOf: [{ ...string, pattern: '^a', minLength: 2 }, string] }, string],
+      [{ anyOf: [{ type: 'integer', minimum: 1 }, number] }, number],
+      [{ anyOf: [date, number, string] }, { oneOf: [number, string] }],
+      [{ not: { anyOf: [date, string] } }, { not: string }],
+    ]
+    for (const [schema, expected] of cases) {
+      expect(downgradeSchemaV31ToV30(schema)).toEqual(expected)
+    }
+    // A `oneOf` rejects a date, and the others say more.
+    for (const schema of [
+      { oneOf: [date, string] },
+      { anyOf: [{ ...date, description: 'a' }, string] },
+      { anyOf: [date, { ...string, description: 'a' }] },
+      { anyOf: [{ ...string, enum: ['a'] }, string] },
+    ]) {
+      expect(downgradeSchemaV31ToV30(schema)).toEqual({ ...schema, type: 'string' })
+    }
+    const file = { type: 'string', contentMediaType: 'image/png' } as const
+    expect(downgradeSchemaV31ToV30({ anyOf: [file, string] })).toEqual({
+      anyOf: [{ type: 'string', format: 'binary' }, string],
+    })
   })
 
   it('drops an anyOf branch equal to the one before it, as oRPC 1.x files with several media types become', () => {

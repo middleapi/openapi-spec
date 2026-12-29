@@ -3,6 +3,7 @@ import { getRef, isRecord, resolvePointer } from '../shared'
 import { joinChecks, unwrap, unwrapAllOf } from './all-of'
 import { isDisjoint } from './disjoint'
 import {
+  CHECKS,
   hasEnum,
   hasOnly,
   holds,
@@ -88,9 +89,6 @@ export function dropBranches(
 ): boolean {
   const branches =
     key === 'anyOf' ? joinUnions(out, ctx) : joinNested(out, out.oneOf as unknown[], key, ctx)
-  // An integer beside a number, as Pydantic writes `int | float`, is one of its
-  // values. Code generators write a class for the union.
-  const hasNumber = key === 'anyOf' && branches.some((branch) => isPlain(branch, 'number'))
   // Null goes last. Before the others, mock servers and documentation answer with
   // it, and the `unknown` of Hey API's Zod schemas matches first. It is a copy,
   // since a null shared with a property is rewritten there, and a YAML dump
@@ -99,7 +97,7 @@ export function dropBranches(
   const nulls: unknown[] = []
   for (const branch of branches) {
     // oRPC 1.x and Zod write an optional value as a union with `{ not: {} }`.
-    if (matchesNothing(branch) || (hasNumber && isPlain(branch, 'integer'))) {
+    if (matchesNothing(branch) || (key === 'anyOf' && isCovered(branch, branches))) {
       continue
     }
     const isNull = isNullBranch(branch, out)
@@ -139,6 +137,22 @@ export function dropBranches(
   // The one branch may hold an `allOf` that still waits for the union in it.
   joinChecks(out)
   return false
+}
+
+// Whether a branch only limits a type that is whole beside it, such as the
+// integer in Pydantic's `int | float`, or the date in `str | datetime`. Code
+// generators write a class for the union, often one that takes no value. A file
+// stays, since clients read one only from its `format`.
+function isCovered(branch: unknown, branches: unknown[]): boolean {
+  if (!isRecord(branch) || !isCheckedType(branch.type) || branch.format === 'binary') {
+    return false
+  }
+  const type = branch.type === 'integer' ? 'number' : (branch.type as string)
+  return (
+    branches.some((other) => other !== branch && isPlain(other, type)) &&
+    !isPlain(branch, type) &&
+    hasOnly(branch, (name) => name === 'type' || CHECKS.has(name))
+  )
 }
 
 // Drops a branch of only a `type` or a `$ref` that an earlier one also names, as

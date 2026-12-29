@@ -540,7 +540,12 @@ describe('downgradeSchemaV31ToV30', () => {
       // An integer is a number too, and a `oneOf` with a type or null twice
       // would match no value of it.
       const kept: OpenAPIV3_1.SchemaObject[] = [
-        { anyOf: [{ type: 'integer', minimum: 1 }, { type: 'number' }] },
+        {
+          anyOf: [
+            { type: 'integer', minimum: 1 },
+            { type: 'number', maximum: 9 },
+          ],
+        },
         { anyOf: [{ oneOf: [{ type: 'null' }, { type: 'null' }] }, { type: 'number' }] },
         // NSwag reads an `enum` only beside an `anyOf`.
         { type: 'string', enum: ['a'], anyOf: [{ type: 'string' }, { type: 'number' }] },
@@ -638,7 +643,8 @@ describe('downgradeSchemaV31ToV30', () => {
       // Each means something else, or says more.
       for (const schema of [
         { oneOf: [integer, { ...number, minimum: 1 }] },
-        { anyOf: [{ ...integer, format: 'int64' }, number] },
+        { oneOf: [{ ...integer, format: 'int64' }, number] },
+        { anyOf: [{ ...integer, description: 'a' }, number] },
         { anyOf: [integer, { ...number, minimum: 1 }] },
       ]) {
         expect(downgradeSchemaV31ToV30(schema)).toEqual({ ...schema, type: 'number' })
@@ -1658,7 +1664,7 @@ describe('downgradeSchemaV31ToV30', () => {
         oneOf: [{ anyOf: mixed, oneOf: mixed }, onlyNull],
       })
       // A value could match two branches.
-      const overlapping: OpenAPIV3_1.SchemaObject[] = [...mixed, { type: 'string', format: 'uri' }]
+      const overlapping: OpenAPIV3_1.SchemaObject[] = [...mixed, { type: 'string', enum: ['a'] }]
       expect(
         downgradeSchemaV31ToV30({ anyOf: [{ anyOf: overlapping }, { type: 'null' }] }),
       ).toEqual({
