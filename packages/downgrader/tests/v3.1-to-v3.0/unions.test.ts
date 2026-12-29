@@ -777,6 +777,34 @@ describe('downgradeSchemaV31ToV30', () => {
     }
   })
 
+  it('requires what each branch of a union of only required requires', () => {
+    const properties = { id: {}, email: {}, age: {} } as const
+    const object = { type: 'object', properties } as const
+    const byEmail = { required: ['id', 'email'] }
+    const byAge = { required: ['age', 'id'] }
+    expect(downgradeSchemaV31ToV30({ ...object, anyOf: [byEmail, byAge] })).toStrictEqual({
+      ...object,
+      required: ['id'],
+      not: { allOf: [{ not: byEmail }, { not: byAge }] },
+    })
+    // Nothing is left to say with a single branch, or one that requires no more.
+    expect(
+      downgradeSchemaV31ToV30({ ...object, oneOf: [{ title: 'By email', ...byEmail }] }),
+    ).toStrictEqual({ ...object, required: ['id', 'email'] })
+    expect(
+      downgradeSchemaV31ToV30({
+        ...object,
+        required: ['email'],
+        anyOf: [byEmail, { required: ['id', 'email', 'age'] }],
+      }),
+    ).toStrictEqual({ ...object, required: ['email', 'id'] })
+    // Only names of the `properties` move, since code generators need both.
+    expect(downgradeSchemaV31ToV30({ ...object, oneOf: [{ required: ['name'] }] })).toStrictEqual({
+      ...object,
+      not: { allOf: [{ not: { required: ['name'] } }] },
+    })
+  })
+
   it('writes a union of only required beside properties as a not', () => {
     const properties = { id: { type: 'string' }, email: { type: 'string' } } as const
     const id: OpenAPIV3_1.SchemaObject = { required: ['id'] }
