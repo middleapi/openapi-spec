@@ -4,12 +4,6 @@ import { isAnnotatedOnly, isAnnotation, isOfType, jsonKey, repeats, singleType }
 import { isNullBranch } from './nulls'
 import { getAnnotatedRef } from './references'
 
-// Whether a `oneOf` of literals may share `value` unseen: equal objects can
-// hold their keys in another order.
-function mayRepeatUnseen(key: 'anyOf' | 'oneOf', value: unknown): boolean {
-  return key === 'oneOf' && typeof value === 'object' && value !== null
-}
-
 // The names allowed by a `propertyNames` that lists them, as Zod and Valibot
 // write a record with enum or literal keys, when no other keyword names
 // properties. Each becomes a property of its own, which 3.0 can express. A
@@ -95,6 +89,8 @@ export function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf')
     if (
       !isRecord(branch) ||
       !Array.isArray(branch.enum) ||
+      branch.type === 'object' ||
+      branch.type === 'array' ||
       branch.nullable === true ||
       !(out.type === undefined || out.type === branch.type) ||
       !Object.keys(branch).every(
@@ -112,9 +108,6 @@ export function mergeEnums(out: Record<string, unknown>, key: 'anyOf' | 'oneOf')
       result.push({ type: branch.type, enum: group.enum, ...notes })
     }
     for (const value of branch.enum) {
-      if (mayRepeatUnseen(key, value)) {
-        return
-      }
       const valueKey = jsonKey(value)
       if (!group.seen.has(valueKey)) {
         group.seen.add(valueKey)

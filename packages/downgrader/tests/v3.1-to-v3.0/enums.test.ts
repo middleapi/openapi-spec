@@ -179,6 +179,36 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('writes an enum of objects as a union of them', () => {
+    const literal = (code: number) => ({
+      type: 'object',
+      properties: { code: { type: 'integer', enum: [code] } },
+      required: ['code'],
+      additionalProperties: false,
+    })
+    expect(
+      downgradeSchemaV31ToV30({ title: 'Error', enum: [{ code: 1000 }, { code: 1001 }] }),
+    ).toEqual({ title: 'Error', anyOf: [literal(1000), literal(1001)] })
+    expect(downgradeSchemaV31ToV30({ type: 'object', enum: [{ code: 1000 }] })).toEqual(
+      literal(1000),
+    )
+    // Beside another keyword or value it stays, as null in it makes no object.
+    expect(downgradeSchemaV31ToV30({ enum: [{ code: 1000 }], minProperties: 1 })).toEqual({
+      type: 'object',
+      minProperties: 1,
+      enum: [{ code: 1000 }],
+    })
+    expect(downgradeSchemaV31ToV30({ type: 'string', enum: [{ code: 1000 }] })).toEqual({
+      type: 'string',
+      enum: [{ code: 1000 }],
+    })
+    expect(downgradeSchemaV31ToV30({ enum: [{ code: 1000 }, null] })).toEqual({
+      type: 'object',
+      nullable: true,
+      enum: [{ code: 1000 }, null],
+    })
+  })
+
   it('types a const with no type after its value', () => {
     expect(downgradeSchemaV31ToV30({ const: true })).toEqual({ type: 'boolean', enum: [true] })
     expect(downgradeSchemaV31ToV30({ const: 'a' })).toEqual({ type: 'string', enum: ['a'] })
@@ -540,89 +570,60 @@ describe('downgradeSchemaV31ToV30', () => {
   })
 
   it('keeps a oneOf of literals that share a value whatever the order of its keys', () => {
-    // Equal objects match both branches, which the oneOf rejects.
-    const objects = { oneOf: [{ enum: [{ a: 1, b: 2 }] }, { enum: [{ b: 2, a: 1 }] }] }
-    expect(downgradeSchemaV31ToV30({ not: objects })).toEqual({
+    // Equal lists match both branches, which the oneOf rejects.
+    const lists = { oneOf: [{ enum: [[{ a: 1, b: 2 }]] }, { enum: [[{ b: 2, a: 1 }]] }] }
+    expect(downgradeSchemaV31ToV30({ not: lists })).toEqual({
       not: {
         oneOf: [
-          { type: 'object', enum: [{ a: 1, b: 2 }] },
-          { type: 'object', enum: [{ b: 2, a: 1 }] },
+          { type: 'array', items: {}, enum: [[{ a: 1, b: 2 }]] },
+          { type: 'array', items: {}, enum: [[{ b: 2, a: 1 }]] },
         ],
       },
     })
     // Also beside literals of other types.
-    expect(downgradeSchemaV31ToV30({ not: { oneOf: [...objects.oneOf, { const: 'x' }] } })).toEqual(
-      {
-        not: {
-          oneOf: [
-            { type: 'object', enum: [{ a: 1, b: 2 }] },
-            { type: 'object', enum: [{ b: 2, a: 1 }] },
-            { type: 'string', enum: ['x'] },
-          ],
-        },
+    expect(downgradeSchemaV31ToV30({ not: { oneOf: [...lists.oneOf, { const: 'x' }] } })).toEqual({
+      not: {
+        oneOf: [
+          { type: 'array', items: {}, enum: [[{ a: 1, b: 2 }]] },
+          { type: 'array', items: {}, enum: [[{ b: 2, a: 1 }]] },
+          { type: 'string', enum: ['x'] },
+        ],
       },
-    )
-    // Null, which is no object, merges.
+    })
+    // Null, which is no list, merges.
     expect(
       downgradeSchemaV31ToV30({ oneOf: [{ type: 'string', enum: ['a', null] }, { const: 'b' }] }),
     ).toEqual({ type: 'string', enum: ['a', null, 'b'] })
-    // An anyOf takes it either way.
-    expect(downgradeSchemaV31ToV30({ anyOf: objects.oneOf })).toEqual({
-      type: 'object',
-      enum: [
-        { a: 1, b: 2 },
-        { b: 2, a: 1 },
-      ],
-    })
   })
 
-  it('keeps an additionalProperties in a literal branch unless the same properties surround it', () => {
-    // In the branch it sees no properties, so it rejects { a: 1 }.
+  it('merges literals whose other keywords repeat those around them, but no objects', () => {
     const closed = { additionalProperties: false } as const
     const literal = (a: number) => ({ type: 'object', enum: [{ a }], ...closed }) as const
     expect(
       downgradeSchemaV31ToV30({
         type: 'object',
-        properties: { a: {} },
         ...closed,
         anyOf: [
           { const: { a: 1 }, ...closed },
           { const: { a: 2 }, ...closed },
         ],
       }),
-    ).toEqual({
-      type: 'object',
-      properties: { a: {} },
-      ...closed,
-      anyOf: [literal(1), literal(2)],
-    })
-    // Beside the same properties, here none, it repeats the schema around it.
+    ).toEqual({ type: 'object', ...closed, anyOf: [literal(1), literal(2)] })
     expect(
       downgradeSchemaV31ToV30({
-        type: 'object',
-        ...closed,
-        anyOf: [
-          { const: { a: 1 }, ...closed },
-          { const: { a: 2 }, ...closed },
-        ],
-      }),
-    ).toEqual({ type: 'object', ...closed, enum: [{ a: 1 }, { a: 2 }] })
-    // Other keywords repeat whatever properties surround them.
-    expect(
-      downgradeSchemaV31ToV30({
-        type: 'object',
+        type: 'string',
         properties: { a: {} },
         description: 'd',
         anyOf: [
-          { enum: [{ a: 1 }], description: 'd' },
-          { enum: [{ a: 2 }], description: 'd' },
+          { const: 'x', description: 'd' },
+          { const: 'y', description: 'd' },
         ],
       }),
     ).toEqual({
-      type: 'object',
+      type: 'string',
       properties: { a: {} },
       description: 'd',
-      enum: [{ a: 1 }, { a: 2 }],
+      enum: ['x', 'y'],
     })
   })
 

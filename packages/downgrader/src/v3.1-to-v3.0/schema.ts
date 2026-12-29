@@ -654,6 +654,19 @@ function constStructure(schema: Record<string, unknown>): Record<string, unknown
   return undefined
 }
 
+// Writes an `enum` of objects as a union of them, each as a `const` of it.
+function splitObjects(
+  out: Record<string, unknown>,
+  { enum: values, type = 'object' }: Record<string, unknown>,
+  ctx: Context,
+): void {
+  if (type === 'object' && (values as unknown[]).every(isRecord)) {
+    out.anyOf = (values as unknown[]).map((value) => convertSchema({ const: value }, ctx))
+    delete out.enum
+    delete out.type
+  }
+}
+
 function finishSchema(
   out: Record<string, unknown>,
   input: Record<string, unknown>,
@@ -712,6 +725,9 @@ function finishSchema(
       addAllOf(out, { not: {} })
     }
     items = itemsEnum(schema, schema.enum) ?? items
+    if (isRecord(schema.enum[0]) && isAnnotatedOnly(schema, 'enum', 'type')) {
+      splitObjects(out, schema, ctx)
+    }
   }
   if (items !== undefined) {
     out.items = convertElement(items, ctx)
