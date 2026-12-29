@@ -62,7 +62,7 @@ it('matches like trying each route by itself, for any two routes of up to three 
     let matches
     for (const { path } of set) {
       router.add('GET', path, path)
-      // After each route, so that later ones are added to a tree built in part.
+      // After each route, as routes can be added after requests.
       matches = requests.map((pathname) => router.match('GET', pathname))
     }
 

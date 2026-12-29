@@ -84,7 +84,6 @@ compare('match, catch-all params', restRoutes(0), [
   ['GET', '/api/v1/files/docs/guide/intro.md/raw'],
 ])
 
-// This router builds a method's tree as its requests reach it.
 function compareAdd(name: string, routes: Routes, requests: Requests): void {
   describe(name, () => {
     bench('@openapi-spec/router', () => {

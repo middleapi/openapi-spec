@@ -4,9 +4,8 @@ import type { Expected } from './helpers'
 import { expectMatches, routerOf } from './helpers'
 
 describe('routes added after requests', () => {
-  it('matches routes added to a tree that requests built only in part', () => {
+  it('matches routes that share segments with those requested before', () => {
     const router = routerOf('/a/{x}/b/{y}', '/a/{x}/c', '/d/{+p}/e', '/f/{x}.json')
-    // builds `/a/{x}` and `/f/{x}.json`, but not `/a/{x}/b/{y}` or `/d/{+p}`
     expectMatches(router, {
       '/a/1/c': ['/a/{x}/c', { x: '1' }],
       '/f/1.json': ['/f/{x}.json', { x: '1' }],
@@ -18,7 +17,6 @@ describe('routes added after requests', () => {
     router.add('GET', '/d/{+r}/e', 'duplicate')
     router.add('GET', '/d/{x}', '/d/{x}')
     router.add('GET', '/f/{x}', '/f/{x}')
-    // the second reuses the `{x}` the first parsed
     router.add('GET', '/s/{x}/t/{y}', '/s/{x}/t/{y}')
     router.add('GET', '/s/{x}/t/u', '/s/{x}/t/u')
     // has `{x}` at another index than the routes before it
@@ -38,7 +36,7 @@ describe('routes added after requests', () => {
     })
   })
 
-  it('keeps the first of two duplicates however far requests built the tree before the second', () => {
+  it('keeps the first of two duplicates whatever was requested before the second', () => {
     const duplicates: [
       first: `/${string}`,
       second: `/${string}`,
@@ -80,9 +78,8 @@ describe('routes added after requests', () => {
     }
   })
 
-  it('prefers a literal added later over routes waiting at the same segment', () => {
+  it('prefers a literal added later over params at the same segment', () => {
     const router = routerOf('/a/{x}', '/a/{+rest}')
-    // builds the root, where both routes wait at `/a`
     expectMatches(router, { '/b': undefined })
 
     router.add('GET', '/a/me', '/a/me')
@@ -114,7 +111,6 @@ describe('routes added after requests', () => {
     const routes = Object.values(expected).map((match) => match![0] as `/${string}`)
 
     for (const order of [routes, routes.toReversed()]) {
-      // the first builds only the node at `/a/b/c`, and the second those after it too
       for (const warmup of [['/a/b/c/x'], requests] as const) {
         const router = new Router<string>()
         for (const path of order) {
@@ -156,26 +152,20 @@ describe('routes added after requests', () => {
     }
     const requests = Object.keys(expected) as `/${string}`[]
 
-    let first = 0
     for (const order of permutations(routes)) {
       const router = new Router<string>()
       for (const [i, path] of order.entries()) {
         router.add('GET', path, path)
-        // a different request after each add, building different parts of the tree
+        // a different request after each add
         router.match('GET', requests[(i * 5) % requests.length]!)
       }
-
-      // checks build the tree too, so each router starts them at another request
-      first = (first + 1) % requests.length
-      for (const request of [...requests.slice(first), ...requests.slice(0, first)]) {
-        expectMatches(router, { [request]: expected[request] })
-      }
+      expectMatches(router, expected)
     }
   })
 })
 
 describe('methods', () => {
-  it('keeps the routes of each method apart, building each one when it needs to', () => {
+  it('keeps the routes of each method apart', () => {
     const router = new Router<string>()
     for (const method of ['GET', 'POST', 'PUT']) {
       router.add(method, '/items', `${method} /items`)
@@ -185,7 +175,6 @@ describe('methods', () => {
     router.add('PURGE', '/cache', 'PURGE /cache')
     router.add('', '/', 'no method')
 
-    // builds the tree of GET only
     expectMatches(router, { '/items/1': ['GET /items/{id}', { id: '1' }] })
 
     router.add('GET', '/items/{id}/tags', 'GET /items/{id}/tags')
