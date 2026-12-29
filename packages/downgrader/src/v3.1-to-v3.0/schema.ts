@@ -53,6 +53,7 @@ import {
 import { follow, isNullSchema, namedPair, nullPair, onlyNull } from './nulls'
 import { DEFS_REF, pointRefs } from './pointers'
 import {
+  branchHolders,
   getAnnotatedRef,
   isBareRef,
   isInlined,
@@ -204,9 +205,8 @@ const MOVED = /\/(?:\w*[pP]roperties|not)(?=\/|$)/g
 
 function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
   if (!isInlined(ref, ctx)) {
-    // The schema before each `allOf`, `anyOf` or `oneOf` in the path.
-    for (let at = ref.indexOf('Of/'); at !== -1; at = ref.indexOf('Of/', at + 1)) {
-      branchTargets.add(resolvePointer(ref.slice(0, ref.lastIndexOf('/', at)), ctx))
+    if (ref.includes('Of/')) {
+      branchHolders(ref, ctx).forEach((it) => branchTargets.add(it))
     }
     // Most point to a component as a whole.
     if (ref.includes('roperties') || ref.includes('/not')) {
