@@ -708,6 +708,26 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(convertOwner({ type: 'object' }, { allOf: both, default: null })).toEqual(
       owner({ allOf: both, default: null }),
     )
+    // A union of strings is copied to a `$ref` with something beside it.
+    const union: OpenAPIV3_1.SchemaObject = {
+      oneOf: [
+        { type: 'string', format: 'uuid' },
+        { type: 'string', format: 'email' },
+      ],
+    }
+    expect(convertOwner(union, { $ref, default: 5 })).toEqual(owner({ $ref }))
+    const { Alias } = downgradeSpecV31ToV30({
+      openapi: '3.1.0',
+      info: { title: 'API', version: '1.0.0' },
+      components: {
+        schemas: {
+          Kind: kind,
+          Pet: { $ref: '#/components/schemas/Kind' },
+          Alias: { type: 'object', properties: { pet: { $ref, default: 'cow' } } },
+        },
+      },
+    }).components!.schemas!
+    expect(Alias).toEqual(owner({ $ref }))
     // A union of it and null takes null.
     expect(
       convertOwner({ type: 'object' }, { anyOf: [{ $ref, default: null }, { type: 'null' }] }),

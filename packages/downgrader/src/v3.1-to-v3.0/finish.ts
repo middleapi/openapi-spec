@@ -1,7 +1,7 @@
 // The steps of `convertOnce` that wait until the whole input is converted.
 
 import type { Context } from '../shared'
-import { clone, createContext, getRef, isRecord, resolvePointer } from '../shared'
+import { clone, createContext, getRef, isRecord, resolve, resolvePointer } from '../shared'
 import { addAllOf, joinChecks, typeChecks, unwrapAllOf, WIDEST } from './all-of'
 import { isDisjoint } from './disjoint'
 import { mergeEnums } from './enums'
@@ -41,7 +41,8 @@ export function copyUnions(
   ctx: Context,
 ): void {
   for (const [schema, union] of copies) {
-    if (Array.isArray(union.oneOf)) {
+    // Without its `default`, one may be just the `$ref`.
+    if (Array.isArray(union.oneOf) && schema.$ref === undefined) {
       const pair = schema.oneOf ?? schema.anyOf
       delete schema.oneOf
       delete schema.anyOf
@@ -85,7 +86,7 @@ export function settle(schema: Record<string, unknown>, ctx: Context): void {
   const { type, allOf } = schema
   const ref =
     type === undefined && Array.isArray(allOf) && allOf.length === 1 ? getRef(allOf[0]) : undefined
-  if (!takesDefault(ref === undefined ? schema : resolvePointer(ref, ctx), schema.default)) {
+  if (!takesDefault(ref === undefined ? schema : resolve(ref, ctx), schema.default)) {
     delete schema.default
     if (ref !== undefined && hasOnly(schema, (key) => key === 'allOf')) {
       delete schema.allOf
