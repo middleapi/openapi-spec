@@ -55,7 +55,7 @@ function isReplaced(ref: string, ctx: Context): boolean {
 }
 
 // OpenAPI Generator stops at a schema `$ref` into a parameter, body or response.
-// A recursive one stays, as its target written in place would never end.
+// One back into the target being written in place stays, as that would never end.
 const INTO_PARTS = /^#\/components\/(?!schemas\/)[^/]+\/.+\/schema(?:\/|$)/
 
 // The segment after `/properties/` is a name, such as `items` in a page of them.
