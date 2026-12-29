@@ -365,18 +365,24 @@ describe('downgradeSchemaV31ToV30', () => {
     })
 
     it('writes a map beside another type as a oneOf only where clients compile it', () => {
-      const keyFor = (type: 'array' | 'boolean' | 'integer' | 'number' | 'object' | 'string') =>
+      const keyFor = (additionalProperties: OpenAPIV3_1.SchemaObject) =>
         Object.keys(
           downgradeSchemaV31ToV30({
-            anyOf: [{ type: 'string' }, { type: 'object', additionalProperties: { type } }],
+            anyOf: [{ type: 'string' }, { type: 'object', additionalProperties }],
           }),
         )
-      expect(keyFor('boolean')).toEqual(['oneOf'])
-      expect(keyFor('integer')).toEqual(['oneOf'])
-      expect(keyFor('string')).toEqual(['oneOf'])
-      expect(keyFor('array')).toEqual(['anyOf'])
-      expect(keyFor('number')).toEqual(['anyOf'])
-      expect(keyFor('object')).toEqual(['anyOf'])
+      for (const type of ['boolean', 'integer', 'string'] as const) {
+        expect(keyFor({ type })).toEqual(['oneOf'])
+        expect(keyFor({ type: 'array', items: { type } })).toEqual(['oneOf'])
+      }
+      expect(keyFor({ type: 'array' })).toEqual(['oneOf'])
+      for (const type of ['number', 'object'] as const) {
+        expect(keyFor({ type })).toEqual(['anyOf'])
+        expect(keyFor({ type: 'array', items: { type } })).toEqual(['anyOf'])
+      }
+      expect(keyFor({ type: 'array', items: { type: 'string', format: 'date-time' } })).toEqual([
+        'anyOf',
+      ])
     })
 
     it('nests the type anyOf in allOf when the schema has its own anyOf', () => {

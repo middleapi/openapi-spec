@@ -297,7 +297,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 
 #### `swift6`
 
-- Does not compile a union with a map of strings, whole numbers, booleans or anything, or a list of such maps, such as `z.union([z.string(), z.record(z.string(), z.any())])`. From 3.1 it compiles, but the union is an empty struct. An `id` on the map and `--generate-alias-as-model` help.
+- Does not compile a union with a map of strings, whole numbers, booleans, anything or lists of these, or a list of such maps, such as `z.union([z.string(), z.record(z.string(), z.any())])`. From 3.1 it compiles, but the union is an empty struct. An `id` on the map and `--generate-alias-as-model` help.
 - Does not compile an array or map of a named array or map, such as `z.array(Tags)`, where `Tags` is a named array, from 3.1 too, unless you pass `--generate-alias-as-model`.
 - Does not compile an array of a number literal or an enum of numbers, such as `z.array(z.literal(5))`, from 3.1 too.
 - Throws on null in an array of a nullable named union, such as `Pet.nullable()`, where `Pet` is a named `z.discriminatedUnion()`. From 3.1 it does not.

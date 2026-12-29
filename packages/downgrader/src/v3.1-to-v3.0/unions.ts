@@ -609,11 +609,16 @@ export function scalarOneOf(out: Record<string, unknown>, ctx: Context, isNearLi
 
 const MAP_TYPES = new Set(['boolean', 'integer', 'string'])
 
+function isMapValue(value: unknown): value is Record<string, unknown> {
+  return isRecord(value) && (isEmptyRecord(value) || MAP_TYPES.has(value.type as string))
+}
+
 // The type of every value that a branch takes, also through a `$ref`. An object
 // that names no properties, such as `{ type: "object" }`, has none, since
 // OpenAPI Generator's Java client also reads a string as one, which then matches
-// two branches. Nor does one with a union in it, or a map of numbers, objects or
-// lists, as `typescript-fetch` or the Java client does not compile such a `oneOf`.
+// two branches. Nor does one with a union in it, or a map of numbers or objects, or
+// of lists of them or of dates, as `typescript-fetch` or the Java client does not
+// compile such a `oneOf`.
 function exclusiveType(branch: unknown, ctx: Context): unknown {
   const target = throughRef(branch, ctx)
   if (!isRecord(branch) || !isRecord(target) || target.nullable === true) {
@@ -630,7 +635,8 @@ function exclusiveType(branch: unknown, ctx: Context): unknown {
     (allOf !== undefined ||
       (isRecord(properties) && !isEmptyRecord(properties)) ||
       other === true ||
-      (isRecord(other) && (isEmptyRecord(other) || MAP_TYPES.has(other.type as string))))
+      isMapValue(other) ||
+      (isRecord(other) && isMapValue(other.items) && other.items.format === undefined))
     ? 'object'
     : undefined
 }
