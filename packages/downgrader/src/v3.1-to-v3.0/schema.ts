@@ -220,7 +220,9 @@ function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
   if (out === DROP) {
     const whole = wholeOf(ref, ctx)
     if (whole !== undefined) {
-      return convertSchemaRef(whole, ctx, holder)
+      // It loses what the definition loses, whose conversion is not done yet.
+      const kept = { $ref: whole }
+      return isLooseUnfinished(resolvePointer(ref, ctx), ctx) ? loosened(kept) : kept
     }
     cutHolders.add(holder)
     return loosened({})
