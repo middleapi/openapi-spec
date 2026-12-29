@@ -256,6 +256,20 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('writes the only item schema of a tuple like that of a list', () => {
+    const Tags: OpenAPIV3_1.SchemaObject = { type: 'array', items: { type: 'string' } }
+    const convertList = (List: OpenAPIV3_1.SchemaObject): unknown =>
+      convert({ components: { schemas: { Tags, List } } }).components?.schemas?.List
+    const described = { $ref: '#/components/schemas/Tags', description: 'Labels.' }
+    // An `allOf` for the description would hide the array from code generators.
+    expect(convertList({ type: 'array', prefixItems: [described], items: false })).toEqual({
+      type: 'array',
+      items: { $ref: '#/components/schemas/Tags' },
+      maxItems: 1,
+    })
+    expect(convertList({ type: 'array', prefixItems: [] })).toEqual({ type: 'array', items: {} })
+  })
+
   it('gives items of a tuple that differ only in limits the widest', () => {
     const tuple = (...prefixItems: OpenAPIV3_1.SchemaObject[]): OpenAPIV3_1.SchemaObject => ({
       type: 'array',

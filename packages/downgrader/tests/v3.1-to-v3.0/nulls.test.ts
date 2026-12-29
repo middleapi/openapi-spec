@@ -713,6 +713,13 @@ describe('downgradeSchemaV31ToV30', () => {
         items: onlyNullValue,
       })
       expect(
+        downgradeSchemaV31ToV30({
+          type: 'array',
+          prefixItems: [{ type: 'null' }, { type: 'null' }],
+          items: false,
+        }),
+      ).toEqual({ type: 'array', maxItems: 2, items: onlyNullValue })
+      expect(
         downgradeSchemaV31ToV30({ type: 'object', additionalProperties: { const: null } }),
       ).toEqual({ type: 'object', additionalProperties: onlyNullValue })
     })
