@@ -5,7 +5,7 @@ import type { Context } from '../shared'
 import { getRef, isRecord, resolvePointer } from '../shared'
 import { addAnyOf } from './all-of'
 import { isAlone, isDisjoint, isOneWay, partsOf } from './disjoint'
-import { isOnlyNull, isPlain } from './keywords'
+import { isCovered, isOnlyNull, plainTypes } from './keywords'
 import { admitsNull, isNullBranch, nullPair } from './nulls'
 import { knownLoose, LOOSE, metUnfinished, state, strict } from './state'
 
@@ -73,15 +73,13 @@ export function loosen(
   }
   // drf-spectacular writes a nullable JSON field as a `oneOf` of null and `{}`,
   // and ASP.NET a `$ref` to a schema that admits null, such as `JsonNode?`.
-  // Both match null, so the `oneOf` rejects it, as one of a plain integer and a
-  // plain number, which Litestar writes for `int | float`, rejects an integer.
+  // Both match null, so the `oneOf` rejects it, as one of a plain string and a
+  // date, which Litestar writes for `str | datetime`, rejects a date.
   const { oneOf } = out
   if (
     Array.isArray(oneOf) &&
     (oneOf.some(isLoose) ||
-      ['integer', 'number'].every((type) =>
-        oneOf.some((branch) => isPlain(branch, type, 'nullable')),
-      ) ||
+      hasCovered(oneOf) ||
       (oneOf.some((branch) => isNullBranch(branch, out)) &&
         (schema.oneOf as unknown[]).some((branch) => {
           const ref = getRef(branch)
@@ -105,6 +103,13 @@ export function loosen(
     holdsLoose(out) ||
     (Array.isArray(out.allOf) && out.allOf.some(isLoose)) ||
     (Array.isArray(out.anyOf) && out.anyOf.some(isLoose))
+  )
+}
+
+function hasCovered(branches: unknown[]): boolean {
+  const plain = plainTypes(branches, 'nullable')
+  return branches.some((branch) =>
+    isCovered(branch, plain, (name) => name === 'format', 'nullable'),
   )
 }
 
