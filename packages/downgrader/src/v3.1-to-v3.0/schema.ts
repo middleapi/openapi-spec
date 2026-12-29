@@ -14,7 +14,7 @@ import {
 } from '../shared'
 import { addAllOf, addAnyOf, joinLimits } from './all-of'
 import { mapTags } from './disjoint'
-import { enumNames } from './enums'
+import { enumNames, itemsEnum } from './enums'
 import {
   acceptsAll,
   COMMON_KEYWORDS,
@@ -668,8 +668,16 @@ function finishSchema(
   if (schema.const !== undefined) {
     out.enum = [clone(schema.const)]
   }
-  if (Array.isArray(schema.enum) && schema.enum.length === 0) {
-    addAllOf(out, { not: {} })
+  let items: unknown
+  if (Array.isArray(schema.enum)) {
+    if (schema.enum.length === 0) {
+      addAllOf(out, { not: {} })
+    }
+    items = itemsEnum(schema, schema.enum)
+    if (items !== undefined) {
+      out.items = convertElement(items, ctx)
+      delete out.enum
+    }
   }
   // Before `convertType` moves the keywords of one type into `anyOf` branches.
   // A `const` outside the `enum` beside it matched nothing, and now matches itself.
@@ -691,6 +699,7 @@ function finishSchema(
       loosen(out, schema, ctx)) ||
     lost ||
     constOutsideEnum ||
+    items !== undefined ||
     isEmptyList(schema.oneOf) ||
     isEmptyList(schema.anyOf) ||
     tookProperties ||

@@ -660,6 +660,102 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('moves the enum of an array into its items, which it is meant for', () => {
+    const values = ['a', 'b']
+    const items: OpenAPIV3_1.SchemaObject = { type: 'string', enum: values }
+    expect(downgradeSchemaV31ToV30({ type: 'array', enum: values })).toStrictEqual({
+      type: 'array',
+      items,
+    })
+    expect(
+      downgradeSchemaV31ToV30({
+        type: ['array', 'null'],
+        enum: [...values, null],
+        items: { type: 'string', description: 'A letter' },
+      }),
+    ).toStrictEqual({
+      type: 'array',
+      nullable: true,
+      items: { ...items, description: 'A letter' },
+    })
+
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'array',
+        enum: values,
+        items: { type: ['string', 'null'] },
+      }),
+    ).toStrictEqual({
+      type: 'array',
+      items: { type: 'string', nullable: true, enum: [...values, null] },
+    })
+
+    // Items that say more than the enum could keep their own.
+    const others: OpenAPIV3_1.SchemaObject[] = [
+      { type: 'string', enum: ['a'] },
+      { type: 'integer' },
+    ]
+    for (const own of others) {
+      expect(downgradeSchemaV31ToV30({ type: 'array', enum: values, items: own })).toStrictEqual({
+        type: 'array',
+        items: own,
+      })
+    }
+    const ref = { $ref: '#/components/schemas/Tags' }
+    expect(
+      convert({
+        components: {
+          schemas: {
+            Tags: { type: 'array', items: { type: 'string' } },
+            // As without the enum, a bare `$ref` to an array.
+            Lists: { type: 'array', enum: values, items: { ...ref, description: 'Tags' } },
+          },
+        },
+      }).components?.schemas?.Lists,
+    ).toStrictEqual({ type: 'array', items: ref })
+
+    // It accepts arrays that it rejected, so both branches can match one.
+    expect(
+      downgradeSchemaV31ToV30({
+        oneOf: [
+          { type: 'array', enum: values },
+          { type: 'array', items: { type: 'string' }, maxItems: 1 },
+        ],
+      }),
+    ).toStrictEqual({
+      anyOf: [
+        { type: 'array', items },
+        { type: 'array', items: { type: 'string' }, maxItems: 1 },
+      ],
+    })
+  })
+
+  it('keeps the enum of an array that lists arrays or null, or stands beside other items', () => {
+    expect(downgradeSchemaV31ToV30({ type: 'array', enum: [['a'], ['b']] })).toStrictEqual({
+      type: 'array',
+      enum: [['a'], ['b']],
+      items: {},
+    })
+    expect(downgradeSchemaV31ToV30({ type: ['array', 'null'], enum: [null] })).toStrictEqual({
+      type: 'array',
+      nullable: true,
+      enum: [null],
+      items: {},
+    })
+    expect(downgradeSchemaV31ToV30({ type: 'array', enum: ['a'], items: true })).toStrictEqual({
+      type: 'array',
+      enum: ['a'],
+      items: {},
+    })
+    expect(
+      downgradeSchemaV31ToV30({
+        type: 'array',
+        enum: ['a'],
+        prefixItems: [{ type: 'string' }],
+      }),
+    ).toHaveProperty('enum', ['a'])
+  })
+
   it('keeps meaning an empty enum, which 3.0 forbids, as a schema that rejects every value', () => {
     expect(downgradeSchemaV31ToV30({ type: 'string', enum: [] })).toEqual({
       type: 'string',

@@ -1,6 +1,6 @@
 import type { Context } from '../shared'
 import { isRecord, resolvePointer } from '../shared'
-import { isAnnotatedOnly, isAnnotation, jsonKey, repeats } from './keywords'
+import { isAnnotatedOnly, isAnnotation, isOfType, jsonKey, repeats, singleType } from './keywords'
 import { isNullBranch } from './nulls'
 import { getAnnotatedRef } from './references'
 
@@ -55,6 +55,30 @@ function listedValues(schema: unknown): unknown[] | undefined {
   }
   const lists = items.map(listedValues)
   return lists.every((names) => names !== undefined) ? lists.flat() : undefined
+}
+
+// The `items` of a list with `values` for its `enum`, when none is a list. Many write
+// those of the items there, where they match nothing. OpenAPI Generator's Python client
+// then rejects every list, its Java and C# clients do not compile, and openapi-typescript
+// reads one item in place of the list.
+export function itemsEnum(schema: Record<string, unknown>, values: unknown[]): unknown {
+  const { items = {} } = schema
+  const names = values.filter((value) => value !== null)
+  if (
+    singleType(schema.type) !== 'array' ||
+    schema.prefixItems !== undefined ||
+    names.length === 0 ||
+    names.some(Array.isArray) ||
+    !isRecord(items)
+  ) {
+    return undefined
+  }
+  const type = singleType(items.type)
+  return items.enum === undefined &&
+    items.$ref === undefined &&
+    (items.type === undefined || names.every((name) => isOfType(name, type as string)))
+    ? { ...items, enum: names }
+    : items
 }
 
 // Makes one enum of those of each type in a union, since code generators read
