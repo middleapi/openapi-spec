@@ -324,6 +324,7 @@ describe('downgradeSchemaV31ToV30', () => {
     const file = { type: 'string', format: 'binary' } as const
     const id = { type: 'string', format: 'uuid' } as const
     expect(items(file, id)).toEqual({ anyOf: [file, id] })
+    expect(items({ type: 'string', contentEncoding: 'binary' }, id)).toEqual({ anyOf: [file, id] })
     const step: OpenAPIV3_1.SchemaObject = { type: 'number', multipleOf: 5 }
     expect(items(step, { type: 'number' })).toEqual({ type: 'number' })
     expect(items(step, { type: 'number', maximum: 9 })).toEqual({

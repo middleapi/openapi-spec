@@ -29,13 +29,15 @@ const STRING_KINDS = new Set(['format', 'pattern', 'contentEncoding'])
 // become one with the widest: many code generators write an empty class for a
 // union of them. A limit that one of them lacks is dropped, and so is a `format`,
 // `pattern`, or encoding that strings do not share, as an id and a date do not.
-// A file stays, since clients read one only from its `format`.
+// A file stays apart, since clients read one only from its `format`.
 export function joinLimits(schemas: unknown[]): unknown {
   const types = schemas.map((schema) => isRecord(schema) && schema.type)
   const areNumbers = types.every((type) => type === 'integer' || type === 'number')
   const valuesOf = (key: string) =>
     new Set(schemas.map((schema) => (schema as Record<string, unknown>)[key]))
-  const areStrings = types.every((type) => type === 'string') && !valuesOf('format').has('binary')
+  const areStrings =
+    types.every((type) => type === 'string') &&
+    !['format', 'contentEncoding'].some((key) => valuesOf(key).has('binary'))
   const others = schemas.map((schema) =>
     omitKeys(
       schema,
