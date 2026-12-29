@@ -9,6 +9,7 @@ import {
   copyUnions,
   finishUnions,
   holdsKnownLoose,
+  joinObjects,
   settle,
 } from './v3.1-to-v3.0/finish'
 import { isOnlyNull } from './v3.1-to-v3.0/keywords'
@@ -25,6 +26,7 @@ import {
   maybeOnlyNull,
   metUnfinished,
   nullPairs,
+  objectUnions,
   refTargets,
   state,
   strict,
@@ -118,6 +120,10 @@ function convertOnce(root: unknown, convert: Convert): unknown {
       delete schema.$ref
       delete schema.allOf
       schema.anyOf = anyOf
+    }
+    // This copies schemas, so it waits until they are settled.
+    for (const [schema, isTarget] of objectUnions) {
+      joinObjects(schema as Record<string, unknown>, isTarget, outCtx)
     }
     // A lone schema has no components.
     if (state.schemaRoot === undefined) {

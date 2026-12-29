@@ -1119,6 +1119,152 @@ describe('downgradeSchemaV31ToV30', () => {
     }
   })
 
+  it('joins an object with each branch of a union of objects, as Zod writes `Base.and(union)`', () => {
+    const object = (
+      properties: Record<string, OpenAPIV3_1.SchemaObject>,
+    ): OpenAPIV3_1.SchemaObject => ({
+      type: 'object',
+      properties,
+      required: Object.keys(properties),
+    })
+    const text = { type: 'string' } as const
+    const plain = {
+      type: 'object',
+      properties: { id: text },
+      required: ['id'],
+    } satisfies OpenAPIV3_1.SchemaObject
+    const base = { ...plain, description: 'Base' }
+    const [a, b] = [object({ a: text }), object({ b: text })]
+    const joined = [{ allOf: [base, a] }, { allOf: [base, b] }]
+    for (const key of ['anyOf', 'oneOf'] as const) {
+      expect(downgradeSchemaV31ToV30({ allOf: [base, { [key]: [a, b] }] })).toEqual({
+        [key]: joined,
+      })
+      // The object itself, whose annotations stay on the union.
+      expect(downgradeSchemaV31ToV30({ ...base, title: 'Any', [key]: [a, b] })).toEqual({
+        title: 'Any',
+        description: 'Base',
+        [key]: [{ allOf: [plain, a] }, { allOf: [plain, b] }],
+      })
+      expect(downgradeSchemaV31ToV30({ type: 'object', allOf: [base], [key]: [a, b] })).toEqual({
+        [key]: joined,
+      })
+    }
+    // The union's own description moves out, unless the schema has one.
+    const described = { description: 'Either', oneOf: [a, b] }
+    expect(downgradeSchemaV31ToV30({ allOf: [described, base] })).toEqual({
+      description: 'Either',
+      oneOf: joined,
+    })
+    expect(downgradeSchemaV31ToV30({ description: 'Mine', allOf: [described, base] })).toEqual({
+      description: 'Mine',
+      oneOf: joined,
+    })
+  })
+
+  it('keeps a branch that says all of the object that a union is joined with', () => {
+    const text = { type: 'string' } as const
+    const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+    const schemas: Record<string, OpenAPIV3_1.SchemaObject> = {
+      Base: { type: 'object', properties: { id: text }, required: ['id'] },
+      Same: { type: 'object', properties: { id: text, a: text }, required: ['a', 'id'] },
+      Child: { allOf: [ref('Base'), { type: 'object', properties: { b: text } }] },
+      Loose: { type: 'object', properties: { id: text } },
+      Other: { type: 'object', properties: { id: { type: 'number' } }, required: ['id'] },
+      Null: { type: 'object', nullable: true, properties: { id: text }, required: ['id'] },
+    }
+    const all = Object.keys(schemas).map(ref)
+    const Union = { allOf: [ref('Base'), { anyOf: all }] }
+    expect(convert({ components: { schemas: { ...schemas, Union } } }).components?.schemas).toEqual(
+      {
+        ...schemas,
+        Union: {
+          anyOf: [
+            ref('Base'),
+            ref('Same'),
+            ref('Child'),
+            { allOf: [ref('Base'), ref('Loose')] },
+            { allOf: [ref('Base'), ref('Other')] },
+            { allOf: [ref('Base'), ref('Null')] },
+          ],
+        },
+      },
+    )
+  })
+
+  it('writes a named object joined with a `oneOf` as an `anyOf`, which NSwag compiles', () => {
+    const tagged = (kind: string): OpenAPIV3_1.SchemaObject => ({
+      type: 'object',
+      properties: { kind: { type: 'string', enum: [kind] } },
+      required: ['kind'],
+    })
+    const base: OpenAPIV3_1.SchemaObject = {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+    }
+    const [a, b] = [tagged('a'), tagged('b')]
+    const loose: OpenAPIV3_1.SchemaObject = {
+      type: 'object',
+      properties: { size: { type: 'number' } },
+    }
+    const pet = { $ref: '#/components/schemas/Pet' }
+    const named = (Pet: OpenAPIV3_1.SchemaObject) =>
+      convert({
+        components: { schemas: { Pet, Pets: { type: 'array', items: pet } } },
+      }).components?.schemas?.Pet
+    expect(named({ allOf: [base, { oneOf: [a, b] }] })).toEqual({
+      anyOf: [{ allOf: [base, a] }, { allOf: [base, b] }],
+    })
+    expect(named({ ...base, oneOf: [a, b] })).toEqual({
+      oneOf: [{ allOf: [base, a] }, { allOf: [base, b] }],
+    })
+    // A value could match both, which an `anyOf` would accept.
+    const overlapping = { allOf: [base, { oneOf: [a, loose] }] }
+    expect(named(overlapping)).toEqual(overlapping)
+  })
+
+  it('does not join an object with a union that clients read better beside it', () => {
+    const text = { type: 'string' } as const
+    const base = { type: 'object', properties: { id: text } } as const
+    const a: OpenAPIV3_1.SchemaObject = { type: 'object', properties: { a: text } }
+    const b: OpenAPIV3_1.SchemaObject = { type: 'object', properties: { b: text } }
+    const schemas: OpenAPIV3_1.SchemaObject[] = [
+      { allOf: [base, { oneOf: [a, b] }, { oneOf: [b, a] }] },
+      { allOf: [base, { oneOf: [a, b], properties: { c: text } }] },
+      { allOf: [base, { oneOf: [a, text] }] },
+      { ...base, nullable: true, anyOf: [a, b] },
+      { ...base, anyOf: [a, b], oneOf: [b, a] },
+      // No value is both.
+      { type: 'string', allOf: [base, { oneOf: [a, b] }] },
+      // Only names, which are often a mistake.
+      { type: 'object', required: ['id'], oneOf: [a, b] },
+      { ...base, oneOf: [a, b], discriminator: { propertyName: 'id' } },
+    ]
+    for (const schema of schemas) {
+      expect(downgradeSchemaV31ToV30(schema)).toEqual(schema)
+    }
+    // A `$ref` into it would point to nothing.
+    const Target: OpenAPIV3_1.SchemaObject = { ...base, not: { required: ['c'] }, oneOf: [a, b] }
+    for (const path of ['properties/id', 'not']) {
+      const Part = { $ref: `#/components/schemas/Target/${path}` }
+      expect(convert({ components: { schemas: { Target, Part } } }).components?.schemas).toEqual({
+        Target,
+        Part,
+      })
+    }
+    // Copies of copies would make a deep schema many times as large.
+    const nested = {
+      type: 'object',
+      properties: { inner: { ...base, oneOf: [a, b] } },
+    } satisfies OpenAPIV3_1.SchemaObject
+    const inner = { oneOf: [{ allOf: [base, a] }, { allOf: [base, b] }] }
+    expect(downgradeSchemaV31ToV30({ ...nested, oneOf: [a, b] })).toEqual({
+      ...nested,
+      properties: { inner },
+      oneOf: [a, b],
+    })
+  })
+
   it('drops an anyOf whose branches all hold only format, as Zod 3 writes an IP address', () => {
     const anyOf = [{ format: 'ipv4' }, { format: 'ipv6' }]
     expect(downgradeSchemaV31ToV30({ type: 'string', anyOf })).toEqual({ type: 'string' })
