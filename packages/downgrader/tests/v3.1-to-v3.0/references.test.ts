@@ -1903,6 +1903,52 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(out.components?.schemas?.IntoKept).toStrictEqual(ref('Negated/not'))
   })
 
+  it('replaces a $ref into a key that becomes an extension, of a schema that is no component', () => {
+    const schema = '#/paths/~1alerts/post/requestBody/content/application~1json/schema'
+    const alert = { $ref: `${schema}/components/schemas/Alert` }
+    const Alert = { type: ['string', 'null'] }
+    const spec = {
+      paths: {
+        '/alerts': {
+          post: {
+            requestBody: {
+              content: {
+                'application/json': {
+                  schema: { properties: { alert }, components: { schemas: { Alert } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    } as unknown as Partial<OpenAPIV3_1.OpenAPIObject>
+    expect(convert(spec).paths?.['/alerts']?.post?.requestBody).toHaveProperty(
+      ['content', 'application/json', 'schema', 'properties', 'alert'],
+      { type: 'string', nullable: true },
+    )
+  })
+
+  it('replaces a $ref into a union or allOf that moves into a branch beside null', () => {
+    const cat = { type: 'object', properties: { cat: { type: 'string' } } }
+    const dog = { type: 'object', properties: { dog: { type: 'string' } } }
+    const ref = (path: string) => ({ $ref: `#/components/schemas/${path}` })
+    const schemas = {
+      Pet: { oneOf: [cat, dog], nullable: true },
+      Both: { allOf: [cat, dog], type: 'null' },
+      Kept: { oneOf: [cat, dog] },
+      Cat: ref('Pet/oneOf/0'),
+      Dog: ref('Both/allOf/1'),
+      Name: ref('Both/allOf/1/properties/dog'),
+      Same: ref('Kept/oneOf/1'),
+    } as unknown as Record<string, OpenAPIV3_1.SchemaObject>
+    expect(convert({ components: { schemas } }).components?.schemas).toMatchObject({
+      Cat: cat,
+      Dog: dog,
+      Name: { type: 'string' },
+      Same: ref('Kept/oneOf/1'),
+    })
+  })
+
   it('reads an array type beside a $ref to another type as a list of the target', () => {
     const Pet: OpenAPIV3_1.SchemaObject = { type: 'object', properties: { id: {} } }
     const pet = { $ref: '#/components/schemas/Pet' }

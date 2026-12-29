@@ -3,7 +3,15 @@
 import type { Context } from '../shared'
 import { getRef, isRecord, resolvePointer } from '../shared'
 import { becomesExtension, hasOnly, IDENTIFIER_KEYWORDS, isAnnotation, jsonKey } from './keywords'
+import { nullPair } from './nulls'
 import { anchored, state } from './state'
+
+// The schemas before each `allOf`, `anyOf` or `oneOf` in the path of a `$ref`.
+export function branchHolders(ref: string, ctx: Context): unknown[] {
+  return Array.from(ref.matchAll(/\/(?:all|any|one)Of\//g), ({ index }) =>
+    resolvePointer(ref.slice(0, index), ctx),
+  )
+}
 
 // A `$ref` into a removed part or keyword, or into any `items` or
 // `additionalProperties`, which the conversion can replace with another schema,
@@ -40,6 +48,9 @@ function isReplaced(ref: string, ctx: Context): boolean {
       unconverted = becomesExtension(keywords)
     }
   }
+  // Ripjar writes the `components` of a schema into one under `paths`.
+  const at = ref.startsWith('#/components/schemas/') ? -1 : ref.indexOf('/schema/')
+  unconverted ||= at !== -1 && becomesExtension(ref.slice(at + 7))
   return (
     (unconverted ||
       ref.includes('%') ||
@@ -50,7 +61,9 @@ function isReplaced(ref: string, ctx: Context): boolean {
       ((INTO_PARTS.test(ref) || anchored.has(ref)) &&
         !ctx.inlining.has(resolvePointer(ref, ctx))) ||
       // Empty for most, for which the pattern need not be compiled.
-      (keywords !== '' && INTO_REPLACED.test(keywords))) &&
+      (keywords !== '' && INTO_REPLACED.test(keywords)) ||
+      // Its union or `allOf` moves into a branch.
+      (ref.includes('Of/') && branchHolders(ref, ctx).some((holder) => nullPair(holder)))) &&
     resolvePointer(ref, ctx) !== undefined
   )
 }
