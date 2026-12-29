@@ -134,7 +134,9 @@ const NONE: readonly never[] = []
  * - Any other text is literal, however it is percent-encoded in the route or
  *   the request: `/café` matches `/caf%C3%A9`, and `%2F` stays inside its
  *   segment.
- * - One trailing slash is ignored, in routes and requests.
+ * - One trailing slash is ignored, in routes and requests, but stays in the
+ *   value of a catch-all param that ends its route: `/files/docs/` gives
+ *   `docs/` for `/files/{+path}`, and `docs` for `/files/{+path}/`.
  * - Segments compare from left to right, and at each one a literal beats a
  *   param with text around it, which beats a param, which beats a catch-all
  *   param, falling back to the next one when the rest of the path does not
@@ -186,7 +188,9 @@ export class Router<T> {
 
     const segments = pathname.includes('%') ? split(pathname).map(decode) : split(pathname)
     const found = find(this.roots[at]!, segments, 0)
-    return found && { data: found.data, params: found.params && toParams(found, segments) }
+    return (
+      found && { data: found.data, params: found.params && toParams(found, segments, pathname) }
+    )
   }
 }
 
@@ -493,7 +497,11 @@ function matchesCatchAll<T>(
 }
 
 /** Reads the value of each param of a route that matched. */
-function toParams<T>(route: Route<T>, segments: readonly string[]): Record<string, string> {
+function toParams<T>(
+  route: Route<T>,
+  segments: readonly string[],
+  pathname: string,
+): Record<string, string> {
   let params: Record<string, string> = {}
 
   for (const { name, index, catchAll, inherited, before, after } of route.params!) {
@@ -504,6 +512,11 @@ function toParams<T>(route: Route<T>, segments: readonly string[]): Record<strin
     // Faster than slicing and joining, as most values have few segments.
     for (let i = index + 1; i <= last; i++) {
       value += '/' + segments[i]!
+    }
+
+    // `split` dropped the last slash, which is part of a value that ends the route.
+    if (catchAll && pathname.endsWith('/') && route.path.endsWith(`{+${name}}`)) {
+      value += '/'
     }
 
     if (before || after) {
