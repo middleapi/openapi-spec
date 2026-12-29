@@ -423,6 +423,8 @@ describe('downgradeSchemaV31ToV30', () => {
           ...kept,
           Any: { anyOf: [color, text] },
           Hex: { anyOf: [hex, color] },
+          Name: text,
+          Named: { anyOf: [ref('Name'), color] },
           Nullable: { anyOf: [color, text, { type: 'null' }] },
         },
       },
@@ -431,6 +433,8 @@ describe('downgradeSchemaV31ToV30', () => {
       ...kept,
       Any: { type: 'string', anyOf: [color, text] },
       Hex: { type: 'string', anyOf: [hex, color] },
+      Name: text,
+      Named: { type: 'string', anyOf: [ref('Name'), color] },
       Nullable: { type: 'string', nullable: true, anyOf: [color, text, onlyNull] },
     })
   })

@@ -434,18 +434,22 @@ export function typeUnion(
     return
   }
   const others = branches.filter((branch) => !isNullBranch(branch, schema))
-  const isWide =
-    key === 'anyOf' &&
-    others.some((branch) => isRecord(branch) && branch.type !== undefined && !hasEnum(branch))
+  // `nullPair` reads a lone `$ref` beside null.
+  const targets =
+    key === 'anyOf' && others.length > 1
+      ? others.map((branch) => (getRef(branch) === undefined ? branch : throughRef(branch, ctx)))
+      : others
+  const isWide = targets.some(
+    (target) => isRecord(target) && target.type !== undefined && !hasEnum(target),
+  )
   const types = new Set(
-    others.map((branch) => {
-      const target = isWide && getRef(branch) !== undefined ? throughRef(branch, ctx) : branch
-      return isRecord(target) && target.nullable !== true && target.format !== 'binary'
-        ? isIntegerEnum(target)
+    (isWide ? targets : others).map((branch) =>
+      isRecord(branch) && branch.nullable !== true && branch.format !== 'binary'
+        ? isIntegerEnum(branch)
           ? 'integer'
-          : target.type
-        : undefined
-    }),
+          : branch.type
+        : undefined,
+    ),
   )
   if (types.has('number')) {
     types.delete('integer')
