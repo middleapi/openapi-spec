@@ -382,7 +382,7 @@ describe('a catch-all param with text around it', () => {
     }
   })
 
-  it('ranks text that ends it before a param in the same segment', () => {
+  it('ranks text that ends it before a param in the same segment, or longer text that starts it', () => {
     // as in Firestore's API, `/v1/{+parent}:runQuery` and `/v1/{+parent}/{collectionId}`
     const paths = [
       '/f/{+p}/{id}',
@@ -394,6 +394,8 @@ describe('a catch-all param with text around it', () => {
       '/f/{+p}:run/log',
       '/f/x{+p}',
       '/f/x{+p}!',
+      '/f/long{+p}',
+      '/f/{+p}!',
     ] as const
 
     for (const router of [routerOf(...paths), routerOf(...paths.toReversed())]) {
@@ -407,6 +409,7 @@ describe('a catch-all param with text around it', () => {
         '/f/1/2:run/log': ['/f/{+p}:run/log', { p: '1/2' }],
         '/f/x1/2': ['/f/{+p}/{id}', { p: 'x1', id: '2' }],
         '/f/x1/2!': ['/f/x{+p}!', { p: '1/2' }],
+        '/f/long1/2!': ['/f/{+p}!', { p: 'long1/2' }],
       })
     }
   })
