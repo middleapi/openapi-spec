@@ -512,6 +512,24 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it.each(['boolean', 'integer', 'number', 'object', 'string'] as const)(
+    'drops items beside the type %s, for which it says nothing',
+    (type) => {
+      const items = { type: 'string' as const }
+      expect(downgradeSchemaV31ToV30({ type, items })).toEqual({ type })
+      expect(downgradeSchemaV31ToV30({ type: [type, 'null'], items })).toEqual({
+        type,
+        nullable: true,
+      })
+    },
+  )
+
+  it('keeps items beside an unknown type or none', () => {
+    const items = { type: 'string' }
+    expect(downgradeSchemaV31ToV30({ items } as any)).toEqual({ items })
+    expect(downgradeSchemaV31ToV30({ type: 'list', items } as any)).toEqual({ type: 'list', items })
+  })
+
   it('keeps every keyword 3.0 shares as it is', () => {
     const schema: OpenAPIV3_1.SchemaObject = {
       title: 'Pet',
@@ -541,7 +559,6 @@ describe('downgradeSchemaV31ToV30', () => {
       required: ['kind'],
       properties: { kind: { type: 'string' } },
       additionalProperties: { type: 'string' },
-      items: { type: 'string' },
       allOf: [{ required: ['kind'] }],
       anyOf: [{ minProperties: 1 }],
       oneOf: [{ maxProperties: 4 }],

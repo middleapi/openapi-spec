@@ -115,8 +115,9 @@ export const NUMBER_FORMATS = new Set<unknown>([
   'uint64',
 ])
 const NUMBER_KEYWORDS = ['exclusiveMaximum', 'exclusiveMinimum', 'maximum', 'minimum', 'multipleOf']
-export const TYPE_KEYWORDS = new Map([
+export const TYPE_KEYWORDS = new Map<unknown, string[]>([
   ['array', ['items', 'maxItems', 'minItems', 'uniqueItems']],
+  ['boolean', []],
   ['integer', NUMBER_KEYWORDS],
   ['number', NUMBER_KEYWORDS],
   ['object', ['additionalProperties', 'maxProperties', 'minProperties', 'properties', 'required']],

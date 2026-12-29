@@ -121,9 +121,14 @@ const SCHEMA_FIELDS = defineFields({
       : convertUnion(item, ctx),
   // An empty one rejects every value, which `finishSchema` keeps another way.
   enum: (item) => (isEmptyList(item) ? DROP : clone(item)),
-  // `finishSchema` builds it from a tuple.
+  // `finishSchema` builds it from a tuple. Beside another type it says nothing, but
+  // OpenAPI Generator reads any 3.0 schema with one as a list.
   items: (item, ctx, schema) =>
-    schema.prefixItems === undefined && !Array.isArray(item) ? convertElement(item, ctx) : DROP,
+    schema.prefixItems === undefined &&
+    !Array.isArray(item) &&
+    TYPE_KEYWORDS.get(singleType(schema.type))?.includes('items') !== false
+      ? convertElement(item, ctx)
+      : DROP,
   not: convertSchema,
   // Discord writes an enum with no known values as an empty union, which 3.1
   // forbids. OpenAPI Generator reads one as an object, and oapi-codegen stops at
