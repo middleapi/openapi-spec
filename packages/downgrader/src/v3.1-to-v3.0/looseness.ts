@@ -2,7 +2,7 @@
 // `not` or `oneOf` around them.
 
 import type { Context } from '../shared'
-import { getRef, isRecord, resolvePointer } from '../shared'
+import { createContext, getRef, isRecord, resolvePointer } from '../shared'
 import { addAnyOf } from './all-of'
 import { isAlone, isDisjoint, isOneWay, partsOf } from './disjoint'
 import { hasOnly, isOnlyNull } from './keywords'
@@ -132,4 +132,57 @@ export function holdsLoose(out: Record<string, unknown>): boolean {
     isLoose(out.additionalProperties) ||
     (isRecord(out.properties) && Object.values(out.properties).some(isLoose))
   )
+}
+
+// All that a `not`, or a `oneOf` whose branches can overlap, holds, and that then
+// cannot accept more.
+export function heldStrictly(ctx: Context): Set<unknown> {
+  const held = new Set<unknown>()
+  someHeld(new Set([ctx.root]), ctx, (part) => {
+    const schema = (part ?? {}) as Record<string, unknown>
+    const { not, oneOf } = schema
+    if (not !== undefined) {
+      held.add(not)
+    }
+    if (
+      Array.isArray(oneOf) &&
+      // No object that `joinObjects` loosens takes null.
+      !isDisjoint(
+        oneOf.filter((branch) => !isNullBranch(branch, schema)),
+        ctx,
+      )
+    ) {
+      held.add(oneOf)
+    }
+    return false
+  })
+  someHeld(held, ctx, () => false)
+  return held
+}
+
+// Whether a kept `oneOf` or `not` holds a schema that turned out to be loose.
+export function holdsKnownLoose(root: unknown): boolean {
+  return someHeld(strict, createContext(root), (part) => knownLoose.has(part))
+}
+
+// Whether one of `parts`, or of all that they hold, also through a `$ref`, passes
+// `test`. Adds those to `parts`.
+function someHeld(parts: Set<unknown>, ctx: Context, test: (part: unknown) => boolean): boolean {
+  for (const part of parts) {
+    if (test(part)) {
+      return true
+    }
+    if (typeof part === 'object' && part !== null) {
+      const ref = getRef(part)
+      if (ref !== undefined) {
+        parts.add(resolvePointer(ref, ctx))
+      }
+      for (const item of Object.values(part)) {
+        if (typeof item === 'object') {
+          parts.add(item)
+        }
+      }
+    }
+  }
+  return false
 }

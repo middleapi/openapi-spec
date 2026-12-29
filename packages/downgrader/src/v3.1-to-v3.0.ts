@@ -4,17 +4,10 @@ import type * as OpenAPIV3_1 from '@openapi-spec/types/v3.1'
 import type { Convert } from './shared'
 import { createContext, isRecord, resolvePointer } from './shared'
 import { convertDocument } from './v3.1-to-v3.0/document'
-import {
-  copyTargets,
-  copyUnions,
-  finishUnions,
-  heldStrictly,
-  holdsKnownLoose,
-  joinObjects,
-  settle,
-} from './v3.1-to-v3.0/finish'
+import { copyTargets, copyUnions, finishUnions, settle } from './v3.1-to-v3.0/finish'
+import { joinObjects } from './v3.1-to-v3.0/joins'
 import { isOnlyNull } from './v3.1-to-v3.0/keywords'
-import { markLoose } from './v3.1-to-v3.0/looseness'
+import { heldStrictly, holdsKnownLoose, markLoose } from './v3.1-to-v3.0/looseness'
 import { PointedCopy } from './v3.1-to-v3.0/pointers'
 import { leadsBack } from './v3.1-to-v3.0/references'
 import { convertSchema } from './v3.1-to-v3.0/schema'
