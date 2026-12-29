@@ -1208,19 +1208,39 @@ describe('downgradeSchemaV31ToV30', () => {
       properties: { size: { type: 'number' } },
     }
     const pet = { $ref: '#/components/schemas/Pet' }
-    const named = (Pet: OpenAPIV3_1.SchemaObject) =>
-      convert({
-        components: { schemas: { Pet, Pets: { type: 'array', items: pet } } },
-      }).components?.schemas?.Pet
+    const named = (
+      Pet: OpenAPIV3_1.SchemaObject,
+      Pets: OpenAPIV3_1.SchemaObject = { type: 'array', items: pet },
+    ) => convert({ components: { schemas: { Pet, Pets } } }).components?.schemas?.Pet
     expect(named({ allOf: [base, { oneOf: [a, b] }] })).toEqual({
       anyOf: [{ allOf: [base, a] }, { allOf: [base, b] }],
     })
     expect(named({ ...base, oneOf: [a, b] })).toEqual({
       oneOf: [{ allOf: [base, a] }, { allOf: [base, b] }],
     })
-    // A value could match both, which an `anyOf` would accept.
+    // The `anyOf` also takes a value that both match.
     const overlapping = { allOf: [base, { oneOf: [a, loose] }] }
-    expect(named(overlapping)).toEqual(overlapping)
+    const joined = { anyOf: [{ allOf: [base, a] }, { allOf: [base, loose] }] }
+    expect(named(overlapping)).toEqual(joined)
+    expect(named(overlapping, { oneOf: [pet, { type: 'null' }] })).toEqual(joined)
+    // Then these would reject more.
+    // Null matches both branches, so not the pet, but the null beside it.
+    const nullable = (name: string): OpenAPIV3_1.SchemaObject => ({
+      type: ['object', 'null'],
+      properties: { [name]: { type: 'string' } },
+    })
+    const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+    const Pet = { allOf: [ref('Base'), { oneOf: [ref('A'), ref('B')] }] }
+    const schemas = { Base: nullable('id'), A: nullable('a'), B: nullable('b'), Pet }
+    expect(
+      convert({ components: { schemas: { ...schemas, Pets: { oneOf: [pet, { type: 'null' }] } } } })
+        .components?.schemas?.Pet,
+    ).toEqual(Pet)
+    expect(named(overlapping, { not: pet })).toEqual(overlapping)
+    expect(named(overlapping, { oneOf: [pet, loose] })).toEqual(overlapping)
+    expect(named(overlapping, { oneOf: [{ type: 'object', properties: { pet } }, loose] })).toEqual(
+      overlapping,
+    )
   })
 
   it('joins an object with each branch of a union that a `$ref` names, or that has a `discriminator`', () => {

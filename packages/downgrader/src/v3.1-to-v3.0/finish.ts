@@ -83,6 +83,7 @@ function noteObjectUnion(schema: Record<string, unknown>, input: object): void {
 export function joinObjects(
   schema: Record<string, unknown>,
   isTarget: boolean,
+  isHeld: (schema: unknown) => boolean,
   ctx: Context,
 ): void {
   // Those left at the end hold copies.
@@ -127,9 +128,11 @@ export function joinObjects(
       addsProperty(branches, objects, ctx)) &&
     // A branch that extends the schema itself, as in inheritance.
     !branches.some((branch) => membersOf(branch, ctx).includes(schema)) &&
-    (!isLoosened || isDisjoint(branches, ctx)) &&
     // Copies of copies would grow with each level.
-    !holds([objects, isNamed && branches], (part) => objectUnions.has(part))
+    !holds([objects, isNamed && branches], (part) => objectUnions.has(part)) &&
+    (!isLoosened ||
+      isDisjoint(branches, ctx) ||
+      (objects.some((object) => branchRejectsNull(object, ctx)) && !isHeld(schema)))
   ) {
     const notes = {
       ...(isNamed ? {} : omitKeys(union, (name) => !isAnnotation(name))),
@@ -203,19 +206,54 @@ function membersOf(
   return members
 }
 
+// All that a `not`, or a `oneOf` whose branches can overlap, holds, and that then
+// cannot accept more.
+export function heldStrictly(ctx: Context): Set<unknown> {
+  const held = new Set<unknown>()
+  someHeld(new Set([ctx.root]), ctx, (part) => {
+    const schema = (part ?? {}) as Record<string, unknown>
+    const { not, oneOf } = schema
+    if (not !== undefined) {
+      held.add(not)
+    }
+    if (
+      Array.isArray(oneOf) &&
+      // No object that `joinObjects` loosens takes null.
+      !isDisjoint(
+        oneOf.filter((branch) => !isNullBranch(branch, schema)),
+        ctx,
+      )
+    ) {
+      held.add(oneOf)
+    }
+    return false
+  })
+  someHeld(held, ctx, () => false)
+  return held
+}
+
 // Whether a kept `oneOf` or `not` holds a schema that turned out to be loose.
 export function holdsKnownLoose(root: unknown): boolean {
-  const ctx = createContext(root)
-  for (const part of strict) {
-    if (knownLoose.has(part)) {
+  return someHeld(strict, createContext(root), (part) => knownLoose.has(part))
+}
+
+// Whether one of `parts`, or of all that they hold, also through a `$ref`, passes
+// `test`. Adds those to `parts`.
+function someHeld(parts: Set<unknown>, ctx: Context, test: (part: unknown) => boolean): boolean {
+  for (const part of parts) {
+    if (test(part)) {
       return true
     }
     if (typeof part === 'object' && part !== null) {
       const ref = getRef(part)
       if (ref !== undefined) {
-        strict.add(resolvePointer(ref, ctx))
+        parts.add(resolvePointer(ref, ctx))
       }
-      Object.values(part).forEach((item) => strict.add(item))
+      for (const item of Object.values(part)) {
+        if (typeof item === 'object') {
+          parts.add(item)
+        }
+      }
     }
   }
   return false
