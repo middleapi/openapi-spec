@@ -22,20 +22,30 @@ export const WIDEST: Record<string, (...limits: number[]) => number> = {
   maxLength: Math.max,
 }
 
+const STRING_KINDS = new Set(['format', 'pattern', 'contentEncoding'])
+
 // Schemas that differ only in their limits, as a latitude and a longitude do,
 // or numbers that also differ in type or format, as a time and a value do,
 // become one with the widest: many code generators write an empty class for a
-// union of them. A limit that one of them lacks is dropped.
+// union of them. A limit that one of them lacks is dropped, and so is a `format`,
+// `pattern`, or encoding that strings do not share, as an id and a date do not.
+// A file stays apart, since clients read one only from its `format`.
 export function joinLimits(schemas: unknown[]): unknown {
   const types = schemas.map((schema) => isRecord(schema) && schema.type)
   const areNumbers = types.every((type) => type === 'integer' || type === 'number')
+  const valuesOf = (key: string) =>
+    new Set(schemas.map((schema) => (schema as Record<string, unknown>)[key]))
+  const areStrings =
+    types.every((type) => type === 'string') &&
+    !['format', 'contentEncoding'].some((key) => valuesOf(key).has('binary'))
   const others = schemas.map((schema) =>
     omitKeys(
       schema,
       (key) =>
         isAnnotation(key) ||
         Object.hasOwn(WIDEST, key) ||
-        (areNumbers && (key === 'type' || key === 'format')),
+        (areNumbers && (key === 'type' || key === 'format')) ||
+        (areStrings && STRING_KINDS.has(key) && valuesOf(key).size > 1),
     ),
   )
   if (new Set(others.map(jsonKey)).size > 1) {
@@ -44,9 +54,9 @@ export function joinLimits(schemas: unknown[]): unknown {
   const joined = others[0] as Record<string, unknown>
   if (areNumbers) {
     joined.type = types.includes('number') ? 'number' : 'integer'
-    const formats = new Set(schemas.map((schema) => (schema as Record<string, unknown>).format))
     // Many code generators read a number without a format with 32 bits.
     const widest = joined.type === 'number' ? 'double' : 'int64'
+    const formats = valuesOf('format')
     const format = formats.size > 1 ? widest : [...formats][0]
     if (format !== undefined) {
       joined.format = format

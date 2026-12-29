@@ -296,7 +296,7 @@ Its branches:
 - Null gets one branch of its own in an `anyOf`, as for `a.nullable().or(b)`. It goes last, since some tools take the first branch as the example or the type.
 - Those of a `type` list take the keywords that belong to their type, such as `items` for `"array"` and `pattern` for `"string"`. `format` stays beside them, and one such as `int64` is also written in the number branch.
 - Those that hold only `pattern`, `format`, or bounds beside a scalar `type`, as in `{ type: "string", oneOf: [{ format: "ipv4" }, { format: "ipv6" }] }`, get that `type`.
-- Item schemas of a tuple that differ only in annotations, limits, or the kind of number become one schema with the widest limits, as for `z.tuple([z.int(), z.number()])`, a list of `number`. Many code generators write an empty class for a union of them.
+- Item schemas of a tuple that differ only in annotations, limits, or the kind of number or string become one schema with the widest limits, as for `z.tuple([z.int(), z.number()])`, a list of `number`, or `z.tuple([z.uuid(), z.iso.date()])`, a list of `string`. Many code generators write an empty class for a union of them.
 
 The union as a whole:
 
