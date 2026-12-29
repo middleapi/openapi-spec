@@ -138,6 +138,7 @@ Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 - Its C# client reads a component that is an enum of strings and numbers, such as `z.literal(["a", 1])`, as an empty class, so it throws on every value. From 3.1 it reads each string as `0`. Inline, it reads both right.
 - Its C# client sends the values of a string enum in a map, as `z.record(z.string(), z.enum([...]))` writes, as numbers. So it does from 3.1.
 - Its C# client reads the `format: binary` that Pydantic's `bytes` becomes as base64, so it throws on other text in a JSON body. From 3.1 it reads the string.
+- Its C# client does not throw on an error status of an operation with no `responses` or empty ones, since they become a `default` response. From 3.1 it throws on one with empty `responses`, and NSwag stops at a document with none.
 
 ### oapi-codegen 2.9
 
