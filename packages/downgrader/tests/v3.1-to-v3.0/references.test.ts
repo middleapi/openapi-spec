@@ -1898,7 +1898,7 @@ describe('downgradeSchemaV31ToV30', () => {
           Pet,
           Pets,
           Nullable: { type: ['array', 'null'], ...pet },
-          // Both branches match an empty list now.
+          // Both branches match a list of two pets now.
           Either: { oneOf: [{ ...list, minItems: 2 }, pets] },
           Same: { type: 'array', ...pets },
           Untyped: { properties: { id: {} } },
