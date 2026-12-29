@@ -180,7 +180,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - Does not compile a whole response that is a described or nullable `$ref` to a named array or map, such as `Tags.nullable()`, where `Tags` is a named array, from 3.1 too.
 - Does not compile a union with an `enum` in a branch, such as `z.union([z.literal("all"), z.number()])`. An `id` on the enum helps, or `--inline-schema-options RESOLVE_INLINE_ENUMS=true`. But with that option it does not compile a schema that is only null (`z.null()`), and neither do `java` and `python`.
 - Does not compile a union of two arrays or two maps, such as `z.union([z.array(z.string()), z.array(z.number())])`, from 3.1 too.
-- Does not compile a union of two strings, such as `z.union([z.ipv4(), z.ipv6()])` or `z.union([z.file(), z.url()])`, or one of objects and two documented strings, as utoipa writes a Rust enum, from 3.1 too.
+- Does not compile a union of two strings, such as `z.union([z.ipv4(), z.ipv6()])` or `z.union([z.file(), z.url()])`, from 3.1 too.
 - Reads an array item or map value that is a nullable named tagged union, such as `z.array(Pet.nullable())`, where `Pet` is a named `z.discriminatedUnion()`, as one class with the fields of every branch, so it rejects all tags but one. With a `discriminator`, which oRPC does not write, it does not compile. From 3.1 it reads the first and compiles both.
 - Does not compile a nullable union as the `.catchall()` of an object with properties. From 3.1 it does.
 - Does not compile `z.float32()`, from 3.1 too, as it writes the limits as a `decimal`.
@@ -269,6 +269,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 #### `rust`
 
 - Does not compile a `oneOf` with an array whose `title` has a space.
+- Does not compile a union of an object and two documented strings, as utoipa writes a Rust enum with two plain variants, from 3.1 too.
 - Does not compile a union with a list of maps, dates, UUIDs, files or anything, such as `z.union([z.string(), z.array(z.any())])` or the `extra` of each validation error in a Litestar API. From 3.1 it compiles, but the union is an empty struct that rejects every value. A `title` on the list helps, such as `z.array(z.any()).meta({ title: "Items" })`.
 - Rejects every value of a string with known values, such as `z.union([z.string(), z.enum(["small", "large"])])`, as of any union of only strings. `z.string().meta({ examples: ["small", "large"] })` helps. `--openapi-normalizer SIMPLIFY_ANYOF_STRING_AND_ENUM_STRING=true` does not, as only the two values of the enum are left.
 - Rejects every value of a number literal or enum in an array or map, such as `z.array(z.literal(5))`, and in a property of one with a fraction, such as `z.literal(1.5)`, from 3.1 too. It reads `z.literal(5)` in a property only from 3.0. `--inline-schema-options RESOLVE_INLINE_ENUMS=true` helps with the array and the map.
