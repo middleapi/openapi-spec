@@ -269,6 +269,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 #### `rust`
 
 - Does not compile a `oneOf` with an array whose `title` has a space.
+- Does not compile a union of an object and two documented strings, as utoipa writes a Rust enum with two plain variants, from 3.1 too.
 - Does not compile a union with a list of maps, dates, UUIDs, files or anything, such as `z.union([z.string(), z.array(z.any())])` or the `extra` of each validation error in a Litestar API. From 3.1 it compiles, but the union is an empty struct that rejects every value. A `title` on the list helps, such as `z.array(z.any()).meta({ title: "Items" })`.
 - Rejects every value of a string with known values, such as `z.union([z.string(), z.enum(["small", "large"])])`, as of any union of only strings. `z.string().meta({ examples: ["small", "large"] })` helps. `--openapi-normalizer SIMPLIFY_ANYOF_STRING_AND_ENUM_STRING=true` does not, as only the two values of the enum are left.
 - Rejects every value of a number literal or enum in an array or map, such as `z.array(z.literal(5))`, and in a property of one with a fraction, such as `z.literal(1.5)`, from 3.1 too. It reads `z.literal(5)` in a property only from 3.0. `--inline-schema-options RESOLVE_INLINE_ENUMS=true` helps with the array and the map.
@@ -596,11 +597,11 @@ These notes are from their documentation in December 2026. We have not run them.
 
 ## Documentation pages
 
-### Swagger UI 5, Redoc 3, Scalar 1, RapiDoc 16, Stoplight Elements 9, OpenAPI Explorer 2, VitePress OpenAPI 0.2, and Mintlify
+### Swagger UI 5, Redoc 3, Scalar 1, RapiDoc 16, Stoplight Elements 9, OpenAPI Explorer 2, VitePress OpenAPI 0.2, `docusaurus-plugin-openapi-docs` 5, and Mintlify
 
 - Show the null branch as a boolean that can be null, beside the other choices.
 - All but Scalar leave out the titles and descriptions of documented enum values. OpenAPI 3.0 has no place for them, and these pages don't read the `x-enum-varnames` and `x-enum-descriptions` that they move to.
-- Swagger UI, Redoc, Scalar and RapiDoc don't show that an object needs, say, an `id` or an `email`, since the downgrader writes such a union as a `not`. Redoc and RapiDoc show only the properties, and Swagger UI and Scalar add nested entries named "not". From 3.1, all four show the choices.
+- Swagger UI, Redoc, Scalar, RapiDoc and Docusaurus don't show that an object needs, say, an `id` or an `email`, since the downgrader writes such a union as a `not`. Redoc, RapiDoc and Docusaurus show only the properties, and Swagger UI and Scalar add nested entries named "not". From 3.1, all five show the choices.
 - RapiDoc and OpenAPI Explorer ignore a boolean `exclusiveMinimum`, so `z.number().positive()` shows a range and a sample with 0.
 
 ## Test generators and fuzzers
