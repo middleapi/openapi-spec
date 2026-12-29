@@ -1,10 +1,11 @@
 // The steps of `convertOnce` that wait until the whole input is converted.
 
 import type { Context } from '../shared'
-import { clone, createContext, getRef, isRecord, resolve, resolvePointer } from '../shared'
-import { addAllOf, joinChecks, typeChecks, unwrapAllOf, WIDEST } from './all-of'
+import { clone, getRef, isRecord, resolve, resolvePointer } from '../shared'
+import { addAllOf, joinChecks, typeChecks, WIDEST } from './all-of'
 import { isDisjoint } from './disjoint'
 import { mergeEnums } from './enums'
+import { namesOf, noteObjectUnion, repeatsProperties } from './joins'
 import {
   hasEnum,
   hasOnly,
@@ -20,16 +21,8 @@ import {
   omitKeys,
   repeats,
 } from './keywords'
-import { branchRejectsNull, isNullBranch, isObject, throughRef } from './nulls'
-import {
-  branchTargets,
-  composed,
-  knownLoose,
-  objectUnions,
-  partTargets,
-  refTargets,
-  strict,
-} from './state'
+import { branchRejectsNull, isNullBranch, throughRef } from './nulls'
+import { branchTargets, composed, refTargets } from './state'
 import {
   areDisjoint,
   dropBranches,
@@ -60,203 +53,6 @@ export function copyUnions(
       }
     }
   }
-}
-
-const UNION_KEYWORDS = new Set(['allOf', 'anyOf', 'oneOf', 'discriminator'])
-
-// Notes a schema of several parts, one of which may be a union.
-function noteObjectUnion(schema: Record<string, unknown>, input: object): void {
-  const { allOf, properties } = schema
-  const least = properties === undefined && !isUnion(schema) ? 2 : 1
-  const hasParts = Array.isArray(allOf)
-    ? allOf.length >= least
-    : properties !== undefined && isUnion(schema)
-  if (hasParts && !partTargets.has(input)) {
-    objectUnions.set(schema, refTargets.has(input))
-  }
-}
-
-// Makes an object joined with a union of objects, as in `Base.and(z.union([A, B]))`,
-// a union of joined objects, which means the same. Most OpenAPI Generator clients
-// read no value of the former. A branch that says all of the object stays as it
-// is, so that clients keep its name.
-export function joinObjects(
-  schema: Record<string, unknown>,
-  isTarget: boolean,
-  isHeld: (schema: unknown) => boolean,
-  ctx: Context,
-): void {
-  // Those left at the end hold copies.
-  objectUnions.delete(schema)
-  const members = Array.isArray(schema.allOf) ? (schema.allOf as unknown[]) : []
-  const inline = [schema, ...members].filter(isUnion)
-  // A union that a `$ref` names stays there, and its branches are copied.
-  const isNamed = inline.length === 0
-  const places = isNamed
-    ? members.filter((member) => getRef(member) !== undefined && isUnion(throughRef(member, ctx)))
-    : inline
-  const [place] = places
-  if (place === undefined || places.length > 1) {
-    return
-  }
-  const union = (isNamed ? throughRef(place, ctx) : place) as Record<string, unknown>
-  const { discriminator } = union
-  const branches = union.oneOf ?? union.anyOf
-  const base = omitKeys(schema, (name) => UNION_KEYWORDS.has(name) || isAnnotation(name))
-  const objects = [
-    ...(base.properties === undefined ? [] : [base]),
-    ...members.filter((member) => member !== place),
-  ]
-  // NSwag does not compile a `$ref` to a `oneOf` of objects.
-  const isLoosened = union !== schema && isTarget && union.oneOf !== undefined
-  const key = union.oneOf === undefined || isLoosened ? 'anyOf' : 'oneOf'
-  if (
-    objects.length > 0 &&
-    Array.isArray(branches) &&
-    branches.length > 1 &&
-    (union.anyOf === undefined || union.oneOf === undefined) &&
-    base.nullable !== true &&
-    (base.properties !== undefined ||
-      hasOnly(base, (name) => name === 'type' && base.type === 'object')) &&
-    (union === schema ||
-      (schema.discriminator === undefined &&
-        isAnnotatedOnly(union, 'anyOf', 'oneOf', 'discriminator'))) &&
-    [...objects, ...branches].every((part) => isObject(part, ctx)) &&
-    objects.every((part) => (throughRef(part, ctx) as typeof base).discriminator === undefined) &&
-    // Branches that only narrow the object's own properties tell clients little.
-    (branches.every((branch) => objects.every((object) => isRepeated(object, branch, ctx))) ||
-      addsProperty(branches, objects, ctx)) &&
-    // A branch that extends the schema itself, as in inheritance.
-    !branches.some((branch) => membersOf(branch, ctx).includes(schema)) &&
-    // Copies of copies would grow with each level.
-    !holds([objects, isNamed && branches], (part) => objectUnions.has(part)) &&
-    (!isLoosened ||
-      isDisjoint(branches, ctx) ||
-      (objects.some((object) => branchRejectsNull(object, ctx)) && !isHeld(schema)))
-  ) {
-    const notes = {
-      ...(isNamed ? {} : omitKeys(union, (name) => !isAnnotation(name))),
-      ...omitKeys(schema, (name) => !isAnnotation(name)),
-    }
-    let isTagged = discriminator !== undefined
-    const joined = ((isNamed ? clone(branches) : branches) as unknown[]).map((branch) => {
-      const added = objects.filter((object) => !isRepeated(object, branch, ctx))
-      if (added.length === 0) {
-        return branch
-      }
-      // A `discriminator` tells apart only `$ref`s.
-      isTagged &&= getRef(branch) === undefined
-      return { allOf: [...(clone(added) as unknown[]), branch] }
-    })
-    Object.keys(schema).forEach((name) => delete schema[name])
-    Object.assign(
-      schema,
-      notes,
-      { [key]: joined },
-      isTagged && { discriminator: clone(discriminator) },
-    )
-    objectUnions.set(schema, isTarget)
-  }
-}
-
-// Whether the branch, or a member of its `allOf`, says all that the object says.
-function isRepeated(object: unknown, branch: unknown, ctx: Context): boolean {
-  const part = throughRef(object, ctx) as Record<string, unknown>
-  return membersOf(branch, ctx).some(
-    (other) =>
-      other === part ||
-      ((other.nullable !== true || part.nullable === true) &&
-        hasOnly(
-          part,
-          (name) =>
-            isAnnotation(name) ||
-            repeats(other, part, name) ||
-            (name === 'properties' && repeatsProperties(other.properties, part.properties)) ||
-            (name === 'required' &&
-              namesOf(part).every((required) => namesOf(other).includes(required))),
-        )),
-  )
-}
-
-function addsProperty(branches: unknown[], objects: unknown[], ctx: Context): boolean {
-  const known = new Set(propertyNames(objects, ctx))
-  return propertyNames(branches, ctx).some((name) => !known.has(name))
-}
-
-function propertyNames(objects: unknown[], ctx: Context): string[] {
-  return objects.flatMap((object) =>
-    membersOf(object, ctx).flatMap(({ properties }) => Object.keys({ ...(properties as object) })),
-  )
-}
-
-// The object and the members of its `allOf`, and of theirs, read through their
-// `$ref`s, but for those into another file.
-function membersOf(
-  object: unknown,
-  ctx: Context,
-  members: Record<string, unknown>[] = [],
-): Record<string, unknown>[] {
-  const target = throughRef(object, ctx)
-  if (isRecord(target) && !members.includes(target)) {
-    members.push(target)
-    if (Array.isArray(target.allOf)) {
-      target.allOf.forEach((member) => membersOf(member, ctx, members))
-    }
-  }
-  return members
-}
-
-// All that a `not`, or a `oneOf` whose branches can overlap, holds, and that then
-// cannot accept more.
-export function heldStrictly(ctx: Context): Set<unknown> {
-  const held = new Set<unknown>()
-  someHeld(new Set([ctx.root]), ctx, (part) => {
-    const schema = (part ?? {}) as Record<string, unknown>
-    const { not, oneOf } = schema
-    if (not !== undefined) {
-      held.add(not)
-    }
-    if (
-      Array.isArray(oneOf) &&
-      // No object that `joinObjects` loosens takes null.
-      !isDisjoint(
-        oneOf.filter((branch) => !isNullBranch(branch, schema)),
-        ctx,
-      )
-    ) {
-      held.add(oneOf)
-    }
-    return false
-  })
-  someHeld(held, ctx, () => false)
-  return held
-}
-
-// Whether a kept `oneOf` or `not` holds a schema that turned out to be loose.
-export function holdsKnownLoose(root: unknown): boolean {
-  return someHeld(strict, createContext(root), (part) => knownLoose.has(part))
-}
-
-// Whether one of `parts`, or of all that they hold, also through a `$ref`, passes
-// `test`. Adds those to `parts`.
-function someHeld(parts: Set<unknown>, ctx: Context, test: (part: unknown) => boolean): boolean {
-  for (const part of parts) {
-    if (test(part)) {
-      return true
-    }
-    if (typeof part === 'object' && part !== null) {
-      const ref = getRef(part)
-      if (ref !== undefined) {
-        parts.add(resolvePointer(ref, ctx))
-      }
-      for (const item of Object.values(part)) {
-        if (typeof item === 'object') {
-          parts.add(item)
-        }
-      }
-    }
-  }
-  return false
 }
 
 // 3.0 requires a `default` to match the `type` beside it, or that of a `$ref`, as
@@ -685,10 +481,6 @@ function requireShared(branches: Record<string, unknown>[], schema: Record<strin
   }
 }
 
-function namesOf({ required }: Record<string, unknown>): unknown[] {
-  return Array.isArray(required) ? required : []
-}
-
 // Two branches together. Kubb's Zod plugin reads an `allOf` of two `required` as
 // any value, so its `not` would reject all.
 function both(a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> {
@@ -720,23 +512,4 @@ function withoutUnionInNot(branch: Record<string, unknown>): Record<string, unkn
   const { not, ...rest } = branch
   const none = (not as Record<string, unknown> | undefined)?.anyOf as unknown[] | undefined
   return none === undefined ? branch : { ...rest, allOf: none.map((one) => ({ not: one })) }
-}
-
-// Whether each of the `copies` says nothing that the property itself does not.
-function repeatsProperties(properties: unknown, copies: unknown): boolean {
-  return (
-    isRecord(properties) &&
-    isRecord(copies) &&
-    hasOnly(copies, (name) => {
-      const copy = copies[name]
-      const property = properties[name]
-      return (
-        jsonKey(unwrapAllOf(property, {})) === jsonKey(copy) ||
-        (isRecord(property) &&
-          isRecord(copy) &&
-          copy.nullable === property.nullable &&
-          hasOnly(copy, (keyword) => repeats(property, copy, keyword)))
-      )
-    })
-  )
 }
