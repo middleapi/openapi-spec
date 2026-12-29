@@ -15,6 +15,30 @@ function idPointers(schemas: unknown, pointer: string): [id: unknown, pointer: s
     : []
 }
 
+// Adds the pointer of each `$anchor` to `ids`, as `#name` and after the `$id` around it,
+// as Swagger's petstore names one. A `#name` in two places tells neither.
+function addAnchors(
+  node: Record<string, unknown>,
+  pointer: string,
+  id: unknown,
+  ids: Map<unknown, string | undefined>,
+  seen: Set<unknown>,
+): void {
+  seen.add(node)
+  const { $id = id, $anchor } = node
+  if (typeof $anchor === 'string') {
+    ids.set(`#${$anchor}`, ids.has(`#${$anchor}`) ? undefined : pointer)
+    if ($id !== undefined) {
+      ids.set(`${$id as string}#${$anchor}`, pointer)
+    }
+  }
+  for (const [key, item] of Object.entries(node)) {
+    if ((isRecord(item) || Array.isArray(item)) && !seen.has(item)) {
+      addAnchors(item as typeof node, pointTo(pointer, key), $id, ids, seen)
+    }
+  }
+}
+
 // Stands for the `$id` of the target of a `$recursiveRef`.
 const RECURSIVE = Symbol('$recursiveAnchor')
 
@@ -102,10 +126,13 @@ export function pointRefs(): void {
   const root = clone(state.unpointed) as Record<string, unknown>
   state.unpointed = undefined
   const components = isRecord(root.components) ? root.components : {}
-  const ids = new Map(idPointers(components.schemas, '#/components/schemas'))
+  const ids = new Map<unknown, string | undefined>(
+    idPointers(components.schemas, '#/components/schemas'),
+  )
   if (state.schemaRoot !== undefined) {
     ids.set('#', '#')
   }
+  addAnchors(root, '#', undefined, ids, new Set())
   if (pointInnerRefs(root, '#', (id) => ids.get(id), [], new Set())) {
     throw new PointedCopy(root)
   }

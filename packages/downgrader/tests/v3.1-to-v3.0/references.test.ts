@@ -1584,6 +1584,44 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
+    it('points a $ref to an $anchor at the schema that holds it, as in the petstore of Swagger', () => {
+      const id = '/components/schemas/petdetails'
+      const anchored = ($anchor: string): OpenAPIV3_1.SchemaObject => ({ type: 'string', $anchor })
+      const out = convert({
+        components: {
+          schemas: {
+            Pet: {
+              type: 'object',
+              properties: {
+                detailsId: { $ref: `${id}#id` },
+                name: { $ref: '#name' },
+                tag: { $ref: '#tag' },
+                tags: { type: 'array', items: { $ref: '#tag' } },
+              },
+            },
+            PetDetails: {
+              $id: id,
+              type: 'object',
+              properties: { id: anchored('id'), tags: { type: 'array', items: anchored('tag') } },
+            },
+            // Two schemas with one `$anchor`, so `#name` tells neither.
+            User: { type: 'object', properties: { name: anchored('name') } },
+            Shop: { type: 'object', properties: { name: anchored('name') } },
+          },
+        },
+      })
+      expect(out.components?.schemas?.Pet).toStrictEqual({
+        type: 'object',
+        properties: {
+          detailsId: { $ref: '#/components/schemas/PetDetails/properties/id' },
+          name: { $ref: '#name' },
+          // A `$ref` into `items` is replaced by its target.
+          tag: { type: 'string' },
+          tags: { type: 'array', items: { type: 'string' } },
+        },
+      })
+    })
+
     it('points a $ref to the $id of a component at that component', () => {
       const document = (schemas: Record<string, OpenAPIV3_1.SchemaObject>) =>
         downgradeSpecV31ToV30({
