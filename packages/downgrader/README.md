@@ -313,7 +313,7 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
 
 Which schema a `$ref` finds:
 
-- A `$ref` into `items`, `additionalProperties`, a keyword 3.0 removes, such as `prefixItems` or `if`, or an extension right under a component schema is replaced by its converted target, since the conversion can move or remove what it points at.
+- A `$ref` into `items`, `additionalProperties`, a keyword 3.0 removes, such as `prefixItems` or `if`, or an extension right under a component schema is replaced by its converted target, since the conversion can move or remove what it points at. So is a schema's `$ref` into a shared parameter, body or response, such as `#/components/parameters/Limit/schema`, where OpenAPI Generator stops, unless it is recursive.
 - A `$ref` to the `$id` of a schema around it, of one in the `$defs` around it, or of a component, as TypeBox writes a recursive schema, becomes a JSON Pointer to that schema.
 - A `$ref` such as `#` or `#/$defs/Pet` in a schema with an `$id` is read from that schema.
 - Elsewhere in a document, `$ref: "#"` is read from the component or `schema` around it, and a `$ref` such as `#/$defs/Pet` that finds nothing in the document from the schema around it that has those `$defs`, as when the output of `z.toJSONSchema` or Pydantic is put into a document as it is.

@@ -1824,12 +1824,10 @@ describe('downgradeSchemaV31ToV30', () => {
           Nested: ref('FieldOptions/Text/properties/type'),
           Extension: ref('FieldOptions/x-note'),
           Removed: ref('FieldOptions/prefixItems/0'),
-          // A key 3.0 keeps, and a key of another component type, are not renamed.
+          // A key 3.0 keeps is not renamed.
           Negated: { not: { type: 'string' } },
           IntoKept: ref('Negated/not'),
-          IntoParameter: { $ref: '#/components/parameters/Query/schema' },
         },
-        parameters: { Query: { name: 'q', in: 'query', schema: { type: 'string' } } },
       },
     })
     // The discriminator goes, as its mapping would dangle.
@@ -1847,11 +1845,43 @@ describe('downgradeSchemaV31ToV30', () => {
       Removed: { type: 'string' },
       Negated: { not: { type: 'string' } },
     })
-    expect(out.components?.parameters?.Query).toMatchObject({ schema: { type: 'string' } })
     expect(out.components?.schemas?.IntoKept).toStrictEqual(ref('Negated/not'))
-    expect(out.components?.schemas?.IntoParameter).toStrictEqual({
-      $ref: '#/components/parameters/Query/schema',
+  })
+
+  it('replaces a schema $ref into a parameter, body or response, where OpenAPI Generator stops', () => {
+    const ref = ($ref: string) => ({ $ref })
+    const content = (schema: OpenAPIV3_1.SchemaObject) => ({
+      content: { 'application/json': { schema } },
     })
+    const body = '#/components/requestBodies/Node/content/application~1json/schema'
+    const user: OpenAPIV3_1.SchemaObject = {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+    }
+    const out = convert({
+      paths: { '/': { get: { responses: { 200: ref('#/components/responses/schema') } } } },
+      components: {
+        schemas: {
+          Limit: ref('#/components/parameters/Limit/schema'),
+          Id: ref('#/components/responses/schema/content/application~1json/schema/properties/id'),
+          Tree: ref(body),
+        },
+        parameters: { Limit: { name: 'limit', in: 'query', schema: { type: 'integer' } } },
+        // A `$ref` back into its target stays.
+        requestBodies: {
+          Node: content({ type: 'object', properties: { child: ref(body) } }),
+        },
+        responses: { schema: { description: 'A user', ...content(user) } },
+      },
+    })
+    expect(out.components?.schemas).toStrictEqual({
+      Limit: { type: 'integer' },
+      Id: { type: 'string' },
+      Tree: { type: 'object', properties: { child: ref(body) } },
+    })
+    expect(out.paths?.['/']?.get?.responses?.[200]).toStrictEqual(
+      ref('#/components/responses/schema'),
+    )
   })
 
   it('leaves out an unknown keyword that holds a $ref to a replaced part', () => {
