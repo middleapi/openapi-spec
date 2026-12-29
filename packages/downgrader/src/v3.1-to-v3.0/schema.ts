@@ -429,13 +429,20 @@ function finishBound(
   sign: number,
 ): void {
   const bound = schema[key]
-  const exclusive = schema[exclusiveKey]
-  if (typeof exclusive === 'number') {
-    if (!(typeof bound === 'number' && (bound - exclusive) * sign > 0)) {
-      out[key] = exclusive
-      out[exclusiveKey] = true
-    }
-  } else if (exclusive === true && typeof bound === 'number') {
+  const exclusive = schema[exclusiveKey] === true ? bound : schema[exclusiveKey]
+  if (
+    typeof exclusive !== 'number' ||
+    (typeof bound === 'number' && (bound - exclusive) * sign > 0)
+  ) {
+    return
+  }
+  // An integer over 0 is one from 1 on. Many tools ignore the boolean or stop
+  // at it.
+  const next = sign > 0 ? Math.floor(exclusive) + 1 : Math.ceil(exclusive) - 1
+  if (out.type === 'integer' && Number.isSafeInteger(next)) {
+    out[key] = next
+  } else {
+    out[key] = exclusive
     out[exclusiveKey] = true
   }
 }

@@ -35,6 +35,36 @@ describe('downgradeSchemaV31ToV30', () => {
     },
   )
 
+  it.each<[Record<string, number>, Record<string, number | boolean>]>([
+    [
+      { exclusiveMinimum: 0, exclusiveMaximum: 10 },
+      { minimum: 1, maximum: 9 },
+    ],
+    [
+      { exclusiveMinimum: -0.5, exclusiveMaximum: 0.5 },
+      { minimum: 0, maximum: 0 },
+    ],
+    [
+      { minimum: 0, exclusiveMinimum: 0, maximum: 5, exclusiveMaximum: 10 },
+      { minimum: 1, maximum: 5 },
+    ],
+    // One more is the same number here.
+    [{ exclusiveMinimum: 2 ** 53 }, { minimum: 2 ** 53, exclusiveMinimum: true }],
+  ])(
+    'turns an exclusive bound of an integer into the next whole number: %o',
+    (bounds, expected) => {
+      expect(downgradeSchemaV31ToV30({ type: 'integer', ...bounds })).toStrictEqual({
+        type: 'integer',
+        ...expected,
+      })
+      expect(downgradeSchemaV31ToV30({ type: ['integer', 'null'], ...bounds })).toStrictEqual({
+        type: 'integer',
+        nullable: true,
+        ...expected,
+      })
+    },
+  )
+
   it('keeps a 3.0-style boolean exclusive bound beside a numeric one, as NestJS writes it', () => {
     const schema = (fields: Record<string, unknown>) =>
       downgradeSchemaV31ToV30(fields as OpenAPIV3_1.SchemaObject)
@@ -48,6 +78,10 @@ describe('downgradeSchemaV31ToV30', () => {
     })
     expect(schema({ exclusiveMinimum: true, exclusiveMaximum: true })).toEqual({})
     expect(schema({ minimum: 0, exclusiveMinimum: false })).toEqual({ minimum: 0 })
+    expect(schema({ type: 'integer', minimum: 0, exclusiveMinimum: true })).toEqual({
+      type: 'integer',
+      minimum: 1,
+    })
   })
 
   it('turns examples into example', () => {
