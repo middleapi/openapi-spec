@@ -223,7 +223,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - With `native`, does not compile a named nullable map, such as `Tags.nullable()` with an `id` of its own, where `Tags` is a named `z.record(z.string(), z.string())`, from 3.1 too. In a property, one without that second `id` compiles.
 - With `native`, coerces scalars before it picks the one branch of a `oneOf` that matches, so `string | number` rejects `1` and `"1"`, and a FastAPI validation error with an index in its `loc`, such as `["body", 0]`, throws. `apiClient.setObjectMapper(JSON.getDefault().getMapper())` helps, as that mapper does not coerce, and `jersey3` uses it from the start.
 - With `native`, rejects a whole number such as `5` in a union with a number of `format: double` or `float`, such as `type: ["number", "string"]` with `format: double`, which ASP.NET writes for a `double`. From 3.1 it reads that one. `--type-mappings double=BigDecimal,float=BigDecimal` helps.
-- With `native`, throws on every value of a `oneOf` of objects that only the names of their properties tell apart, such as `z.xor([z.strictObject({ a: z.string() }), z.strictObject({ b: z.string() })])` or a Rust enum by schemars, from 3.1 too. `failOnUnknownProperties=true` helps, but then a property that the document does not name throws too.
+- With `native`, throws on every value of a `oneOf` of objects that only the names of their properties tell apart, such as `z.xor([z.strictObject({ a: z.string() }), z.strictObject({ b: z.string() })])` or a Rust enum by schemars, from 3.1 too. It reads every value of an `anyOf` of them, such as `z.union([z.object({ users: z.string() }), z.object({ error: z.string() })])`, as the first object, so `{ error: "a" }` loses its `error`. `failOnUnknownProperties=true` helps with both, but then a property that the document does not name throws too.
 - Does not compile an `anyOf` with a map in a branch, such as `z.union([z.string(), z.record(z.string(), z.number())])`, with its default library `okhttp-gson`. Most other unions with a map become a `oneOf`, which compiles.
 - With `okhttp-gson`, does not compile an inline `oneOf` of one type, such as `z.xor([z.email(), z.literal("")])`, nor with `native` one of fractions or a map of such a `oneOf`. `z.union()` helps with all.
 - With `okhttp-gson`, does not compile a union with a `date` or `date-time`, such as `z.union([z.iso.datetime(), z.boolean()])`, from 3.1 too. `native` compiles it, but beside a number it reads the number as a date or throws. `z.string()` for the date helps with both.
@@ -254,7 +254,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 
 #### `php`
 
-- Reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one.
+- Reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one, from 3.1 too, except for a `const` with no `type`, as Valibot writes it.
 - Throws on an array or map of a described `$ref` to an object or enum, such as `z.array(User.describe("a"))`, from 3.1 only on the map.
 
 #### `python`
