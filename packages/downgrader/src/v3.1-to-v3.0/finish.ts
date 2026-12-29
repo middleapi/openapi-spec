@@ -452,10 +452,14 @@ function violations(
   key: string,
   schema: Record<string, unknown>,
 ): unknown[] {
+  requireShared(branches, schema)
   // What a branch only repeats. Where null is allowed, its `type` rejects null.
   const own = schema.nullable === true ? ['properties'] : ['properties', 'type']
-  // A branch that requires nothing takes every value of the object.
-  if (key === 'anyOf' && branches.some((branch) => isAnnotatedOnly(branch, ...own))) {
+  // A branch that requires nothing more takes every value of the object.
+  const takesAll = (branch: Record<string, unknown>): boolean =>
+    isAnnotatedOnly(branch, 'required', ...own) &&
+    namesOf(branch).every((name) => namesOf(schema).includes(name))
+  if ((key === 'anyOf' || branches.length === 1) && branches.some(takesAll)) {
     return []
   }
   const checks = branches.map((branch) => omitKeys(branch, (name) => own.includes(name)))
@@ -476,10 +480,26 @@ function violations(
   return mayBeNone ? pairs : [{ allOf: all.map((not) => ({ not })) }, ...pairs]
 }
 
+// Moves the properties that every branch requires to the object, where code
+// generators read them.
+function requireShared(branches: Record<string, unknown>[], schema: Record<string, unknown>): void {
+  const names = namesOf(schema)
+  const shared = Object.keys({ ...(schema.properties as object) }).filter(
+    (name) => !names.includes(name) && branches.every((branch) => namesOf(branch).includes(name)),
+  )
+  if (shared.length > 0) {
+    schema.required = [...names, ...shared]
+  }
+}
+
+function namesOf({ required }: Record<string, unknown>): unknown[] {
+  return Array.isArray(required) ? required : []
+}
+
 // Two branches together. Kubb's Zod plugin reads an `allOf` of two `required` as
 // any value, so its `not` would reject all.
 function both(a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> {
-  const required = new Set([a, b].flatMap((check) => (check.required ?? []) as string[]))
+  const required = new Set([a, b].flatMap(namesOf))
   return required.size > 0 &&
     [a, b].every((check) => hasOnly(check, (name) => name === 'required' || name === 'type'))
     ? { ...a, ...b, required: [...required] }
