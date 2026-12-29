@@ -17,6 +17,7 @@ import { PointedCopy } from './v3.1-to-v3.0/pointers'
 import { leadsBack } from './v3.1-to-v3.0/references'
 import { convertSchema } from './v3.1-to-v3.0/schema'
 import {
+  anchored,
   clearState,
   collapsedPairs,
   composed,
@@ -41,6 +42,7 @@ function downgradeV30(root: unknown, convert: Convert): unknown {
     throw error
   } finally {
     state.unpointed = undefined
+    anchored.clear()
   }
 }
 

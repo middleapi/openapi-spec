@@ -110,6 +110,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Kubb 4.39 reads the null branch as `never`, so a nullable `$ref` leaves null out. From 3.1 it keeps the null.
 - Kubb 4.39 leaves null out of the type of an array item, and out of a union branch with `nullable: true`.
 - Kubb 5.45 leaves null out of a nullable file. Its Zod plugin also leaves null out of a map value, and makes each object `$ref` in a `oneOf` strict, so a nullable `$ref`, or one in a union with a string, rejects keys the schema does not list. The plugin also requires a discriminator's tag that has a `default`, from 3.1 too.
+- The Zod file that Kubb 5.45 writes throws on import for a `$ref` to a part of a component, such as `#/components/schemas/Pet/properties/id`, from 3.1 too. Give that part a name of its own.
 
 ### Modelina 5
 

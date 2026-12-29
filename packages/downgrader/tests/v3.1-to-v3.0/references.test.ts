@@ -1584,7 +1584,7 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
-    it('points a $ref to an $anchor at the schema that holds it, as in the petstore of Swagger', () => {
+    it('replaces a $ref to an $anchor in a component by its target, as in the petstore of Swagger', () => {
       const id = '/components/schemas/petdetails'
       const anchored = ($anchor: string): OpenAPIV3_1.SchemaObject => ({ type: 'string', $anchor })
       const out = convert({
@@ -1597,6 +1597,8 @@ describe('downgradeSchemaV31ToV30', () => {
                 name: { $ref: '#name' },
                 tag: { $ref: '#tag' },
                 tags: { type: 'array', items: { $ref: '#tag' } },
+                user: { $ref: '#user' },
+                node: { $ref: '#node' },
               },
             },
             PetDetails: {
@@ -1605,19 +1607,34 @@ describe('downgradeSchemaV31ToV30', () => {
               properties: { id: anchored('id'), tags: { type: 'array', items: anchored('tag') } },
             },
             // Two schemas with one `$anchor`, so `#name` tells neither.
-            User: { type: 'object', properties: { name: anchored('name') } },
+            User: { $anchor: 'user', type: 'object', properties: { name: anchored('name') } },
             Shop: { type: 'object', properties: { name: anchored('name') } },
+            Tree: {
+              type: 'object',
+              properties: {
+                root: {
+                  $anchor: 'node',
+                  type: 'object',
+                  properties: { next: { $ref: '#node' } },
+                },
+              },
+            },
           },
         },
       })
       expect(out.components?.schemas?.Pet).toStrictEqual({
         type: 'object',
         properties: {
-          detailsId: { $ref: '#/components/schemas/PetDetails/properties/id' },
+          detailsId: { type: 'string' },
           name: { $ref: '#name' },
-          // A `$ref` into `items` is replaced by its target.
           tag: { type: 'string' },
           tags: { type: 'array', items: { type: 'string' } },
+          user: { $ref: '#/components/schemas/User' },
+          // One inside its own target stays.
+          node: {
+            type: 'object',
+            properties: { next: { $ref: '#/components/schemas/Tree/properties/root' } },
+          },
         },
       })
     })

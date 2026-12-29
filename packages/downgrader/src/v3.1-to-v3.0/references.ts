@@ -3,7 +3,7 @@
 import type { Context } from '../shared'
 import { getRef, isRecord, resolvePointer } from '../shared'
 import { becomesExtension, hasOnly, IDENTIFIER_KEYWORDS, isAnnotation, jsonKey } from './keywords'
-import { state } from './state'
+import { anchored, state } from './state'
 
 // A `$ref` into a removed part or keyword, or into any `items` or
 // `additionalProperties`, which the conversion can replace with another schema,
@@ -47,7 +47,8 @@ function isReplaced(ref: string, ctx: Context): boolean {
       // about 3% of the instructions of a conversion.
       ref.startsWith('#/webhooks/') ||
       ref.startsWith('#/components/pathItems/') ||
-      (INTO_PARTS.test(ref) && !ctx.inlining.has(resolvePointer(ref, ctx))) ||
+      ((INTO_PARTS.test(ref) || anchored.has(ref)) &&
+        !ctx.inlining.has(resolvePointer(ref, ctx))) ||
       // Empty for most, for which the pattern need not be compiled.
       (keywords !== '' && INTO_REPLACED.test(keywords))) &&
     resolvePointer(ref, ctx) !== undefined

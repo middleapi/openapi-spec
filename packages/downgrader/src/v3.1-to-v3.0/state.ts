@@ -13,6 +13,10 @@ export const state: {
 // conversion with many cycles in the time the garbage collector spends on it.
 export const LOOSE = new Set<object>()
 
+// Pointers to schemas inside a component that an `$anchor` names. A `$ref` to one is
+// replaced by it, as Kubb stops at a `$ref` into a component.
+export const anchored = new Set<string>()
+
 // Input schemas met again around a cycle, before their conversion was done. Each
 // counts as exact at first. When one turns out to be loose, it goes into
 // `knownLoose`, and the whole input is converted again if one of `strict` holds it.
