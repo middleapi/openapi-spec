@@ -71,6 +71,7 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Its transformers plugin skips a union with the null branch, so dates in a nullable `$ref` stay strings.
 - Drops a bare `{ type: "object" }` branch from an `anyOf` in a schema that holds a `readOnly` or `writeOnly` property, from 3.1 too.
 - Its Zod and Valibot plugins require a discriminator's tag even when it has a `default`.
+- Its Zod plugin takes a tag from the `mapping`, so it reads no value of a union told apart by numbers, `true` or `false`, such as Pydantic's `Literal[1]`, which the `mapping` names `"1"`. From 3.1 it does.
 - Its Zod plugin drops the keys that an object with properties does not name, as `z.looseObject()` and `.catchall()` allow, from 3.1 too. It keeps them in `Base.and(z.record(z.string(), z.unknown()))`.
 - Its Zod and Valibot plugins read a file as a string, so an SDK that validates requests with them rejects each upload. From 3.1 too, unless the file is a whole body with the schema `{}`. Validate only responses, with `validator: { response: 'zod' }`.
 - Types each event of a `text/event-stream` as the array of events that a 3.2 `itemSchema` becomes. Put the `items` of that array in its place as the `schema` to get the type of one event.
@@ -319,6 +320,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - `go`, `go-server`, `go-gin-server` and `go-echo-server` read a number with no `format`, such as `z.number()`, as `float32`, which keeps about seven digits. So they do from 3.1. `z.number().meta({ format: "double" })` helps.
 - A named string with two patterns, such as `z.string().regex(/a/).regex(/b/)`, breaks some clients: `go` and `rust` do not compile a `$ref` to one, `java` and `csharp` no parameter that is one, `java` with `native` also no map of it or union with it, and `python` writes a package that does not import if one is a whole body or response. `typescript-fetch` loses the value of one in a union. Written inline it works.
 - Most clients cannot send an array in a query with `style: deepObject`, as oRPC writes each one, from 3.1 too. `typescript-fetch`, `typescript-axios`, `javascript`, `java`, `kotlin`, `csharp`, `rust`, `ruby` and `dart` send `v=a,b`, and `python` takes only a list of lists. Rename the parameter from `v` to `v[]` and give it `style: form`, which oRPC also reads.
+- `csharp` and `rust` read no value of a union with a `discriminator` whose tags are numbers, `true` or `false`, such as Pydantic's `Literal[1]`, from 3.1 too. `java` reads numbers, but `true` and `false` only from 3.1.
 - `typescript-axios` sends an object in a query with `style: deepObject` as `a=1` in place of `v[a]=1`, and `rust` does not compile one, from 3.1 too.
 - A `$ref` to a property of another schema that is a list, such as `#/components/schemas/User/properties/tags`: `go` and `rust` do not compile, from 3.1 too. A component for the list helps.
 - `go` and `java` with `native` do not compile a union of only strings, such as `z.union([z.ipv4(), z.ipv6()])`, as a whole JSON body. From 3.1 they do.
@@ -399,6 +401,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 
 ### Orval 8.57
 
+- Writes nothing for a 3.0 document with a mistake that it lets pass in 3.1, such as `type: "int"`, `properties: null` or a `discriminator` that is a string. The error it prints names the place to correct.
 - The file that its Zod client writes throws on import for a string with three patterns, and for a nullable one with two, such as `z.string().regex(/a/).regex(/b/).nullable()`. From 3.1 it does not. One pattern that checks all of them works.
 - Its Zod client leaves null out of a nullable array that is a whole body or response, such as `z.array(z.string()).nullable()`. From 3.1 it does not.
 - Does not compile a record of literals of two types, such as `z.record(z.string(), z.literal(["a", 1]))`, or of a nullable `$ref` to an enum, such as `z.record(z.string(), Color.nullable())`. From 3.1 it does.
