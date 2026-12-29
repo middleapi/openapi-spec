@@ -185,7 +185,7 @@ function keptRejectsNull(schema: unknown, ctx: Context): boolean {
 // without null, as msgspec writes an `Enum`, an `allOf` with a member that
 // rejects null, as OData writes a derived object, or a union whose branches each
 // do, as Zod writes a registered union.
-export function untypedRejectsNull(schema: unknown, ctx: Context, isInline = false): boolean {
+export function untypedRejectsNull(schema: unknown, ctx: Context): boolean {
   if (!isRecord(schema) || schema.type !== undefined) {
     return false
   }
@@ -193,20 +193,13 @@ export function untypedRejectsNull(schema: unknown, ctx: Context, isInline = fal
   if (schema.const !== undefined) {
     return schema.const !== null
   }
-  // Unless `isInline`, a `oneOf` with an object branch, as Zod writes a
-  // discriminated union, and GitHub and Notion a tagged one, does not count.
-  // NSwag writes a type it never defines for a nullable `$ref` to one, where the
-  // `anyOf` pair gives an empty class, though it reads an inline one as its first
-  // branch.
   const branches = schema.anyOf ?? schema.oneOf
   return (
     (Array.isArray(schema.enum) && !schema.enum.includes(null)) ||
     (Array.isArray(schema.allOf) && schema.allOf.some((member) => refRejectsNull(member, ctx))) ||
     (Array.isArray(branches) &&
       branches.length > 0 &&
-      branches.every((branch) => refRejectsNull(branch, ctx)) &&
-      (isInline ||
-        !(branches === schema.oneOf && branches.some((branch) => isObjectBranch(branch, ctx)))))
+      branches.every((branch) => refRejectsNull(branch, ctx)))
   )
 }
 
@@ -214,6 +207,16 @@ export function untypedRejectsNull(schema: unknown, ctx: Context, isInline = fal
 function isObjectBranch(schema: unknown, ctx: Context): boolean {
   const target = throughRef(schema, ctx)
   return isRecord(target) && hasType(target.type, 'object')
+}
+
+// A `$ref` to a `oneOf` with an object branch, as Zod names a discriminated union.
+export function isObjectUnion(schema: unknown, ctx: Context): boolean {
+  const target = getRef(schema) === undefined ? undefined : throughRef(schema, ctx)
+  return (
+    isRecord(target) &&
+    Array.isArray(target.oneOf) &&
+    target.oneOf.some((branch) => isObjectBranch(branch, ctx))
+  )
 }
 
 // An inline union whose branches each reject null, as Pydantic writes an
@@ -224,7 +227,7 @@ function unionRejectsNull(schema: Record<string, unknown>, ctx: Context): boolea
   const branches = schema.anyOf ?? schema.oneOf
   return (
     Array.isArray(branches) &&
-    untypedRejectsNull(schema, ctx, true) &&
+    untypedRejectsNull(schema, ctx) &&
     branches.some((branch) => !isRecord(branch) || !ONE_OF_TYPES.has(branch.type as string))
   )
 }

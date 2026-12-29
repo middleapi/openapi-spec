@@ -30,6 +30,7 @@ import {
   branchRejectsNull,
   isNullBranch,
   isObject,
+  isObjectUnion,
   onlyNull,
   takesAnyValue,
   takesNull,
@@ -276,14 +277,22 @@ export function mergeNullable(
     }
     return
   }
+  // NSwag writes a type it never defines for a `oneOf` of null and a `$ref` to a
+  // `oneOf` of objects, as utoipa writes an optional Rust enum. For an `anyOf` it
+  // writes an empty class. The two mean the same when the target rejects null.
+  const namesUnion = isObjectUnion(other, ctx)
+  if (key === 'oneOf' && out.anyOf === undefined && namesUnion && branchRejectsNull(other, ctx)) {
+    out.anyOf = branches
+    delete out.oneOf
+  }
   if (out.oneOf !== undefined) {
     return
   }
-  // The pair becomes a `oneOf` when the branch rejects null, as null then matches
-  // one branch only. NSwag reads that as nullable, and the `anyOf` as an empty
-  // class. A pair a `$ref` points to stays, since NSwag gives each `$ref` to a
-  // `oneOf` with null a type it never defines.
-  if (!isTarget && branchRejectsNull(other, ctx)) {
+  // Any other pair becomes a `oneOf` when the branch rejects null, as null then
+  // matches one branch only. NSwag reads that as nullable, and the `anyOf` as an
+  // empty class. A pair a `$ref` points to stays, since NSwag gives each `$ref` to
+  // a `oneOf` with null a type it never defines.
+  if (!isTarget && !namesUnion && branchRejectsNull(other, ctx)) {
     // Null once, since `oneOf` rejects a value that matches two branches.
     out.oneOf = branches.slice(0, 2)
     delete out.anyOf
@@ -670,7 +679,7 @@ export function namedOneOf(
         : isNullBranch(branches[1], schema) &&
           elementUnions.has(input) &&
           isAnnotatedOnly(union, union.anyOf ? 'anyOf' : 'oneOf') &&
-          untypedRejectsNull(union, ctx, true)) &&
+          untypedRejectsNull(union, ctx)) &&
       isAnnotatedOnly(schema, key) &&
       !refTargets.has(input) &&
       !branchTargets.has(input)
