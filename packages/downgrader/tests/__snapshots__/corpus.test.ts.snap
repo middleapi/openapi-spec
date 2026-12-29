@@ -67,10 +67,8 @@ exports[`matches the snapshots of the 3.2 mega document > 3.0 1`] = `
                     "type": "string",
                   },
                   "int": {
-                    "exclusiveMaximum": true,
-                    "exclusiveMinimum": true,
-                    "maximum": 100,
-                    "minimum": 0,
+                    "maximum": 99,
+                    "minimum": 1,
                     "type": "integer",
                   },
                   "none": {

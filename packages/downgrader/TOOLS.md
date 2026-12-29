@@ -7,7 +7,7 @@ Four shapes come up often:
 - **The null branch** is `{ type: "boolean", nullable: true, enum: [null] }`, which only null matches. 3.0 has no `"null"` type, so `{ type: "null" }`, such as `z.null()`, becomes it. It was a string up to 0.11.
 - **A nullable `$ref`**, such as Zod's `.nullable()` on a schema with its own id, becomes a `oneOf` of the `$ref` and the null branch. A nullable union becomes a `oneOf` or `anyOf` with it.
 - **A nullable enum**, such as `z.enum(["a"]).nullable()`, becomes `{ type: "string", nullable: true, enum: ["a", null] }`. 3.0 needs the null in both places.
-- **Exclusive bounds**, such as `z.number().positive()`, become `minimum: 0, exclusiveMinimum: true`, as 3.0 has no numeric `exclusiveMinimum`.
+- **Exclusive bounds**, such as `z.number().positive()`, become `minimum: 0, exclusiveMinimum: true`, as 3.0 has no numeric `exclusiveMinimum`. Tools that fail on the `true` read `z.int().positive()`, as it becomes `minimum: 1`.
 
 ## Code generators
 
