@@ -278,18 +278,15 @@ function convertTuple(
   }
   const distinctItems = [...variants.values()]
   const joined = distinctItems.length > 1 ? joinLimits(distinctItems) : undefined
-  const [first, ...rest] = (joined ? [joined] : distinctItems).map((item) =>
-    convertSchema(item, ctx),
-  )
-  if (rest.length === 0) {
-    out.items = first
-  } else {
-    // Merged like any other `anyOf` once the whole input is converted.
-    const union = { anyOf: [first, ...rest] }
-    composed.push({ schema: union, input: prefixItems, key: 'anyOf' })
-    out.items = union
+  if (joined || distinctItems.length < 2) {
+    out.items = convertElement(joined ?? distinctItems[0], ctx)
+    return !joined
   }
-  return !joined && rest.length === 0
+  // Merged like any other `anyOf` once the whole input is converted.
+  const union = { anyOf: distinctItems.map((item) => convertSchema(item, ctx)) }
+  composed.push({ schema: union, input: prefixItems, key: 'anyOf' })
+  out.items = union
+  return false
 }
 
 // 3.0 allows a boolean `additionalProperties`, unlike other subschemas. Code
