@@ -221,6 +221,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - With `okhttp-gson`, loses the value of a named union, such as a `z.discriminatedUnion()`, in another union whose class name sorts before its own. So `Order` with `pet: z.union([Pet, z.string()])` sends `{"isNullable":false,"schemaType":"oneOf"}` for a `Pet`, from 3.1 too. In 3.0, `z.array(Pet.nullable())` is such a union as well. A name that sorts first, such as `APet`, helps.
 - With `okhttp-gson`, throws on null in an array of a nullable `$ref`, such as `z.array(User.nullable())`, or of a nullable union. From 3.1 it reads null only where the `$ref` is to an enum.
 - With `okhttp-gson`, throws on a list in a union of two lists or with a list of anything, such as `z.union([z.string(), z.array(z.unknown())])`, from 3.1 too. In that example, it reads a list of only numbers from 3.0.
+- With `native`, throws when it sends an object that leaves out a property with no named properties and `default: {}`, such as `meta: dict = {}` of an older Pydantic. A nullable one works from 3.1. `additionalProperties: true` helps with both.
 - Reads a fraction as a whole number in a union that names a whole number first, such as `2.5` as `2` for `z.union([z.literal(-1), z.number()])`. From 3.1 it reads `2.5`, and so it does from 3.0 with `z.number()` first.
 - With `native` or `jersey3`, rejects null in a tuple with a nullable member.
 - With `resttemplate`, `restclient`, `webclient`, `feign` or `rest-assured`, reads no value of a union of types, such as `z.union([z.string(), z.number()])`, from 3.1 too. All but `feign` also reject all tags of a `z.discriminatedUnion()` but one. From 3.0 they throw on an array or map of a nullable `$ref` to an enum and on a tuple of several types too. `jersey3` reads all of these.
@@ -246,8 +247,8 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 #### `python`
 
 - Matches a property's `pattern` only from the start of the text, so it rejects `a@b` for `z.string().includes("@")`, from 3.1 too. `z.string().regex(/.*@/)` helps.
-- Throws on a list or map of a union of types when it is a branch of another union, such as `z.union([z.string(), z.array(z.union([z.string(), z.number()]))])`, from 3.1 too. It also throws on a tuple of several types as such a branch, but reads that one from 3.1.
-- Reads a list of objects of several kinds when it is a branch of another union, such as `z.union([z.string(), z.array(z.discriminatedUnion("type", [Text, Image]))])`, but sends keys of its own wrapper class, such as `"oneof_schema_1_validator"`, for each object, from 3.1 too.
+- Throws on a list or map of a union of types when it is a branch of another union, such as `z.union([z.string(), z.array(z.union([z.string(), z.number()]))])`, or a list or map of objects with a union of types in a property, from 3.1 too. It also throws on a tuple of several types as such a branch, but reads that one from 3.1.
+- Reads a list of objects of several kinds when it is a branch of another union, such as `z.union([z.string(), z.array(z.discriminatedUnion("type", [Text, Image]))])`, but sends keys of its own wrapper class, such as `"oneof_schema_1_validator"`, for each object, from 3.1 too. It does the same with a union of objects in a property of such a list's objects.
 
 #### `python-fastapi`
 
@@ -303,6 +304,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - Does not compile a whole body that is a list of lists or maps of objects or unions, such as oRPC's `.input(z.array(z.array(User)))`, from 3.1 too. From 3.0 this also holds for a list of tuples of several types, such as `z.array(z.tuple([z.string(), z.number()]))`. An object around the list helps.
 - Does not compile an inline `oneOf` of only integers, such as `z.xor([z.literal(-1), z.int().min(1)])`. From 3.1 it compiles, and so does an `anyOf`, as `z.union()` writes.
 - Does not compile an inline union with a set (`uniqueItems: true`), such as `z.union([z.set(z.string()), z.number()])`, but does with an object in it. From 3.1 it compiles, but the union is an empty class. It compiles without `uniqueItems`.
+- Throws on a value of a `z.union()` of objects that lacks a required list or map of objects of another branch, such as `{ error: "a" }` for `z.union([z.object({ users: z.array(User) }), z.object({ error: z.string() })])`, from 3.1 too, and from 3.0 also if it lacks a required tuple of several types. `z.xor()` and `z.discriminatedUnion()` work.
 - Throws on null as a whole response that is a nullable list of objects, such as `.output(z.array(User).nullable())`, from 3.1 too. An object around the list helps.
 
 #### Several clients
@@ -317,6 +319,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - A named string with two patterns, such as `z.string().regex(/a/).regex(/b/)`, breaks some clients: `go` and `rust` do not compile a `$ref` to one, `java` and `csharp` no parameter that is one, `java` with `native` also no map of it or union with it, and `python` writes a package that does not import if one is a whole body or response. `typescript-fetch` loses the value of one in a union. Written inline it works.
 - Most clients cannot send an array in a query with `style: deepObject`, as oRPC writes each one, from 3.1 too. `typescript-fetch`, `typescript-axios`, `javascript`, `java`, `kotlin`, `csharp`, `rust`, `ruby` and `dart` send `v=a,b`, and `python` takes only a list of lists. Rename the parameter from `v` to `v[]` and give it `style: form`, which oRPC also reads.
 - `typescript-axios` sends an object in a query with `style: deepObject` as `a=1` in place of `v[a]=1`, and `rust` does not compile one, from 3.1 too.
+- A `$ref` to a property of another schema that is a list, such as `#/components/schemas/User/properties/tags`: `go` and `rust` do not compile, from 3.1 too. A component for the list helps.
 - `go` and `java` with `native` do not compile a union of only strings, such as `z.union([z.ipv4(), z.ipv6()])`, as a whole JSON body. From 3.1 they do.
 - `go`, `java` and `typescript-fetch` do not compile a `multipart/form-data` response, as oRPC 2.0 writes an object with a file, from 3.1 too. Pass `--global-property skipFormModel=false`.
 - `python`, `go`, `java`, `csharp` and `rust` read no value of a named `oneOf` of one type, such as a named `z.xor([z.email(), z.literal("")])`. From 3.1, `go` and `csharp` read most and `python` and `java` some. `z.union()` helps, but not in `csharp` and `rust`.
