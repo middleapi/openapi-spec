@@ -307,16 +307,23 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(
       items({ type: 'number', format: 'float', minimum: 0 }, { type: 'number', format: 'float' }),
     ).toEqual({ type: 'number', format: 'float' })
-    // Anything else that differs keeps them apart.
+    // Strings keep only the `format`, `pattern` and encoding that they share.
     expect(
-      items({ type: 'string', pattern: 'a', minLength: 1 }, { type: 'string', pattern: 'b' }),
-    ).toEqual({
-      anyOf: [
-        { type: 'string', pattern: 'a', minLength: 1 },
+      items(
+        { type: 'string', format: 'uuid', pattern: 'a', minLength: 1 },
+        { type: 'string', format: 'date', pattern: 'a' },
+      ),
+    ).toEqual({ type: 'string', pattern: 'a' })
+    expect(
+      items(
+        { type: 'string', format: 'base64', contentEncoding: 'base64', pattern: 'a' },
         { type: 'string', pattern: 'b' },
-      ],
-      type: 'string',
-    })
+      ),
+    ).toEqual({ type: 'string' })
+    // A file stays apart, and so does anything else that differs.
+    const file = { type: 'string', format: 'binary' } as const
+    const id = { type: 'string', format: 'uuid' } as const
+    expect(items(file, id)).toEqual({ anyOf: [file, id] })
     const step: OpenAPIV3_1.SchemaObject = { type: 'number', multipleOf: 5 }
     expect(items(step, { type: 'number' })).toEqual({ type: 'number' })
     expect(items(step, { type: 'number', maximum: 9 })).toEqual({
