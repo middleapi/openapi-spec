@@ -5,7 +5,7 @@ import type { Context } from '../shared'
 import { getRef, isRecord, resolvePointer } from '../shared'
 import { addAnyOf } from './all-of'
 import { isAlone, isDisjoint, isOneWay, partsOf } from './disjoint'
-import { isCovered, isOnlyNull, plainTypes } from './keywords'
+import { isAnnotatedOnly, isOnlyNull } from './keywords'
 import { admitsNull, isNullBranch, nullPair } from './nulls'
 import { knownLoose, LOOSE, metUnfinished, state, strict } from './state'
 
@@ -73,13 +73,12 @@ export function loosen(
   }
   // drf-spectacular writes a nullable JSON field as a `oneOf` of null and `{}`,
   // and ASP.NET a `$ref` to a schema that admits null, such as `JsonNode?`.
-  // Both match null, so the `oneOf` rejects it, as one of a plain string and a
-  // date, which Litestar writes for `str | datetime`, rejects a date.
+  // Both match null, so the `oneOf` rejects it.
   const { oneOf } = out
   if (
     Array.isArray(oneOf) &&
     (oneOf.some(isLoose) ||
-      hasCovered(oneOf) ||
+      overlaps(oneOf) ||
       (oneOf.some((branch) => isNullBranch(branch, out)) &&
         (schema.oneOf as unknown[]).some((branch) => {
           const ref = getRef(branch)
@@ -106,10 +105,18 @@ export function loosen(
   )
 }
 
-function hasCovered(branches: unknown[]): boolean {
-  const plain = plainTypes(branches, 'nullable')
-  return branches.some((branch) =>
-    isCovered(branch, plain, (name) => name === 'format', 'nullable'),
+// Whether a `oneOf` rejects each value of one branch, since another is its type
+// alone, as in Litestar's `str | datetime` and `int | float`. A file stays, since
+// clients read one only from its `format`.
+function overlaps(oneOf: unknown[]): boolean {
+  const branches = oneOf
+    .filter(isRecord)
+    .filter((branch) => isAnnotatedOnly(branch, 'type', 'format', 'nullable'))
+  const types = branches.filter(({ format }) => format === undefined).map(({ type }) => type)
+  return branches.some(
+    ({ type, format }) =>
+      (type === 'integer' && types.includes('number')) ||
+      (format !== undefined && format !== 'binary' && types.includes(type)),
   )
 }
 

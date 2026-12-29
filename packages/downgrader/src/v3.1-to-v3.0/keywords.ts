@@ -342,39 +342,6 @@ export function isPlain(branch: unknown, type: string, other?: string): boolean 
   )
 }
 
-// The types of the strings and numbers that stand alone in a branch, or only with
-// `other`.
-export function plainTypes(branches: unknown[], other?: string): Set<unknown> {
-  const types = new Set<unknown>()
-  for (const branch of branches) {
-    const type = (branch as Unchecked)?.type
-    if (isCheckedType(type) && isPlain(branch, type as string, other)) {
-      types.add(type)
-    }
-  }
-  return types
-}
-
-// Whether one of the `plain` types beside a branch takes all its values, since it
-// is that type with only the given keywords. A file does not count, since clients
-// read one only from its `format`.
-export function isCovered(
-  branch: unknown,
-  plain: Set<unknown>,
-  test: (name: string) => boolean,
-  other?: string,
-): boolean {
-  if (plain.size === 0 || !isRecord(branch) || branch.format === 'binary') {
-    return false
-  }
-  const { type } = branch
-  return (
-    ((type === 'integer' && plain.has('number')) ||
-      (plain.has(type) && !isPlain(branch, type as string, other))) &&
-    hasOnly(branch, (name) => name === 'type' || name === other || test(name))
-  )
-}
-
 export function matchesNothing(branch: unknown): boolean {
   return isEmptyRecord((branch as Unchecked)?.not)
 }

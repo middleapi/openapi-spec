@@ -1184,6 +1184,10 @@ describe('downgradeSchemaV31ToV30', () => {
     for (const [schema, expected] of cases) {
       expect(downgradeSchemaV31ToV30(schema)).toEqual(expected)
     }
+    expect(downgradeSchemaV31ToV30({ oneOf: [{ ...date, description: 'a' }, string] })).toEqual({
+      anyOf: [{ ...date, description: 'a' }, string],
+      type: 'string',
+    })
     // Each means something else, or says more.
     for (const schema of [
       { oneOf: [{ ...date, pattern: '^2' }, string] },
