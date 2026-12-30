@@ -2098,6 +2098,48 @@ describe('downgradeSchemaV31ToV30', () => {
     )
   })
 
+  it('replaces a schema $ref to a whole response, body or parameter', () => {
+    const ref = ($ref: string) => ({ $ref })
+    const Limit = { name: 'limit', in: 'query', schema: { type: 'integer' } } as const
+    const Failed = { description: 'Failed', content: {} }
+    const out = convert({
+      paths: {
+        '/': {
+          get: {
+            parameters: [ref('#/components/parameters/Limit')],
+            responses: {
+              400: ref('#/components/responses/Failed'),
+              500: ref('#/components/x-responses/Failed'),
+            },
+          },
+        },
+      },
+      components: {
+        'schemas': {
+          Error: ref('#/components/responses/Failed'),
+          Token: ref('#/components/securitySchemes/Token'),
+          Limits: { type: 'array', items: ref('#/components/parameters/Limit') },
+        },
+        'parameters': { Limit },
+        'responses': { Failed },
+        'securitySchemes': { Token: { type: 'http', scheme: 'bearer' } },
+        'x-responses': { Failed },
+      },
+    })
+    expect(out.components?.schemas).toStrictEqual({
+      Error: { 'description': 'Failed', 'x-content': {} },
+      Token: ref('#/components/securitySchemes/Token'),
+      Limits: {
+        type: 'array',
+        items: { 'x-name': 'limit', 'x-in': 'query', 'x-schema': { type: 'integer' } },
+      },
+    })
+    expect(out.paths?.['/']?.get).toStrictEqual({
+      parameters: [ref('#/components/parameters/Limit')],
+      responses: { 400: ref('#/components/responses/Failed'), 500: Failed },
+    })
+  })
+
   it('leaves out an unknown keyword that holds a $ref to a replaced part', () => {
     const ref = (path: string) => ({ $ref: `#/components/schemas/${path}` })
     const out = convert({

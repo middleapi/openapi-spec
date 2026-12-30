@@ -84,8 +84,10 @@ function isReplaced(ref: string, ctx: Context): boolean {
 }
 
 // OpenAPI Generator stops at a schema `$ref` into a parameter, body or response.
+// With one to a whole one, which is no schema, many clients do not compile.
 // One back into the target being written in place stays, as that would never end.
-const INTO_PARTS = /^#\/components\/(?!schemas\/)[^/]+\/.+\/schema(?:\/|$)/
+const INTO_PARTS =
+  /^#\/components\/(?!schemas\/|securitySchemes\/)[^/]+\/(?:[^/]+$|.+\/schema(?:\/|$))/
 
 // The segment after `/properties/` is a name, such as `items` in a page of them.
 const INTO_REPLACED =
