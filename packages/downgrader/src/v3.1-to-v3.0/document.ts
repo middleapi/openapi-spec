@@ -249,10 +249,10 @@ function convertRequestBody(value: unknown, ctx: Context): unknown {
 
 const convertBodyOrRef = refOr(convertRequestBody)
 
-// Many write an empty `content` for no body, at which ogen and OpenAPI Generator stop.
+// Many write an empty or no `content` for no body, at which ogen and OpenAPI Generator stop.
 function convertOperationBody(value: unknown, ctx: Context): unknown {
   const out = convertBodyOrRef(value, ctx)
-  return isRecord(out) && isRecord(out.content) && Object.keys(out.content).length === 0
+  return isRecord(out) && out.$ref === undefined && Object.keys(out.content ?? {}).length === 0
     ? DROP
     : out
 }
