@@ -1423,7 +1423,7 @@ describe('downgradeSchemaV31ToV30', () => {
       const pet = { type: 'object' as const, properties: { name: { type: 'string' as const } } }
       const tree = (ref: string) => ({ type: 'array' as const, items: { $ref: ref } })
       const response = (schema: object) => ({
-        '/trees': {
+        '/50%/{id}': {
           get: {
             responses: { 200: { description: 'OK', content: { 'application/json': { schema } } } },
           },
@@ -1450,7 +1450,9 @@ describe('downgradeSchemaV31ToV30', () => {
       const copy = structuredClone(input)
       const { paths, components } = convert(input as never)
       expect(paths).toEqual(
-        response(tree('#/paths/~1trees/get/responses/200/content/application~1json/schema')),
+        response(
+          tree('#/paths/~150%25~1%7Bid%7D/get/responses/200/content/application~1json/schema'),
+        ),
       )
       expect(components?.schemas).toEqual({
         Tree: tree('#/components/schemas/Tree'),
