@@ -96,7 +96,9 @@ const SCHEMA_FIELDS = defineFields({
   additionalProperties: (item, ctx, schema) =>
     isRecord(schema.patternProperties)
       ? convertPatternProperties(schema.patternProperties, item, ctx)
-      : convertAdditional(item, ctx),
+      : mayApply('additionalProperties', schema)
+        ? convertAdditional(item, ctx)
+        : DROP,
   allOf: list(convertSchema),
   // 3.0 allows no extensions in a discriminator. Kiota, NSwag and openapi-typescript
   // stop at a `mapping` to the plain name of a schema, as the FDX API writes.

@@ -33,7 +33,18 @@ We wrote 95 random oRPC operations with Zod, Valibot and ArkType, generated a cl
 
 For `rust`, we added the `chrono` crate that it leaves out. The schemas are more complex than those of most APIs, so expect fewer failures in yours. A client that compiles can still misread a value, so see the entries of your generator too.
 
-We also tried 8,836 public documents of up to 400 KB. NSwag's client compiles for 7,650 of them from 3.0 and 7,300 from 3.1, that of oapi-codegen for 7,283 and 7,112, and that of Kiota, for the 8,729 of up to 300 KB, for 8,343 and 8,241. Nearly all of the others fail from both, often for names that clash or for mistakes in the document.
+We also tried whole public documents, of up to 400 KB for the first three, 300 KB for Kiota and 250 KB for the last two:
+
+| Client                    | Documents | From 3.1 | From 3.0 |
+| ------------------------- | --------- | -------- | -------- |
+| NSwag                     | 8,836     | 7,300    | 7,685    |
+| oapi-codegen              | 8,836     | 7,112    | 7,332    |
+| ogen (generates)          | 8,836     | 6,865    | 7,350    |
+| Kiota                     | 8,729     | 8,241    | 8,345    |
+| OpenAPI Generator, `go`   | 8,672     | 7,166    | 7,358    |
+| OpenAPI Generator, `java` | 8,672     | 7,697    | 7,958    |
+
+Nearly all of the others fail from both, often for names that clash or for mistakes in the document.
 
 ### Tools that read the null branch as a boolean
 
@@ -203,6 +214,7 @@ Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 - In 3.1, it fails on a `type` list with two types besides `"null"`.
 - Fails on a parameter or form field that is a nullable array, and on a parameter or URL-encoded form field that is a nullable `$ref` to an array or object. From 3.1 it reads them.
 - Fails on a typed oRPC error, whose two branches differ only in the value of `defined`.
+- Stops at a schema with no `id` that holds itself in an operation whose path has a param, such as `/tree/{id}`, with `type name conflict: "Schema"`. An `id` helps.
 
 ### OpenAPI Generator
 

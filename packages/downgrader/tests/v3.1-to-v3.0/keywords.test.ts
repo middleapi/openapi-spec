@@ -582,12 +582,15 @@ describe('downgradeSchemaV31ToV30', () => {
   )
 
   it.each(['array', 'boolean', 'integer', 'number', 'string'] as const)(
-    'drops properties beside the type %s, for which they say nothing',
+    'drops properties and additionalProperties beside the type %s, for which they say nothing',
     (type) => {
-      const properties = { a: { type: 'string' as const } }
+      const both = {
+        properties: { a: { type: 'string' as const } },
+        additionalProperties: { type: 'string' as const },
+      }
       const rest = type === 'array' ? { type, items: {} } : { type }
-      expect(downgradeSchemaV31ToV30({ type, properties })).toEqual(rest)
-      expect(downgradeSchemaV31ToV30({ type: [type, 'null'], properties })).toEqual({
+      expect(downgradeSchemaV31ToV30({ type, ...both })).toEqual(rest)
+      expect(downgradeSchemaV31ToV30({ type: [type, 'null'], ...both })).toEqual({
         ...rest,
         nullable: true,
       })
