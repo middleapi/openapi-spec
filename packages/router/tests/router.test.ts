@@ -254,6 +254,7 @@ describe('Router', () => {
         '/x{+path}',
         '/slash/{+path}/',
         '/json/{+path}.json',
+        '/brace/{+path}x}',
         '/raw/{+path}/raw',
         '/last/{+path}/{id}',
       )
@@ -272,6 +273,7 @@ describe('Router', () => {
         '/slash/docs/': ['/slash/{+path}/', { path: 'docs' }],
         '/slash/docs//': ['/slash/{+path}/', { path: 'docs/' }],
         '/json/a.json/': ['/json/{+path}.json', { path: 'a' }],
+        '/brace/ax}/': ['/brace/{+path}x}', { path: 'a' }],
         '/raw/a/raw/': ['/raw/{+path}/raw', { path: 'a' }],
         '/last/a/1/': ['/last/{+path}/{id}', { path: 'a', id: '1' }],
       })

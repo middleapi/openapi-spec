@@ -53,11 +53,6 @@ interface CatchAll<T> extends Route<T> {
   readonly key: string
 }
 
-/** A param at a node, with the child it leads to. */
-interface ParamChild<T> extends RouteParam {
-  readonly node: Node<T>
-}
-
 interface Node<T> {
   /**
    * The texts of the literal children. Lists, not a map, as few nodes have more
@@ -67,8 +62,8 @@ interface Node<T> {
   literals: string[] | undefined
   /** The literal children, in the order of `literals`. */
   literalNodes: Node<T>[] | undefined
-  /** The children for params, those with more text around them first. */
-  params: ParamChild<T>[] | undefined
+  /** The children for params, each with its param, those with more text around it first. */
+  params: (RouteParam & Node<T>)[] | undefined
   /** The routes whose catch-all param starts here, most specific first. */
   catchAlls: CatchAll<T>[] | undefined
   route: Route<T> | undefined
@@ -97,13 +92,6 @@ const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?![^/]*\{))|\{\+[^]*\{\+/
 const ENCODED =
   /^[^%]*(?:%(?!c[01]|e0%[89]|ed%[ab]|f0%8|f4%[9ab])(?:[0-7]|(?:[cd]|(?:e|f[0-4]%[89ab])[\da-f]%[89ab])[\da-f]%[89ab])[\da-f][^%]*)*$/i
 
-/**
- * The param in a segment, once `rejectParams` has ruled out unsupported names.
- * Splitting a segment by it gives the text before the param, its `+`, if any,
- * its name, and the text after it.
- */
-const PARAM = /\{(\+?)([\w-]+)\}/
-
 /** Nodes are copies of this, which V8 makes in one step, where an object literal adds each key in turn. */
 const EMPTY_NODE: Readonly<Node<never>> = {
   literals: undefined,
@@ -113,9 +101,6 @@ const EMPTY_NODE: Readonly<Node<never>> = {
   route: undefined,
   pending: undefined,
 }
-
-/** Stands in for a list that a node lacks. */
-const NONE: readonly never[] = []
 
 /**
  * Matches request paths against OpenAPI path templates, the way oRPC routes
@@ -146,12 +131,11 @@ const NONE: readonly never[] = []
  */
 export class Router<T> {
   /**
-   * The methods with a route. A list, not a map, for the reason at `literals`, as
-   * Cloudflare Workers and Deno give each request a new string for its method.
+   * Its literals are the methods, each leading to the tree of its routes. Not a
+   * map either, as Cloudflare Workers and Deno give each request a new string for
+   * its method.
    */
-  private readonly methods: string[] = []
-  /** The tree of each method's routes, which wait at its root until a request. */
-  private readonly roots: Node<T>[] = []
+  private readonly root: Node<T> = { ...EMPTY_NODE }
 
   /**
    * Adds a route for requests with exactly this `method`.
@@ -164,13 +148,7 @@ export class Router<T> {
     if (path.includes('{') && UNUSUAL_BRACE.test(path)) {
       rejectParams(path)
     }
-    let at = this.methods.indexOf(method)
-    if (at === -1) {
-      at = this.methods.length
-      this.roots[at] = { ...EMPTY_NODE }
-      this.methods.push(method)
-    }
-    ;(this.roots[at]!.pending ??= []).push({ path, data, params: undefined }, 1)
+    ;(literalChild(this.root, method).pending ??= []).push({ path, data, params: undefined }, 1)
   }
 
   /**
@@ -179,15 +157,15 @@ export class Router<T> {
    * even if one with another method does.
    */
   match(method: string, pathname: `/${string}`): RouterMatch<T> | undefined {
-    const at = this.methods.indexOf(method)
+    const tree = this.root.literalNodes?.[this.root.literals!.indexOf(method)]
     // `split` takes the first char for a `/`, so `*users/1`, which Node accepts
     // in a request, would match `/users/{id}`.
-    if (at === -1 || pathname[0] !== '/') {
+    if (!tree || pathname[0] !== '/') {
       return undefined
     }
 
     const segments = pathname.includes('%') ? split(pathname).map(decode) : split(pathname)
-    const found = find(this.roots[at]!, segments, 0)
+    const found = find(tree, segments, 0)
     return (
       found && { data: found.data, params: found.params && toParams(found, segments, pathname) }
     )
@@ -294,20 +272,10 @@ function expand<T>(node: Node<T>, index: number): void {
       previous = text
       segment = toSegment(text, index)
       if (typeof segment === 'string') {
-        const literals = (node.literals ??= [])
-        const nodes = (node.literalNodes ??= [])
-        let at = literals.indexOf(segment)
-        if (at === -1) {
-          at = literals.length
-          // The text goes last, so that running out of stack in `push` leaves no
-          // text without its node.
-          nodes[at] = { ...EMPTY_NODE }
-          literals.push(segment)
-        }
-        child = nodes[at]!
+        child = literalChild(node, segment)
       } else if (!segment.catchAll) {
         // A catch-all param leads to no child.
-        child = insert((node.params ??= []), { ...segment, node: { ...EMPTY_NODE } }).node
+        child = insert((node.params ??= []), { ...EMPTY_NODE, ...segment })
       }
     }
 
@@ -329,6 +297,20 @@ function expand<T>(node: Node<T>, index: number): void {
   // routes: the next one adds them all again. A route may then have a param
   // twice, which reads the same value twice.
   node.pending = undefined
+}
+
+/** Gives the node that `text` leads to from `node`, which it adds if there is none. */
+function literalChild<T>(node: Node<T>, text: string): Node<T> {
+  const literals = (node.literals ??= [])
+  let at = literals.indexOf(text)
+  if (at === -1) {
+    // The text goes last, so that running out of stack in `push` leaves no
+    // text without its node.
+    at = literals.length
+    ;(node.literalNodes ??= [])[at] = { ...EMPTY_NODE }
+    literals.push(text)
+  }
+  return node.literalNodes![at]!
 }
 
 /** Reads the segments of `route` after its catch-all param, `param`, and adds their params to it. */
@@ -368,8 +350,10 @@ function insert<E extends { readonly key: string }>(sorted: E[], entry: E): E {
 
 /** Reads a segment: its decoded text if it is a literal, or its param. */
 function toSegment(text: string, index: number): Pattern {
-  // The first check saves an app without params the time to compile the regex.
-  const parts = text.includes('{') && text.split(PARAM)
+  // For a param, the text before it, its `+`, if any, its name, and the text
+  // after it. The first check saves an app without params the time to compile
+  // the regex.
+  const parts = text.includes('{') && text.split(/\{(\+?)([\w-]+)\}/)
   if (!parts || parts.length === 1) {
     return decode(text)
   }
@@ -450,20 +434,14 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
     return route
   }
 
-  for (const param of node.params ?? NONE) {
-    const found = matchesPattern(param, segment) && find(param.node, segments, index + 1)
+  for (const param of node.params ?? []) {
+    const found = matchesPattern(param, segment) && find(param, segments, index + 1)
     if (found) {
       return found
     }
   }
 
-  for (const catchAll of node.catchAlls ?? NONE) {
-    if (matchesCatchAll(catchAll, segments, index)) {
-      return catchAll
-    }
-  }
-
-  return undefined
+  return node.catchAlls?.find((catchAll) => matchesCatchAll(catchAll, segments, index))
 }
 
 /** Whether the segments from `index` on match a route whose catch-all param starts there. */
@@ -507,16 +485,16 @@ function toParams<T>(
   for (const { name, index, catchAll, inherited, before, after } of route.params!) {
     let value = segments.at(index)!
 
-    // The last segment of the value, which has more than one only for a catch-all.
-    const last = catchAll ? segments.length - (route as CatchAll<T>).patterns.length : index
-    // Faster than slicing and joining, as most values have few segments.
-    for (let i = index + 1; i <= last; i++) {
-      value += '/' + segments[i]!
-    }
-
-    // `split` dropped the last slash, which is part of a value that ends the route.
-    if (catchAll && pathname.endsWith('/') && route.path.endsWith(`{+${name}}`)) {
-      value += '/'
+    if (catchAll) {
+      const last = segments.length - (route as CatchAll<T>).patterns.length
+      // Faster than slicing and joining, as most values have few segments.
+      for (let i = index + 1; i <= last; i++) {
+        value += '/' + segments[i]!
+      }
+      // `split` dropped the last slash, which is part of a value that ends the route.
+      if (pathname.endsWith('/') && route.path.endsWith(`{+${name}}`)) {
+        value += '/'
+      }
     }
 
     if (before || after) {
