@@ -77,6 +77,7 @@ describe('createPrefixMatcher', () => {
       '/files/v%31a': true,
       '/files/a': false,
       '/files/ab%20c': false,
+      '/files/v2a': false,
       '/files/x1a': false,
       '/files/x1/files/v1': false,
     })

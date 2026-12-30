@@ -367,6 +367,7 @@ describe('Router', () => {
 
       for (const path of [
         '/{+a-b}/x{+c-d}',
+        '/{+filePath}/{+PATH_2}',
         '/a{+path}/{+name}.json',
         '/{+a}/\n{+b}',
         '/v/{+a}/items/{id}/parts/{+b}',

@@ -70,6 +70,7 @@ describe('params with text around them in a segment', () => {
       '/a/{x}{y}',
       '/a/{x}{{y}',
       '/{a}-{b}-{c}',
+      '/{userId}.{FILE_2}',
       '/f/{+p}/{a}.{b}',
       '/f/{+p}/x/{a}.{b}/y',
       '/orgs/{org}/repos/{repo}/compare/{base}/to/{x}-long-text-{y}/z',
