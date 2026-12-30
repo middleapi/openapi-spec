@@ -191,6 +191,7 @@ Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 - Reads the null branch as a boolean, so it fails on a nullable union with another boolean. `ignore_not_implemented` skips the operation instead.
 - Reads `format: byte`, such as `z.base64()`, as bytes. It writes an unset optional one as null, and fails on a union with one, also with `ignore_not_implemented`.
 - Fails on a `$ref` with a sibling `default` or validation keyword to a schema with a `multipleOf`.
+- Fails on an `allOf` of two objects when a property is any number in one and a whole number in the other, as Figma's API writes the `status` of an error: `{ type: "number" }` in a base schema and `{ type: "number", enum: [400] }` beside it. From 3.1 it reads the `enum`, but fails on `"integer"` too.
 - Fails on `default: null` for a nullable object, such as `z.record(z.string(), z.string()).nullable().default(null)`, or a nullable `$ref`, as Pydantic writes `Optional[User] = None` outside FastAPI, which leaves the default out. From 3.1 it reads one. `ignore_not_implemented` keeps the type and skips only the default.
 - Fails on an `anyOf` with two branches of the same type, such as `z.union([Cat, Dog])` or `z.url().or(z.literal(""))`, from 3.1 too. It reads the `oneOf` of a `z.discriminatedUnion()`.
 - Stops at a `oneOf` that holds itself, such as a recursive `z.discriminatedUnion()` or `z.xor()`, from 3.1 too, also with `ignore_not_implemented`. An `id` on every branch helps.
