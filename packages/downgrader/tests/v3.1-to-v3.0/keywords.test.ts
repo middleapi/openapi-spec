@@ -597,6 +597,13 @@ describe('downgradeSchemaV31ToV30', () => {
     },
   )
 
+  it('drops items, properties and additionalProperties beside the type null', () => {
+    const rest = { items: { type: 'string' }, properties: {}, additionalProperties: false }
+    expect(downgradeSchemaV31ToV30({ type: 'null', ...rest } as any)).toEqual(
+      downgradeSchemaV31ToV30({ type: 'null' }),
+    )
+  })
+
   it('keeps items and properties beside an unknown type or none', () => {
     const both = { items: { type: 'string' }, properties: { a: { type: 'string' } } }
     expect(downgradeSchemaV31ToV30(both as any)).toEqual(both)

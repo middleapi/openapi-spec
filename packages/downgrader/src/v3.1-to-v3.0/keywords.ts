@@ -286,7 +286,7 @@ export function singleType(type: unknown): string | undefined {
 // cannot be imported with `properties` in a list. ogen stops at `additionalProperties` in
 // one, and OpenAPI Generator's Java client does not compile.
 export function mayApply(keyword: string, { type }: Record<string, unknown>): boolean {
-  return TYPE_KEYWORDS.get(singleType(type))?.includes(keyword) !== false
+  return type !== 'null' && TYPE_KEYWORDS.get(singleType(type))?.includes(keyword) !== false
 }
 
 export function isOnlyNull(values: unknown): boolean {
