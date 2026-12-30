@@ -257,14 +257,12 @@ function matchesHead(head: readonly Pattern[], pathname: string): boolean {
     }
     const next = pathname.indexOf('/', start) + 1 || pathname.length + 1
     const text = pathname.slice(start, next - 1)
-    // Any text will do for a param with none around it, so that isn't decoded,
-    // nor is a literal without escapes, as in `expand`.
+    // Any text will do for a param with none around it, so that isn't decoded.
     const plain = typeof expected !== 'string' && expected.key === 'a'
-    if (
-      plain
-        ? !text
-        : (text !== expected || text.includes('%')) && !matchesPattern(expected, decode(text))
-    ) {
+    const segment = !plain && text.includes('%') ? decode(text) : text
+    // A literal is compared here first, as an app with no other text then never
+    // compiles `matchesPattern`.
+    if (plain ? !text : segment !== expected && !matchesPattern(expected, segment)) {
       return false
     }
     start = next
