@@ -2,7 +2,7 @@ import type * as OpenAPIV3_0 from '@openapi-spec/types/v3.0'
 import type * as OpenAPIV3_1 from '@openapi-spec/types/v3.1'
 
 import type { Convert } from './shared'
-import { createContext, isRecord, resolvePointer } from './shared'
+import { createContext, resolvePointer } from './shared'
 import { convertDocument } from './v3.1-to-v3.0/document'
 import { copyTargets, copyUnions, finishUnions, settle } from './v3.1-to-v3.0/finish'
 import { joinObjects } from './v3.1-to-v3.0/joins'
@@ -99,9 +99,7 @@ function convertOnce(root: unknown, convert: Convert): unknown {
       const members = schema.oneOf ?? schema.anyOf ?? schema.allOf
       if (Array.isArray(members)) {
         for (const member of members) {
-          if (isRecord(member)) {
-            settle(member, outCtx)
-          }
+          settle(member, outCtx)
         }
       }
       describeAny(schema, outCtx)

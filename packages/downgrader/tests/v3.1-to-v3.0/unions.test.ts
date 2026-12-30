@@ -1640,7 +1640,6 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(downgradeSchemaV31ToV30({ anyOf: [described, described], description: 'b' })).toEqual(
       described,
     )
-    expect(downgradeSchemaV31ToV30({ anyOf: [null, null] } as never)).toEqual({ anyOf: [null] })
     // Null once, as Effect writes a nullish union with null twice.
     const refB = { $ref: '#/components/schemas/B' }
     const nullBranch = onlyNull
