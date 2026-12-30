@@ -92,6 +92,9 @@ const UNUSUAL_BRACE = /\{(?!\+?[\w-]+\}(?![^/]*\{))|\{\+[^]*\{\+/
 const ENCODED =
   /^[^%]*(?:%(?!c[01]|e0%[89]|ed%[ab]|f0%8|f4%[9ab])(?:[0-7]|(?:[cd]|(?:e|f[0-4]%[89ab])[\da-f]%[89ab])[\da-f]%[89ab])[\da-f][^%]*)*$/i
 
+/** For a param. */
+const PARAM = /\{(\+?)([\w-]+)\}/
+
 /** Nodes are copies of this, which V8 makes in one step, where an object literal adds each key in turn. */
 const EMPTY_NODE: Readonly<Node<never>> = {
   literals: undefined,
@@ -131,11 +134,12 @@ const EMPTY_NODE: Readonly<Node<never>> = {
  */
 export class Router<T> {
   /**
-   * Its literals are the methods, each leading to the tree of its routes. Not a
-   * map either, as Cloudflare Workers and Deno give each request a new string for
-   * its method.
+   * The methods with a route. A list, not a map, for the reason at `literals`, as
+   * Cloudflare Workers and Deno give each request a new string for its method.
    */
-  private readonly root: Node<T> = { ...EMPTY_NODE }
+  private readonly methods: string[] = []
+  /** The tree of each method's routes, which wait at its root until a request. */
+  private readonly roots: Node<T>[] = []
 
   /**
    * Adds a route for requests with exactly this `method`.
@@ -148,7 +152,13 @@ export class Router<T> {
     if (path.includes('{') && UNUSUAL_BRACE.test(path)) {
       rejectParams(path)
     }
-    ;(literalChild(this.root, method).pending ??= []).push({ path, data, params: undefined }, 1)
+    let at = this.methods.indexOf(method)
+    if (at === -1) {
+      at = this.methods.length
+      this.roots[at] = { ...EMPTY_NODE }
+      this.methods.push(method)
+    }
+    ;(this.roots[at]!.pending ??= []).push({ path, data, params: undefined }, 1)
   }
 
   /**
@@ -157,7 +167,7 @@ export class Router<T> {
    * even if one with another method does.
    */
   match(method: string, pathname: `/${string}`): RouterMatch<T> | undefined {
-    const tree = this.root.literalNodes?.[this.root.literals!.indexOf(method)]
+    const tree = this.roots[this.methods.indexOf(method)]
     // `split` takes the first char for a `/`, so `*users/1`, which Node accepts
     // in a request, would match `/users/{id}`.
     if (!tree || pathname[0] !== '/') {
@@ -272,7 +282,17 @@ function expand<T>(node: Node<T>, index: number): void {
       previous = text
       segment = toSegment(text, index)
       if (typeof segment === 'string') {
-        child = literalChild(node, segment)
+        const literals = (node.literals ??= [])
+        const nodes = (node.literalNodes ??= [])
+        let at = literals.indexOf(segment)
+        if (at === -1) {
+          at = literals.length
+          // The text goes last, so that running out of stack in `push` leaves no
+          // text without its node.
+          nodes[at] = { ...EMPTY_NODE }
+          literals.push(segment)
+        }
+        child = nodes[at]!
       } else if (!segment.catchAll) {
         // A catch-all param leads to no child.
         child = insert((node.params ??= []), { ...EMPTY_NODE, ...segment })
@@ -297,20 +317,6 @@ function expand<T>(node: Node<T>, index: number): void {
   // routes: the next one adds them all again. A route may then have a param
   // twice, which reads the same value twice.
   node.pending = undefined
-}
-
-/** Gives the node that `text` leads to from `node`, which it adds if there is none. */
-function literalChild<T>(node: Node<T>, text: string): Node<T> {
-  const literals = (node.literals ??= [])
-  let at = literals.indexOf(text)
-  if (at === -1) {
-    // The text goes last, so that running out of stack in `push` leaves no
-    // text without its node.
-    at = literals.length
-    ;(node.literalNodes ??= [])[at] = { ...EMPTY_NODE }
-    literals.push(text)
-  }
-  return node.literalNodes![at]!
 }
 
 /** Reads the segments of `route` after its catch-all param, `param`, and adds their params to it. */
@@ -353,7 +359,7 @@ function toSegment(text: string, index: number): Pattern {
   // For a param, the text before it, its `+`, if any, its name, and the text
   // after it. The first check saves an app without params the time to compile
   // the regex.
-  const parts = text.includes('{') && text.split(/\{(\+?)([\w-]+)\}/)
+  const parts = text.includes('{') && text.split(PARAM)
   if (!parts || parts.length === 1) {
     return decode(text)
   }
@@ -441,7 +447,13 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
     }
   }
 
-  return node.catchAlls?.find((catchAll) => matchesCatchAll(catchAll, segments, index))
+  for (const catchAll of node.catchAlls ?? []) {
+    if (matchesCatchAll(catchAll, segments, index)) {
+      return catchAll
+    }
+  }
+
+  return undefined
 }
 
 /** Whether the segments from `index` on match a route whose catch-all param starts there. */
