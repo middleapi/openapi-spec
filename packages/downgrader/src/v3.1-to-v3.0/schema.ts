@@ -169,6 +169,9 @@ const SCHEMA_FIELDS = defineFields({
     item === true && schema.readOnly === true ? DROP : convertOneWay(item),
 })
 
+// A whole component that is no schema, such as a response.
+const NAMED_PART = /^#\/components\/(?!schemas\/)[^/]+\/[^/%]+$/
+
 /** A 3.0 Reference Object holds only `$ref`. */
 export function refOr(convert: Convert): Convert {
   const self: Convert = (value, ctx) => {
@@ -176,7 +179,7 @@ export function refOr(convert: Convert): Convert {
     if (ref === undefined) {
       return convert(value, ctx)
     }
-    return isInlined(ref, ctx) ? inline(ref, ctx, self) : { $ref: ref }
+    return isInlined(ref, ctx) && !NAMED_PART.test(ref) ? inline(ref, ctx, self) : { $ref: ref }
   }
   return self
 }
