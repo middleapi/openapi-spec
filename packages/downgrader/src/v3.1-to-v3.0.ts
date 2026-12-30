@@ -12,7 +12,6 @@ import { PointedCopy } from './v3.1-to-v3.0/pointers'
 import { leadsBack } from './v3.1-to-v3.0/references'
 import { convertSchema } from './v3.1-to-v3.0/schema'
 import {
-  anchored,
   clearState,
   collapsedPairs,
   composed,
@@ -21,6 +20,8 @@ import {
   metUnfinished,
   nullPairs,
   objectUnions,
+  movedRefs,
+  partRefs,
   refTargets,
   state,
   strict,
@@ -39,7 +40,6 @@ function downgradeV30(root: unknown, convert: Convert): unknown {
     throw error
   } finally {
     state.unpointed = undefined
-    anchored.clear()
   }
 }
 
@@ -47,10 +47,11 @@ function convertRoot(root: unknown, convert: Convert): unknown {
   try {
     for (let run = 1; ; run++) {
       const known = knownLoose.size
+      const moved = movedRefs.size
       metUnfinished.clear()
       strict.clear()
       const out = convertOnce(root, convert)
-      if (knownLoose.size === known || !holdsKnownLoose(root)) {
+      if (movedRefs.size === moved && (knownLoose.size === known || !holdsKnownLoose(root))) {
         return out
       }
       // A chain of schemas that refer to each other both ways can take a run for
@@ -63,6 +64,7 @@ function convertRoot(root: unknown, convert: Convert): unknown {
     // Cleared even when conversion throws, so nothing keeps the input alive.
     knownLoose.clear()
     metUnfinished.clear()
+    movedRefs.clear()
     strict.clear()
   }
 }
@@ -121,9 +123,14 @@ function convertOnce(root: unknown, convert: Convert): unknown {
     for (const [schema, isTarget] of Array.from(objectUnions)) {
       joinObjects(schema as Record<string, unknown>, isTarget, isHeld, outCtx)
     }
+    for (const ref of partRefs) {
+      if (resolvePointer(ref, outCtx) === undefined) {
+        movedRefs.add(ref)
+      }
+    }
     // A lone schema has no components.
     if (state.schemaRoot === undefined) {
-      copyTargets(resolvePointer('#/components/schemas', ctx), outCtx)
+      copyTargets(outCtx)
     }
     return out
   } finally {

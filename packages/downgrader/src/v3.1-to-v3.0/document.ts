@@ -301,7 +301,7 @@ function finishMergedPathItem(
 
 function convertPathItem(value: unknown, ctx: Context): unknown {
   const ref = getRef(value)
-  return ref !== undefined && isInlined(ref, ctx)
+  return ref !== undefined && !ref.startsWith('#/paths/') && isInlined(ref, ctx)
     ? convertObject(value, ctx, MERGED_PATH_ITEM_FIELDS, finishMergedPathItem)
     : convertObject(value, ctx, PATH_ITEM_FIELDS)
 }

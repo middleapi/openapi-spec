@@ -2,96 +2,39 @@
 
 import type { Context } from '../shared'
 import { getRef, isRecord, resolvePointer } from '../shared'
-import {
-  becomesExtension,
-  hasOnly,
-  IDENTIFIER_KEYWORDS,
-  isAnnotation,
-  jsonKey,
-  mayApply,
-  singleType,
-} from './keywords'
-import { nullPair } from './nulls'
-import { anchored, state } from './state'
+import { hasOnly, holds, IDENTIFIER_KEYWORDS, isAnnotation, jsonKey, singleType } from './keywords'
+import { movedRefs, state } from './state'
 
-// The schemas before each `allOf`, `anyOf` or `oneOf` in the path of a `$ref`.
-export function branchHolders(ref: string, ctx: Context): unknown[] {
-  return holdersOf(ref, /\/(?:all|any|one)Of\//g, ctx)
-}
-
-function holdersOf(ref: string, keyword: RegExp, ctx: Context): unknown[] {
-  return Array.from(ref.matchAll(keyword), ({ index }) => resolvePointer(ref.slice(0, index), ctx))
-}
-
-// A `$ref` into a removed part or keyword, or into any `items` or
-// `additionalProperties`, which the conversion can replace with another schema,
-// is replaced by its target, unless it already dangles. So is one that
-// percent-encodes a character, which `find` decodes, as it can hide those
-// segments, such as `#/%24defs/Pet`, unless it names a schema component. The
-// segment after `#/components/<type>/` is a name, so a component named `items`
-// is not one.
+// A `$ref` to anything but a schema component is replaced by its target, unless it
+// already dangles. The conversion can move or remove what it points at, OpenAPI
+// Generator and oapi-codegen stop at many, and clients do not compile with others. One
+// back into its own target stays where that keeps its place, as it would never end.
 export function isInlined(ref: string, ctx: Context): boolean {
-  // Most name a schema component of the document, which stays. A `%2F` is a
-  // slash, so more follows the name.
-  const isNamed =
+  // Most name a schema component of the document. A `%2F` is a slash, so more
+  // follows the name.
+  if (
     state.schemaRoot === undefined &&
     ref.startsWith('#/components/schemas/') &&
     ref.lastIndexOf('/') === 20 &&
     !/%2f/i.test(ref)
-  return !isNamed && isReplaced(ref, ctx)
-}
-
-function isReplaced(ref: string, ctx: Context): boolean {
-  let keywords = ref
-  // Extensions pass through unconverted, so a target kept in one, as Stoplight
-  // bundles files into `x-ext`, is converted where a `$ref` uses it.
-  let unconverted = ref.startsWith('#/x-') || ref.startsWith('#/components/x-')
-  if (ctx.root === state.schemaRoot) {
-    // A key of a schema root that no keyword names becomes an extension too.
-    unconverted ||= ref.startsWith('#/') && becomesExtension(ref.slice(1))
-  } else if (ref.startsWith('#/components/')) {
-    const name = ref.indexOf('/', 13) + 1
-    const end = ref.indexOf('/', name)
-    keywords = name === 0 || end === -1 ? '' : ref.slice(end)
-    // As when NocoDB groups schemas under one component.
-    if (keywords !== '' && ref.startsWith('#/components/schemas/')) {
-      unconverted = becomesExtension(keywords)
-    }
+  ) {
+    return false
   }
-  // Ripjar writes the `components` of a schema into one under `paths`.
-  const at = ref.startsWith('#/components/schemas/') ? -1 : ref.indexOf('/schema/')
-  unconverted ||= at !== -1 && becomesExtension(ref.slice(at + 7))
+  const target = resolvePointer(ref, ctx)
   return (
-    (unconverted ||
-      ref.includes('%') ||
-      // The removed parts, spelled out, as a callback for each `$ref` costs
-      // about 3% of the instructions of a conversion.
-      ref.startsWith('#/webhooks/') ||
-      ref.startsWith('#/components/pathItems/') ||
-      ((INTO_PARTS.test(ref) || anchored.has(ref)) &&
-        !ctx.inlining.has(resolvePointer(ref, ctx))) ||
-      // Empty for most, for which the pattern need not be compiled.
-      (keywords !== '' && INTO_REPLACED.test(keywords)) ||
-      // Its union or `allOf` moves into a branch.
-      (ref.includes('Of/') && branchHolders(ref, ctx).some((holder) => nullPair(holder))) ||
-      // They go beside another `type` than `"object"`.
-      (ref.includes('/properties/') &&
-        holdersOf(ref, /\/properties\//g, ctx).some(
-          (holder) => isRecord(holder) && !mayApply('properties', holder),
-        ))) &&
-    resolvePointer(ref, ctx) !== undefined
+    target !== undefined &&
+    !(
+      KEEPS_PLACE.test(ref) &&
+      !movedRefs.has(ref) &&
+      (ctx.inlining.has(target) || holds(target, (part) => getRef(part) === ref))
+    )
   )
 }
 
-// OpenAPI Generator stops at a schema `$ref` into a parameter, body or response.
-// With one to a whole one, which is no schema, many clients do not compile.
-// One back into the target being written in place stays, as that would never end.
-const INTO_PARTS =
-  /^#\/components\/(?!schemas\/|securitySchemes\/)[^/]+\/(?:[^/]+$|.+\/schema(?:\/|$))/
-
-// The segment after `/properties/` is a name, such as `items` in a page of them.
-const INTO_REPLACED =
-  /^#?(?:\/properties\/[^/]*|\/(?!properties\/)[^/]*)*?\/(?:\$defs|additionalItems|additionalProperties|contains|contentSchema|definitions|dependentSchemas|else|if|items|patternProperties|prefixItems|propertyNames|then|unevaluatedItems|unevaluatedProperties)(?:\/|$)/
+// A schema component, the `schema` of a body or parameter, or the root of a schema, or
+// a property in one of these.
+const KEEPS_PLACE =
+  /^#(?:\/components\/schemas\/[^/]+|\/(?:paths|components\/(?!schemas\/|pathItems\/|x-)[^/]+)\/.+\/schema)?(?:\/properties\/[^/%]+)*$/
 
 // Whether a discriminator still picks a branch in 3.0. Beside none of `oneOf`,
 // `anyOf` and `allOf`, it does nothing, as Pydantic writes one beside the `$ref`

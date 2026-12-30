@@ -332,13 +332,14 @@ A `oneOf` with a branch that became looser turns into an `anyOf`, since a value 
 
 Which schema a `$ref` finds:
 
-- A `$ref` into `items`, `additionalProperties`, a keyword 3.0 removes, such as `prefixItems` or `if`, a key that no keyword names right under a component or `schema`, `properties` beside another `type` than `"object"`, or the union or `allOf` of a schema with `nullable: true` is replaced by its converted target, since the conversion can move or remove what it points at. So is a schema's `$ref` into a shared parameter, body or response, such as `#/components/parameters/Limit/schema`, where OpenAPI Generator stops. One inside its own target stays. One to a whole response, body or parameter finds no schema, so it is replaced by one of any value, since many clients do not compile with it.
+- A `$ref` to anything but a whole component, such as `#/$defs/Pet`, `#/components/schemas/Pet/properties/id` or `#/components/parameters/Limit/schema`, is replaced by its converted target. The conversion can move or remove that, and many tools stop at such a `$ref` or write code that does not compile.
+- A `$ref` back into its own target would never end. It stays if it points to a property, or to the `schema` of a body or parameter, that 3.0 leaves in place, and otherwise becomes `{}`.
+- A schema's `$ref` to a whole response, body or parameter finds no schema, so it is replaced by one of any value, since many clients do not compile with it.
 - A `$ref` to the `$id` of a schema around it, of one in the `$defs` around it, or of a component, as TypeBox writes a recursive schema, becomes a JSON Pointer to that schema.
 - A `$ref` to an `$anchor`, as `#name` or after the `$id` of the schema around it, as Swagger's 3.1 petstore writes one, becomes a JSON Pointer to the schema that holds it, or is replaced by it when that is a part of a component. `#name` stays when several schemas have that `$anchor`.
 - A `$ref` such as `#` or `#/$defs/Pet` in a schema with an `$id` is read from that schema.
 - Elsewhere in a document, `$ref: "#"` is read from the component or `schema` around it, and a `$ref` such as `#/$defs/Pet` that finds nothing in the document from the schema around it that has those `$defs`, as when the output of `z.toJSONSchema` or Pydantic is put into a document as it is.
 - A `$recursiveRef: "#"` in a component or an inline `schema` with `$recursiveAnchor: true`, as OpenAI writes its compound filter, becomes a `$ref` to that schema. 2020-12 no longer has these keywords, but Ajv still follows them, and generators would otherwise miss the type.
-- Where a target being copied in refers back to itself, the inner `$ref` becomes `{}`.
 
 A `$ref` with something beside it:
 
@@ -397,15 +398,8 @@ Discriminators:
 
 - **`pattern`** is kept as written, although 3.0 reads it in the ECMA-262 5.1 dialect, which has no Unicode mode. So `\p{L}` is invalid there, and `^.{1,64}$` counts an emoji as two characters, so it can reject values 3.1 accepts.
 - **`$ref`s by `$id` or `$anchor`** other than those [above](#references) are left as written and dangle. Any other `$ref` that starts with `#` is read as a JSON Pointer from the document root, and one into `$defs` is recognized by its `/$defs/` segment. One that percent-encodes a character, such as `#/%24defs/Pet`, is replaced by its target, unless it names a schema component.
-- **`$ref`s into a schema that changes shape** are left as written and can dangle. That is one into:
-  - a `oneOf` that becomes an `anyOf`, or an `anyOf` removed because its branches hold only `contentMediaType` or `format`
-  - a schema that rejects null but is [read as meant](#null), as a union with null: `type: "null"` or `nullable: true` beside an `allOf`, a union, or a `$ref`, an `allOf` of a `$ref` and `{ type: ["object", "null"] }`, or an `allOf` that ends with `{ type: "null" }`
-  - a `not` removed over a schema that lost a restriction
-  - a copy removed beside a `$ref`
-  - the `properties` of a schema whose `type` list names several types besides `"null"`, which move into a branch
-- **`$ref`s into an `anyOf` or `oneOf` with null** still resolve, since such a union stays as written, so code generators read it as a union.
 - **Recursion through `$defs`** is cut to `{}` after one level, unless a component, or a schema converted on its own, is only a `$ref` into its own `$defs`, as Pydantic, ArkType and TypeBox write a recursive type. The `$ref`s inside then name that component, or `#`. Where several `$ref`s enter the same cycle, the first copy is reused, so a later one can be cut sooner. Such a cut `$ref` tells no `oneOf` branch apart, and counts as taking null.
-- **Large `$defs`:** each `$ref` into `$defs` or an extension repeats its target once serialized, so definitions that reference each other in many layers can become too large to serialize. SchemaStore's Kestra flow schema, 4 MB, would become about 84 TB. In a document, move such definitions to `components/schemas`, where `$ref`s stay as written.
+- **Large `$defs`:** each `$ref` into `$defs`, an extension or a part of a component repeats its target once serialized, so definitions that reference each other in many layers can become too large to serialize. SchemaStore's Kestra flow schema, 4 MB, would become about 84 TB. In a document, move such definitions to `components/schemas`, where `$ref`s stay as written.
 - **Large enum records:** a record keyed by an enum repeats its value schema for each name, so three levels of 20 names repeat the innermost schema 8,000 times. Register the value schema, as with Zod's `.meta({ id })`, so each name repeats only a `$ref`.
 - **Older drafts** are not supported, except for `definitions`, read as `$defs`, array-form `items` with `additionalItems`, read as a tuple, and `$recursiveRef` in a component. Other keywords that only draft-07 or 2019-09 define, such as `dependencies`, become extensions unconverted, so `$ref`s into them dangle, except right under a component schema or a converted schema's root. Convert such schemas to 2020-12 first.
 - **TypeBox records before 1.4.13:** `patternProperties: { "^.*$": … }` becomes `additionalProperties`, although `.` matches no line break, so a property whose name holds one must now match the value schema too.

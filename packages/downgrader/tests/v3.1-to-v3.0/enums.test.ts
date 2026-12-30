@@ -530,22 +530,6 @@ describe('downgradeSchemaV31ToV30', () => {
         { type: 'string', enum: ['a'] },
       ],
     })
-    // A `$ref` into the union still resolves.
-    const doc = convert({
-      components: {
-        schemas: {
-          AB: { anyOf: [{ const: 'a' }, { const: 'b' }] },
-          A: { $ref: '#/components/schemas/AB/anyOf/0' },
-        },
-      },
-    })
-    expect(doc.components?.schemas?.AB).toEqual({
-      anyOf: [
-        { type: 'string', enum: ['a'] },
-        { type: 'string', enum: ['b'] },
-      ],
-      type: 'string',
-    })
   })
 
   it('gives null its own branch inside a nullable schema, as one enum would reject null', () => {

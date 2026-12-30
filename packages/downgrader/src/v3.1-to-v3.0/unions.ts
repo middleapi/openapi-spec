@@ -39,7 +39,6 @@ import {
   withoutNull,
 } from './nulls'
 import {
-  branchTargets,
   collapsedPairs,
   composed,
   elementUnions,
@@ -441,7 +440,6 @@ export function describeAny(schema: Record<string, unknown>, ctx: Context): void
 export function typeUnion(
   schema: Record<string, unknown>,
   key: 'anyOf' | 'oneOf',
-  isBranchTarget: boolean,
   ctx: Context,
 ): void {
   const branches = schema[key]
@@ -482,7 +480,6 @@ export function typeUnion(
       // not compile with a `default` beside a union, but drops one beside a union
       // of a union and null.
       const isKept =
-        isBranchTarget ||
         others.length !== branches.length - 1 ||
         (others.length === 1 && schema.default !== undefined)
       const taken = isKept ? undefined : branchesWithNull(others, false)
@@ -716,8 +713,7 @@ export function namedOneOf(
           isAnnotatedOnly(union, union.anyOf ? 'anyOf' : 'oneOf') &&
           untypedRejectsNull(union, ctx)) &&
       isAnnotatedOnly(schema, key) &&
-      !refTargets.has(input) &&
-      !branchTargets.has(input)
+      !refTargets.has(input)
     ) {
       copies.set(schema, union)
     } else if (key === 'allOf') {

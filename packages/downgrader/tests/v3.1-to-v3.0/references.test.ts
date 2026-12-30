@@ -41,7 +41,7 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(copied.PetIds.items).not.toBe(copied.Ids.items)
     })
 
-    it('keeps the $ref of such a component to an object, enum or union, beside a wider limit or another member, or if another $ref points to it', () => {
+    it('keeps the $ref of such a component to an object, enum or union, or beside a wider limit or another member', () => {
       const refTo = (name: string) => ({ $ref: `#/components/schemas/${name}` })
       const schemas: Record<string, OpenAPIV3_1.SchemaObject> = {
         Pet: { type: 'object', properties: { name: { type: 'string' } } },
@@ -54,9 +54,6 @@ describe('downgradeSchemaV31ToV30', () => {
         // `typescript-fetch` does not compile a union with a date.
         Size: { oneOf: [{ type: 'string', format: 'date' }, { type: 'number' }] },
         PetSize: { ...refTo('Size'), description: 'The size of a pet' },
-        // `PetName` holds what another `$ref` points to.
-        PetName: { allOf: [refTo('Name')], description: 'A name' },
-        OwnerName: refTo('PetName/allOf/0'),
         // The exclusive limits of 3.0 would exclude 5 and 50 too.
         Price: { type: 'number', exclusiveMinimum: 0 },
         MinPrice: { ...refTo('Price'), minimum: 5 },
@@ -83,19 +80,16 @@ describe('downgradeSchemaV31ToV30', () => {
       })
     })
 
-    it('puts a $ref after the allOf beside it, whose members other $refs may point to', () => {
+    it('puts a $ref after the allOf beside it', () => {
       const id = { required: ['id'] }
       const name = { required: ['name'] }
-      const first = { $ref: '#/components/schemas/User/allOf/0' }
       const schemas = {
         Pet: { type: 'object' as const },
         User: { $ref: '#/components/schemas/Pet', allOf: [id, name] },
-        First: { items: first },
       }
       expect(convert({ components: { schemas } }).components?.schemas).toEqual({
         Pet: { type: 'object' },
         User: { allOf: [id, name, { $ref: '#/components/schemas/Pet' }] },
-        First: { items: first },
       })
     })
 
@@ -853,7 +847,7 @@ describe('downgradeSchemaV31ToV30', () => {
           properties: {
             image: { $ref: '#/CustomTypes/Path' },
             cat: { $ref: '#/components/schemas/Cat' },
-            kept: { $ref: '#/properties/image' },
+            copied: { $ref: '#/properties/image' },
             self: { $ref: '#' },
           },
           CustomTypes: { Path: { type: ['string', 'null'] } },
@@ -864,7 +858,7 @@ describe('downgradeSchemaV31ToV30', () => {
         'properties': {
           image: { type: 'string', nullable: true },
           cat: { type: 'string', enum: ['cat'] },
-          kept: { $ref: '#/properties/image' },
+          copied: { type: 'string', nullable: true },
           self: { $ref: '#' },
         },
         'x-CustomTypes': { Path: { type: ['string', 'null'] } },
@@ -879,37 +873,6 @@ describe('downgradeSchemaV31ToV30', () => {
           $defs: { 'a b/c~1': { type: ['string', 'null'] } },
         }),
       ).toEqual({ properties: { a: { type: 'string', nullable: true } } })
-    })
-
-    it('keeps an anyOf of a branch and null that a $ref points into, so the $ref still resolves', () => {
-      const address = { type: 'object', properties: { city: { type: 'string' } } } as const
-      expect(
-        downgradeSchemaV31ToV30({
-          type: 'object',
-          properties: {
-            home: { anyOf: [address, { type: 'null' }] },
-            work: { anyOf: [{ $ref: '#/properties/home/anyOf/0' }, { type: 'null' }] },
-          },
-        }),
-      ).toEqual({
-        type: 'object',
-        properties: {
-          home: { anyOf: [address, onlyNull] },
-          work: {
-            oneOf: [{ $ref: '#/properties/home/anyOf/0' }, onlyNull],
-          },
-        },
-      })
-    })
-
-    it('keeps an anyOf of a branch and null that a $ref inside it points into', () => {
-      const node = {
-        type: 'object',
-        properties: { children: { type: 'array', items: { $ref: '#/anyOf/0' } } },
-      } as const
-      const out = downgradeSchemaV31ToV30({ anyOf: [node, { type: 'null' }] })
-      expect(out).toEqual({ anyOf: [node, onlyNull] })
-      expect(() => JSON.stringify(out)).not.toThrow()
     })
 
     it('makes a union that a $ref points to a oneOf where every client then compiles', () => {
@@ -1045,12 +1008,6 @@ describe('downgradeSchemaV31ToV30', () => {
       ])
       const both = { description: 'd', allOf: [ref, { $ref: '#/components/schemas/Uses' }] }
       expect(convertUses(owner, { a: both })).toEqual([owner, both])
-      const first = { $ref: '#/components/schemas/Uses/properties/a/allOf/0' }
-      expect(convertUses(owner, { a: { description: 'd', allOf }, b: first })).toEqual([
-        owner,
-        { description: 'd', allOf },
-        first,
-      ])
       const self: OpenAPIV3_1.SchemaObject = {
         anyOf: [text, { type: 'object', properties: { owner: use } }],
       }
@@ -1297,36 +1254,24 @@ describe('downgradeSchemaV31ToV30', () => {
         convert({ components: { schemas: { Value: value, Cat: cat, Use: tagged } } } as any)
           .components!.schemas!.Use,
       ).toHaveProperty('oneOf.0', ref)
-      // And where another `$ref` points into the union.
-      const first = { $ref: '#/components/schemas/Use/anyOf/1' }
-      expect(
-        convert({
-          components: { schemas: { Value: value, Use: { anyOf: [ref, cat] }, First: first } },
-        } as any).components!.schemas!.Use,
-      ).toEqual({ anyOf: [ref, cat] })
     })
 
     it('keeps an anyOf for the $refs of its own conversion only', () => {
       const list: OpenAPIV3_1.SchemaObject = { type: 'array', items: {} }
       const literal: OpenAPIV3_1.SchemaObject = { type: 'string', enum: ['a'] }
       const union: OpenAPIV3_1.SchemaObject = { anyOf: [list, literal] }
-      const pair: OpenAPIV3_1.SchemaObject = { anyOf: [{ type: 'string' }, { type: 'null' }] }
       const schemas = convert({
         components: {
           schemas: {
             union,
-            pair,
             A: { $ref: '#/components/schemas/union' },
-            B: { $ref: '#/components/schemas/pair/anyOf/0' },
           },
         },
       }).components?.schemas
       expect(schemas?.union).toHaveProperty('anyOf')
-      expect(schemas?.pair).toHaveProperty('anyOf')
       expect(downgradeSchemaV31ToV30(union)).toEqual({
         oneOf: [list, literal],
       })
-      expect(downgradeSchemaV31ToV30(pair)).toEqual({ type: 'string', nullable: true })
     })
 
     it('leaves a $ref into $defs that does not resolve as written', () => {
@@ -1643,11 +1588,8 @@ describe('downgradeSchemaV31ToV30', () => {
           tag: { type: 'string' },
           tags: { type: 'array', items: { type: 'string' } },
           user: { $ref: '#/components/schemas/User' },
-          // One inside its own target stays.
-          node: {
-            type: 'object',
-            properties: { next: { $ref: '#/components/schemas/Tree/properties/root' } },
-          },
+          // One back into its own target stays.
+          node: { $ref: '#/components/schemas/Tree/properties/root' },
         },
       })
     })
@@ -1732,27 +1674,6 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
-  it('keeps the empty allOf members of a schema a $ref points into', () => {
-    const r = '#/components/schemas/'
-    const schemas = convert({
-      components: {
-        schemas: {
-          // Written before the schema, and after it, so either order counts.
-          Early: { $ref: `${r}Rules/allOf/1` },
-          Rules: {
-            allOf: [{ if: { required: ['a'] }, then: { required: ['b'] } }, { maxLength: 3 }],
-          },
-          Late: { $ref: `${r}Rules/allOf/1` },
-          Other: {
-            allOf: [{ if: { required: ['a'] }, then: { required: ['b'] } }, { maxLength: 3 }],
-          },
-        },
-      },
-    }).components?.schemas
-    expect(schemas?.Rules).toEqual({ allOf: [{}, { maxLength: 3 }] })
-    expect(schemas?.Other).toEqual({ maxLength: 3 })
-  })
-
   it('keeps an allOf member that is still being converted around a cycle', () => {
     // The inner schema is done while the outer one has no keys yet.
     const outer: Record<string, unknown> = {}
@@ -1797,16 +1718,12 @@ describe('downgradeSchemaV31ToV30', () => {
         components: {
           schemas: {
             Dropped: { $ref: '#/components/schemas/Text/properties/a' },
-            Kept: { $ref: '#/components/schemas/Pet/properties/name' },
-            Pet: { type: 'object', properties: { name: text } },
             Text: text,
           },
         },
       }).components?.schemas,
     ).toEqual({
       Dropped: { type: 'integer' },
-      Kept: { $ref: '#/components/schemas/Pet/properties/name' },
-      Pet: { type: 'object', properties: { name: { type: 'string' } } },
       Text: { type: 'string' },
     })
     expect(
@@ -1814,6 +1731,48 @@ describe('downgradeSchemaV31ToV30', () => {
         properties: { text, dropped: { $ref: '#/properties/text/properties/a' } },
       }),
     ).toEqual({ properties: { text: { type: 'string' }, dropped: { type: 'integer' } } })
+  })
+
+  it('keeps a $ref back into its own target, unless 3.0 puts that elsewhere', () => {
+    const ref = (path: string) => ({ $ref: `#/components/schemas/${path}` })
+    const node = (next: object) => ({ type: 'object', properties: { next } })
+    const branch = (next: object) => ({ oneOf: [node(next), { type: 'string' }] })
+    const schemas = {
+      Tree: node(node(ref('Tree/properties/next'))),
+      Use: ref('Tree/properties/next'),
+      // The `properties` move into a branch.
+      Mixed: { ...node(node(ref('Mixed/properties/next'))), type: ['object', 'string'] },
+      Not: { not: { ...node(node(ref('Not/not/properties/next'))), type: ['object', 'string'] } },
+      // A branch may move, too.
+      Union: branch(ref('Union/oneOf/0')),
+    } as unknown as Record<string, OpenAPIV3_1.SchemaObject>
+    expect(convert({ components: { schemas } }).components?.schemas).toEqual({
+      Tree: schemas.Tree,
+      Use: schemas.Use,
+      Mixed: branch(node(node({}))),
+      // It rejects no more than before.
+      Not: {},
+      Union: branch(node({})),
+    })
+  })
+
+  it('leaves no $ref into a component path item, which 3.0 lacks', () => {
+    const at = 'post/requestBody/content/application~1json/schema'
+    const body = (next: OpenAPIV3_1.SchemaObject): OpenAPIV3_1.OperationObject => ({
+      requestBody: {
+        content: { 'application/json': { schema: { type: 'object', properties: { next } } } },
+      },
+      responses: { 200: { description: 'OK' } },
+    })
+    const out = convert({
+      paths: { '/a': { $ref: '#/components/pathItems/A' } },
+      components: {
+        pathItems: { A: { post: body({ $ref: `#/components/pathItems/A/${at}` }) } },
+      },
+    })
+    expect(out.paths['/a']).toEqual({
+      post: body({ type: 'object', properties: { next: {} } }),
+    })
   })
 
   it('replaces a $ref into items or additionalProperties with its target', () => {
@@ -1847,15 +1806,12 @@ describe('downgradeSchemaV31ToV30', () => {
           NotRest: { not: ref('Pair/items') },
           RestOrNumber: { oneOf: [ref('Pair/items'), { type: 'number' }] },
           NotOther: { not: ref('Notes/additionalProperties') },
-          // Also one into the items of a plain array, but not into a property
-          // whose name only starts with items.
+          // Also one into the items of a plain array.
           List: {
             type: 'array',
             items: { type: 'object', properties: { a: { type: 'string' } } },
           },
-          Bag: { type: 'object', properties: { itemsLeft: { type: 'integer' } } },
           Item: ref('List/items/properties/a'),
-          Count: ref('Bag/properties/itemsLeft'),
         },
       },
     }).components?.schemas
@@ -1866,7 +1822,6 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(out?.RestOrNumber).toEqual({ oneOf: [{ type: 'string' }, { type: 'number' }] })
     expect(out?.NotOther).toEqual({ not: { type: 'string' } })
     expect(out?.Item).toEqual({ type: 'string' })
-    expect(out?.Count).toEqual(ref('Bag/properties/itemsLeft'))
   })
 
   it('keeps a $ref to a component named like a keyword it replaces', () => {
@@ -1890,7 +1845,12 @@ describe('downgradeSchemaV31ToV30', () => {
         '/rows': { get: { responses: { 200: { $ref: '#/components/responses/items' } } } },
       },
     })
-    expect(out.components?.schemas).toEqual({ ...schemas, Row: ref('items') })
+    expect(out.components?.schemas).toEqual({
+      ...schemas,
+      Defs: { type: 'integer' },
+      Definitions: { type: 'integer' },
+      Row: ref('items'),
+    })
     expect(out.paths?.['/rows']?.get?.responses?.[200]).toEqual({
       $ref: '#/components/responses/items',
     })
@@ -1918,9 +1878,6 @@ describe('downgradeSchemaV31ToV30', () => {
           Nested: ref('FieldOptions/Text/properties/type'),
           Extension: ref('FieldOptions/x-note'),
           Removed: ref('FieldOptions/prefixItems/0'),
-          // A key 3.0 keeps is not renamed.
-          Negated: { not: { type: 'string' } },
-          IntoKept: ref('Negated/not'),
         },
       },
     })
@@ -1937,9 +1894,7 @@ describe('downgradeSchemaV31ToV30', () => {
       Nested: { type: 'string', enum: ['Text'] },
       Extension: { type: 'string', enum: ['note'] },
       Removed: { type: 'string' },
-      Negated: { not: { type: 'string' } },
     })
-    expect(out.components?.schemas?.IntoKept).toStrictEqual(ref('Negated/not'))
   })
 
   it('replaces a $ref into a key that becomes an extension, of a schema that is no component', () => {
@@ -1974,17 +1929,14 @@ describe('downgradeSchemaV31ToV30', () => {
     const schemas = {
       Pet: { oneOf: [cat, dog], nullable: true },
       Both: { allOf: [cat, dog], type: 'null' },
-      Kept: { oneOf: [cat, dog] },
       Cat: ref('Pet/oneOf/0'),
       Dog: ref('Both/allOf/1'),
       Name: ref('Both/allOf/1/properties/dog'),
-      Same: ref('Kept/oneOf/1'),
     } as unknown as Record<string, OpenAPIV3_1.SchemaObject>
     expect(convert({ components: { schemas } }).components?.schemas).toMatchObject({
       Cat: cat,
       Dog: dog,
       Name: { type: 'string' },
-      Same: ref('Kept/oneOf/1'),
     })
   })
 
@@ -2091,7 +2043,7 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(out.components?.schemas).toStrictEqual({
       Limit: { type: 'integer' },
       Id: { type: 'string' },
-      Tree: { type: 'object', properties: { child: ref(body) } },
+      Tree: ref(body),
     })
     expect(out.paths?.['/']?.get?.responses?.[200]).toStrictEqual(
       ref('#/components/responses/schema'),
@@ -2117,18 +2069,15 @@ describe('downgradeSchemaV31ToV30', () => {
       components: {
         'schemas': {
           Error: ref('#/components/responses/Failed'),
-          Token: ref('#/components/securitySchemes/Token'),
           Limits: { type: 'array', items: ref('#/components/parameters/Limit') },
         },
         'parameters': { Limit },
         'responses': { Failed },
-        'securitySchemes': { Token: { type: 'http', scheme: 'bearer' } },
         'x-responses': { Failed },
       },
     })
     expect(out.components?.schemas).toStrictEqual({
       Error: { 'description': 'Failed', 'x-content': {} },
-      Token: ref('#/components/securitySchemes/Token'),
       Limits: {
         type: 'array',
         items: { 'x-name': 'limit', 'x-in': 'query', 'x-schema': { type: 'integer' } },
@@ -2211,7 +2160,7 @@ describe('downgradeSchemaV31ToV30', () => {
       })
       expect(out.components?.schemas?.User, path).toEqual({ type: 'string', nullable: true })
     }
-    // A property of that name stays where it is, unlike the keyword below it.
+    // Also into a property of that name.
     const items = { type: 'array', items: { type: 'string' } } as const
     const schemas = { Page: { properties: { items, properties: { items: true } } } } as any
     const ref = (path: string) => ({ $ref: `#/components/schemas/Page/properties/${path}` })
@@ -2221,7 +2170,7 @@ describe('downgradeSchemaV31ToV30', () => {
       },
     })
     expect(kept.components?.schemas).toMatchObject({
-      A: ref('items'),
+      A: items,
       B: { type: 'string' },
       C: {},
     })

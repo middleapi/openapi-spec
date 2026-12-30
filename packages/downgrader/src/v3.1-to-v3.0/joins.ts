@@ -15,7 +15,7 @@ import {
   repeats,
 } from './keywords'
 import { branchRejectsNull, isObject, throughRef } from './nulls'
-import { objectUnions, partTargets, refTargets } from './state'
+import { objectUnions, refTargets } from './state'
 
 const UNION_KEYWORDS = new Set(['allOf', 'anyOf', 'oneOf', 'discriminator'])
 
@@ -26,7 +26,7 @@ export function noteObjectUnion(schema: Record<string, unknown>, input: object):
   const hasParts = Array.isArray(allOf)
     ? allOf.length >= least
     : properties !== undefined && isUnion(schema)
-  if (hasParts && !partTargets.has(input)) {
+  if (hasParts) {
     objectUnions.set(schema, refTargets.has(input))
   }
 }

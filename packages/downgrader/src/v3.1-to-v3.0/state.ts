@@ -13,10 +13,6 @@ export const state: {
 // conversion with many cycles in the time the garbage collector spends on it.
 export const LOOSE = new Set<object>()
 
-// Pointers to schemas inside a component that an `$anchor` names. A `$ref` to one is
-// replaced by it, as Kubb stops at a `$ref` into a component.
-export const anchored = new Set<string>()
-
 // Input schemas met again around a cycle, before their conversion was done. Each
 // counts as exact at first. When one turns out to be loose, it goes into
 // `knownLoose`, and the whole input is converted again if one of `strict` holds it.
@@ -49,12 +45,10 @@ export const composed: {
 // it. `joinObjects` leaves only the unions that it made.
 export const objectUnions = new Map<unknown, boolean>()
 
-// Input schemas whose `allOf`, `anyOf` or `oneOf` a `$ref` kept as written
-// points into. They keep every branch, so the `$ref` still resolves to the same one.
-export const branchTargets = new Set<unknown>()
-
-// Input schemas whose `properties` or `not` such a `$ref` points into, which stay in place.
-export const partTargets = new Set<unknown>()
+// Each `$ref` to a property that is kept as written, and those whose property then
+// moved. The whole input is converted again without these.
+export const partRefs = new Set<string>()
+export const movedRefs = new Set<string>()
 
 // Input schemas a `$ref` kept as written points to. Code generators name these, and
 // NSwag and OpenAPI Generator read some named unions differently from inline ones.
@@ -82,8 +76,7 @@ export function clearState(): void {
   objectUnions.clear()
   maybeOnlyNull.length = 0
   unsettled.length = 0
-  branchTargets.clear()
-  partTargets.clear()
+  partRefs.clear()
   refTargets.clear()
   cutHolders.clear()
   collapsedPairs.length = 0

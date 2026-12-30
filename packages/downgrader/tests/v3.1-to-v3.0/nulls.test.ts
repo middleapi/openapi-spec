@@ -1061,25 +1061,9 @@ describe('downgradeSchemaV31ToV30', () => {
           oneOf: [downgradeSchemaV31ToV30(other), onlyNull],
         })
       }
-      // Others stay, as does every member when a `$ref` points to one.
+      // Others stay.
       const kept: OpenAPIV3_1.SchemaObject[] = [
         { type: 'string', allOf: [{ type: 'integer', minimum: 1 }] },
-        {
-          type: 'object',
-          properties: {
-            a: { type: 'string', allOf: [{ minLength: 1 }] },
-            b: { $ref: '#/properties/a/allOf/0' },
-          },
-        },
-        {
-          type: 'object',
-          properties: {
-            a: {
-              allOf: [{ oneOf: [{ type: 'string' }, { type: 'integer' }] }, { minLength: 1 }],
-            },
-            b: { $ref: '#/properties/a/allOf/1' },
-          },
-        },
       ]
       for (const schema of kept) {
         expect(downgradeSchemaV31ToV30(schema)).toStrictEqual(schema)
@@ -1339,20 +1323,6 @@ describe('downgradeSchemaV31ToV30', () => {
       const ref = { $ref: '#/components/schemas/Pet' }
       expect(downgradeSchemaV31ToV30({ oneOf: [ref, { type: 'null' }] })).toEqual({
         oneOf: [ref, onlyNull],
-      })
-      // Kept for a $ref that points into it.
-      expect(
-        downgradeSchemaV31ToV30({
-          properties: {
-            a: { oneOf: [{ type: 'null' }, object] },
-            b: { $ref: '#/properties/a/oneOf/1' },
-          },
-        }),
-      ).toEqual({
-        properties: {
-          a: { oneOf: [onlyNull, object] },
-          b: { $ref: '#/properties/a/oneOf/1' },
-        },
       })
     })
 
@@ -1979,13 +1949,6 @@ describe('downgradeSchemaV31ToV30', () => {
       self.anyOf.unshift(self)
       expect(schemas({ A: nullableSelf })).toEqual({ A: self })
       expect(schemas({ A: nullableSelf, B: ref('A') })?.A).toEqual(self)
-      // A `$ref` whose target moves in 3.0 leads nowhere.
-      expect(
-        schemas({
-          A: pair('B/properties/a'),
-          B: { type: ['object', 'string'], properties: { a: { type: ['string', 'null'] } } },
-        })?.A,
-      ).toEqual(ref('B/properties/a'))
     })
 
     it('merges a branch in full where a cycle meets it before its conversion is done', () => {
