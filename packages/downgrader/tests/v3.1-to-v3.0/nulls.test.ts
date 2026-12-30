@@ -1717,7 +1717,7 @@ describe('downgradeSchemaV31ToV30', () => {
       // Null can pass a branch.
       const open: OpenAPIV3_1.SchemaObject[] = [{ type: 'object' }, {}]
       expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: open }, { type: 'null' }] })).toEqual({
-        anyOf: [...open, onlyNull],
+        anyOf: [{ type: 'object' }, { description: '' }, onlyNull],
       })
       // A union of one scalar type becomes that type, and one branch takes null.
       const strings: OpenAPIV3_1.SchemaObject[] = [

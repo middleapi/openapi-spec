@@ -728,7 +728,7 @@ describe('downgradeSchemaV31ToV30', () => {
             ...group,
             properties: {
               kind: { type: 'string', enum: ['group'] },
-              items: { type: 'array', items: { anyOf: [leaf30, {}] } },
+              items: { type: 'array', items: { anyOf: [leaf30, { description: '' }, onlyNull] } },
             },
           },
         ],
@@ -759,7 +759,7 @@ describe('downgradeSchemaV31ToV30', () => {
           oneOf: [{ $ref: '#/$defs/A' }, { type: 'object', propertyNames: { maxLength: 1 } }],
           $defs: { A: { $ref: '#/$defs/B' }, B: { $ref: '#/$defs/A' } },
         }),
-      ).toEqual({ anyOf: [{}, { type: 'object' }] })
+      ).toEqual({ anyOf: [{ description: '' }, { type: 'object' }, onlyNull] })
       // Nor does a $ref to a component whose $ref into the target is still to
       // be cut, as C's is once its other keywords are converted.
       const r = '#/components/schemas/'
@@ -1072,7 +1072,7 @@ describe('downgradeSchemaV31ToV30', () => {
       const lost = { type: 'object' as const, propertyNames: { pattern: '^a' } }
       const Node = { properties: { a: { oneOf: [lost, {}], not: ref('Node') } } }
       expect(convert({ components: { schemas: { Node } } }).components?.schemas).toEqual({
-        Node: { properties: { a: { anyOf: [{ type: 'object' }, {}] } } },
+        Node: { properties: { a: { anyOf: [{ type: 'object' }, { description: '' }, onlyNull] } } },
       })
     })
 
