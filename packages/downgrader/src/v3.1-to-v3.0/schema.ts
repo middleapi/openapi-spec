@@ -57,6 +57,7 @@ import {
   getAnnotatedRef,
   isBareRef,
   isInlined,
+  isOfOtherType,
   isTaggedRef,
   keepsDiscriminator,
   wholeOf,
@@ -224,7 +225,7 @@ function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
     }
     refTargets.add(target)
     const out = { $ref: ref }
-    return losesInTarget(ref, target, ctx) ? loosened(out) : out
+    return losesInTarget(ref, target, ctx) || isOfOtherType(holder, ctx) ? loosened(out) : out
   }
   const out = inline(ref, ctx, convertSchema)
   if (out === DROP) {
@@ -237,7 +238,7 @@ function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
     cutHolders.add(holder)
     return loosened({})
   }
-  return out
+  return isOfOtherType(holder, ctx) ? loosened(out as object) : out
 }
 
 // 3.0 `items` applies one schema to every item, so a tuple becomes an array

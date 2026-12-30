@@ -622,7 +622,6 @@ describe('downgradeSchemaV31ToV30', () => {
                 user: { type: 'object', $ref: user },
                 owner: { type: 'object', $ref: user, description: 'The owner' },
                 role: { type: 'string', $ref: role, default: 'user' },
-                other: { type: 'string', $ref: user },
                 more: { type: 'object', $ref: user, minProperties: 1 },
               },
             },
@@ -635,7 +634,6 @@ describe('downgradeSchemaV31ToV30', () => {
           user: { $ref: user },
           owner: { description: 'The owner', allOf: [{ $ref: user }] },
           role: { default: 'user', allOf: [{ $ref: role }] },
-          other: { type: 'string', allOf: [{ $ref: user }] },
           more: { type: 'object', minProperties: 1, allOf: [{ $ref: user }] },
         },
       })
@@ -679,7 +677,6 @@ describe('downgradeSchemaV31ToV30', () => {
                 // A `type` the target holds too, as OpenAI and the NPP API write.
                 typed: { ...ref('Identification'), type: 'object', title: 'Typed' },
                 nullable: { ...ref('Identification'), type: ['object', 'null'] },
-                other: { ...ref('Identification'), type: 'string' },
                 // A keyword that restricts more keeps the `allOf`.
                 bounded: { ...ref('Identification'), type: 'object', minProperties: 1 },
                 alias: { ...ref('Alias'), type: 'object' },
@@ -703,7 +700,6 @@ describe('downgradeSchemaV31ToV30', () => {
           identification: ref('Identification'),
           typed: ref('Identification'),
           nullable: { type: 'object', nullable: true, allOf: [ref('Identification')] },
-          other: { type: 'string', allOf: [ref('Identification')] },
           bounded: { type: 'object', minProperties: 1, allOf: [ref('Identification')] },
           alias: { type: 'object', allOf: [ref('Alias')] },
           nullableTarget: { type: 'object', allOf: [ref('Nullable')] },
@@ -1982,6 +1978,44 @@ describe('downgradeSchemaV31ToV30', () => {
       Dogs: { type: 'array', items: { $ref: '#/components/schemas/Dog' } },
       Untyped: { properties: { id: {} } },
       Any: { type: 'array', allOf: [{ $ref: '#/components/schemas/Untyped' }], items: {} },
+    })
+  })
+
+  it('drops a type beside a $ref to another type, where Kiota stops', () => {
+    const Names: OpenAPIV3_1.SchemaObject = { type: 'array', items: { type: 'string' } }
+    const Size: OpenAPIV3_1.SchemaObject = { type: 'number' }
+    const Pet: OpenAPIV3_1.SchemaObject = { type: 'object', $defs: { names: Names } }
+    const names = { $ref: '#/components/schemas/Names' }
+    const size = { $ref: '#/components/schemas/Size' }
+    const spec = convert({
+      components: {
+        schemas: {
+          Names,
+          Size,
+          Pet,
+          List: { type: 'object', ...names },
+          Lists: { type: 'array', items: { type: 'object', ...names } },
+          Described: { type: 'string', description: 'Names', ...names },
+          Inlined: { type: 'object', $ref: '#/components/schemas/Pet/$defs/names' },
+          // Both branches match a list of strings now.
+          Either: { oneOf: [{ type: 'object', ...names }, Names] },
+          // These match something, or say more than a type.
+          Integer: { type: 'integer', ...size },
+          Byte: { type: 'string', format: 'byte', ...size },
+        },
+      },
+    })
+    expect(spec.components?.schemas).toEqual({
+      Names,
+      Size,
+      Pet: { type: 'object' },
+      List: names,
+      Lists: { type: 'array', items: names },
+      Described: { ...Names, description: 'Names' },
+      Inlined: Names,
+      Either: { anyOf: [names, Names] },
+      Integer: { type: 'integer', allOf: [size] },
+      Byte: { type: 'string', format: 'byte', allOf: [size] },
     })
   })
 

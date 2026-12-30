@@ -2,7 +2,14 @@
 
 import type { Context } from '../shared'
 import { getRef, isRecord, resolvePointer } from '../shared'
-import { becomesExtension, hasOnly, IDENTIFIER_KEYWORDS, isAnnotation, jsonKey } from './keywords'
+import {
+  becomesExtension,
+  hasOnly,
+  IDENTIFIER_KEYWORDS,
+  isAnnotation,
+  jsonKey,
+  singleType,
+} from './keywords'
 import { nullPair } from './nulls'
 import { anchored, state } from './state'
 
@@ -114,14 +121,35 @@ export function keepsDiscriminator(schema: Record<string, unknown>, ctx: Context
 // beside a single `type`, as aide writes it; or a keyword that the target holds
 // too, such as the `type` that Better Auth and OpenAI write, or all of them, as
 // Zod writes for a named schema described twice, unless a 3.0-style `nullable`
-// lets the target take null in 3.0.
+// lets the target take null in 3.0. So is a `type` that the target rules out.
 function isRemovedBesideRef(value: Record<string, unknown>, key: string, ctx: Context): boolean {
   return (
     IDENTIFIER_KEYWORDS.has(key) ||
     key === 'discriminator' ||
     (key === 'nullable' && value.type === undefined) ||
+    (key === 'type' && isOfOtherType(value, ctx)) ||
     (!isAnnotation(key) && repeatsTarget(value, key, ctx))
   )
+}
+
+// Whether the `type` beside a `$ref` is not the target's, as Uber Eats writes
+// `type: "object"` beside one to a list. Nothing matches both, and tools read the
+// target. One of `"array"` makes a list of it.
+export function isOfOtherType(value: unknown, ctx: Context): boolean {
+  const { $ref, type } = value as Record<string, unknown>
+  const target = typeof type === 'string' ? resolvePointer($ref as string, ctx) : undefined
+  const other = isRecord(target) ? singleType(target.type) : undefined
+  return (
+    other !== undefined &&
+    type !== other &&
+    type !== 'array' &&
+    type !== 'null' &&
+    !(isNumeric(type) && isNumeric(other))
+  )
+}
+
+function isNumeric(type: unknown): boolean {
+  return type === 'number' || type === 'integer'
 }
 
 // Keywords that reject more without the others beside them, as
