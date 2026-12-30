@@ -33,6 +33,8 @@ We wrote 95 random oRPC operations with Zod, Valibot and ArkType, generated a cl
 
 For `rust`, we added the `chrono` crate that it leaves out. The schemas are more complex than those of most APIs, so expect fewer failures in yours. A client that compiles can still misread a value, so see the entries of your generator too.
 
+We also tried 8,836 public documents of up to 400 KB. NSwag's client compiles for 7,650 of them from 3.0 and 7,300 from 3.1, that of oapi-codegen for 7,283 and 7,112, and that of Kiota, for the 8,729 of up to 300 KB, for 8,343 and 8,241. Nearly all of the others fail from both, often for names that clash or for mistakes in the document.
+
 ### Tools that read the null branch as a boolean
 
 In these, a nullable `$ref` or union also takes any boolean:
@@ -125,9 +127,11 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Reads an array of `format: byte` strings, such as `z.array(z.base64())`, as one byte array in TypeScript, and throws on it in C#.
 - Reads an object in a `oneOf` as nothing unless a `discriminator` names it, so C#, Java and Python lose the object of `z.union([z.object({ a: z.string() }), z.string()])`. C# also throws when it writes such an object back. TypeScript reads it, and from 3.1 all do. Writing that `oneOf` as an `anyOf` helps, but OpenAPI Generator's TypeScript, Rust and Swift clients need the `oneOf`.
 - Reads a nullable enum of numbers or booleans, such as `z.literal([1, 2]).nullable()`, as one of strings, so the C# client throws on `1`. From 3.1 it reads the number.
-- Stops at a whole body or response that is a list of an inline union, such as `z.array(z.union([z.number(), z.string()]))`, when the path ends with a slash. From 3.1 it reads only the first type. An `id` on the union helps.
+- Stops at a whole body or response that is a list of an inline union, such as `z.array(z.union([z.number(), z.string()]))`, when the path ends with a slash. From 3.1 it reads only the first type. An `id` on the union helps. It also stops there at a named list of inline objects in a property, from 3.1 too, and at a described one as the whole body or response. An `id` on the item helps.
 - The TypeScript generator stops at a union with a `$ref` to an enum, from 3.1 too. The C# client throws on the number of a union of such a `$ref` and a number, but not from 3.1.
 - Its C# client does not compile a `default` on a `format: duration`, such as Pydantic's `timedelta`, or beside no `type`, from 3.1 too. Nor does it compile one on a `format: byte`, such as `z.base64().default("YQ==")`, which it does from 3.1.
+- Stops at an `allOf` of a `$ref` to an object without properties and one inline object with some, such as a named `z.record(z.string(), z.unknown())` with `.and(z.object({ a: z.string() }))`, from 3.1 too. An `id` on both or on neither helps.
+- Its C# client often does not compile a component that only describes another one, such as `Pet.meta({ id: "Cat", description: "A cat" })`, when the document uses `Cat` before `Pet`. From 3.1 it does.
 
 ### Kubb
 
@@ -195,6 +199,7 @@ Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 - Fails on `default: null` for a nullable object, such as `z.record(z.string(), z.string()).nullable().default(null)`, or a nullable `$ref`, as Pydantic writes `Optional[User] = None` outside FastAPI, which leaves the default out. From 3.1 it reads one. `ignore_not_implemented` keeps the type and skips only the default.
 - Fails on an `anyOf` with two branches of the same type, such as `z.union([Cat, Dog])` or `z.url().or(z.literal(""))`, from 3.1 too. It reads the `oneOf` of a `z.discriminatedUnion()`.
 - Stops at a `oneOf` that holds itself, such as a recursive `z.discriminatedUnion()` or `z.xor()`, from 3.1 too, also with `ignore_not_implemented`. An `id` on every branch helps.
+- Stops at an integer with the largest 64-bit number as its limit, 9223372036854775807, since JavaScript rounds it up when it reads the document. `format: int64` without the limit says the same.
 - Fails on a string with several patterns, such as `z.string().startsWith("a").endsWith("z")`, from 3.1 too, also with `ignore_not_implemented`. One pattern that checks all of them works.
 - In 3.1, it fails on a `type` list with two types besides `"null"`.
 - Fails on a parameter or form field that is a nullable array, and on a parameter or URL-encoded form field that is a nullable `$ref` to an array or object. From 3.1 it reads them.
