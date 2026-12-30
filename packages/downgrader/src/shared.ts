@@ -119,6 +119,12 @@ function copy(value: unknown, copies: Map<object, unknown>): unknown {
   return out
 }
 
+// Another key with null, such as an empty one in YAML, says nothing, but validators and
+// ogen stop there. A `schema` of null becomes `{}`.
+function holdsNull(key: string): boolean {
+  return /^(?:x-.*|const|default|example|schema|value)$/.test(key)
+}
+
 /**
  * Converts the object `value` key by key: a key listed in `fields` goes
  * through its converter or is dropped, and any other key is copied. `finish`
@@ -155,7 +161,7 @@ export function convertObject(
       continue
     }
     const item = value[key]
-    if (item === undefined) {
+    if (item === undefined || (item === null && !holdsNull(key))) {
       continue
     }
     const field = fields.get(key)

@@ -325,6 +325,32 @@ describe('unusual input', () => {
     expect(out).toEqual({ openapi: '3.0.4', info, ...doc({}, {}, {}, 'anyOf') })
   })
 
+  it('leaves out a key with null that may not be null, where validators and ogen stop', () => {
+    const doc = (nothing: object) => ({
+      'x-logo': null,
+      'paths': {
+        '/a': {
+          ...nothing,
+          get: {
+            ...nothing,
+            parameters: [
+              { name: 'a', in: 'query', schema: { type: 'string', nullable: true, default: null } },
+            ],
+            responses: { 200: { ...nothing, description: 'OK' } },
+          },
+        },
+      },
+      'components': {
+        ...nothing,
+        schemas: { User: { ...nothing, 'type': 'object', 'example': null, 'x-id': null } },
+        examples: { None: { value: null } },
+      },
+    })
+    const nothing = { description: null, properties: null, tags: null, headers: null }
+    const out = downgradeSpecV31ToV30({ openapi: '3.1.2', info, ...doc(nothing) } as any)
+    expect(out).toEqual({ openapi: '3.0.4', info, ...doc({}) })
+  })
+
   it('tolerates malformed input without throwing', () => {
     const doc = {
       'openapi': '3.1.2',
@@ -366,7 +392,7 @@ describe('unusual input', () => {
       V: {},
       W: { oneOf: [{ type: 'string', allOf: 'x' }, onlyNull] },
       N: { anyOf: [{}, { type: 'string', enum: ['a', 'b'] }] },
-      O: { anyOf: null, oneOf: [{ anyOf: [{ type: 'string' }, {}] }, onlyNull] },
+      O: { oneOf: [{ anyOf: [{ type: 'string' }, {}] }, onlyNull] },
       T: {},
       P: { anyOf: [{ $ref: '#/x-none/a' }, onlyNull] },
       L: { anyOf: [{}, { type: 'array', items: {} }] },
