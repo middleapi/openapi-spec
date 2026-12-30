@@ -495,7 +495,8 @@ function toParams<T>(
   let params: Record<string, string> = {}
 
   for (const { name, index, catchAll, inherited, before, after } of route.params!) {
-    let value = segments.at(index)!
+    // Not `segments.at`, which Bun compiles in an app's first request.
+    let value = segments[index < 0 ? index + segments.length : index]!
 
     if (catchAll) {
       const last = segments.length - (route as CatchAll<T>).patterns.length
