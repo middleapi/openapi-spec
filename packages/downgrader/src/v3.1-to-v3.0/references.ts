@@ -23,18 +23,14 @@ export function isInlined(ref: string, ctx: Context): boolean {
   const target = resolvePointer(ref, ctx)
   return (
     target !== undefined &&
-    !(
-      KEEPS_PLACE.test(ref) &&
-      !movedRefs.has(ref) &&
-      (ctx.inlining.has(target) || holds(target, (part) => getRef(part) === ref))
-    )
+    !(KEEPS_PLACE.test(ref) && !movedRefs.has(ref) && holds(target, (part) => getRef(part) === ref))
   )
 }
 
 // A schema component, the `schema` of a body or parameter, or the root of a schema, or
 // a property in one of these.
 const KEEPS_PLACE =
-  /^#(?:\/components\/schemas\/[^/]+|\/(?:paths|components\/(?!schemas\/|pathItems\/|x-)[^/]+)\/.+\/schema)?(?:\/properties\/[^/%]+)*$/
+  /^#(?:\/components\/schemas\/[^/]+|\/(?:paths|components\/(?!schemas\/|pathItems\/|x-)[^/]+)\/.+\/schema)?(?:\/properties\/[^/]+)*$/
 
 // Whether a discriminator still picks a branch in 3.0. Beside none of `oneOf`,
 // `anyOf` and `allOf`, it does nothing, as Pydantic writes one beside the `$ref`

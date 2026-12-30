@@ -1756,6 +1756,19 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('forgets which properties moved in another document', () => {
+    const node = (next: OpenAPIV3_1.SchemaObject): OpenAPIV3_1.SchemaObject => ({
+      type: 'object',
+      properties: { next: { type: 'object', properties: { next } } },
+    })
+    const tree = node({ $ref: '#/components/schemas/Tree/properties/next' })
+    const moved = Object.assign({}, tree, { type: ['object', 'string'] })
+    convert({ components: { schemas: { Tree: moved } } })
+    expect(convert({ components: { schemas: { Tree: tree } } }).components?.schemas).toEqual({
+      Tree: tree,
+    })
+  })
+
   it('leaves no $ref into a component path item, which 3.0 lacks', () => {
     const at = 'post/requestBody/content/application~1json/schema'
     const body = (next: OpenAPIV3_1.SchemaObject): OpenAPIV3_1.OperationObject => ({

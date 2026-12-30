@@ -224,7 +224,7 @@ function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
       pointRefs()
     }
     refTargets.add(target)
-    if (target !== undefined && ref.includes('/properties/')) {
+    if (ref.includes('/properties/')) {
       partRefs.add(ref)
     }
     const out = { $ref: ref }
