@@ -90,7 +90,9 @@ export function dropBranches(
   ctx: Context,
 ): boolean {
   const branches =
-    key === 'anyOf' ? joinUnions(out, ctx) : joinNested(out, out.oneOf as unknown[], key, ctx)
+    key === 'anyOf'
+      ? joinUnions(out, ctx)
+      : joinNested(out, out.oneOf as Record<string, unknown>[], key, ctx)
   const plainTypes = new Set<unknown>()
   for (const branch of key === 'anyOf' ? branches : []) {
     const type = (branch as Unchecked)?.type
@@ -169,7 +171,7 @@ function isCovered(branch: unknown, plainTypes: Set<unknown>): boolean {
 function distinct(branches: unknown[]): unknown[] {
   const seen = new Set<unknown>()
   return branches.filter((branch) => {
-    const keys = isRecord(branch) ? Object.keys(branch).join() : ''
+    const keys = Object.keys(branch as object).join()
     const key = keys === 'type' || keys === '$ref' ? JSON.stringify(branch) : branch
     return seen.size < seen.add(key).size
   })
@@ -189,7 +191,7 @@ function bareRef(branch: unknown): unknown {
 // branch, as Zod writes a nullable member. A union beside only null is left to
 // `mergeNullable` and `joinNullable`.
 function joinUnions(out: Record<string, unknown>, ctx: Context): unknown[] {
-  const branches = out.anyOf as unknown[]
+  const branches = out.anyOf as Record<string, unknown>[]
   if (branches.filter((branch) => !isNullBranch(branch, out)).length < 2) {
     return branches
   }
@@ -212,15 +214,12 @@ function joinUnions(out: Record<string, unknown>, ctx: Context): unknown[] {
 // Going no deeper ends at an input object that holds itself.
 function joinNested(
   out: Record<string, unknown>,
-  branches: unknown[],
+  branches: Record<string, unknown>[],
   outer: 'anyOf' | 'oneOf',
   ctx: Context,
   isInner = false,
 ): unknown[] {
   return branches.flatMap((branch) => {
-    if (!isRecord(branch)) {
-      return [branch]
-    }
     const key = outer === 'anyOf' && branch.anyOf !== undefined ? outer : 'oneOf'
     const inner = branch[key]
     return Array.isArray(inner) &&
@@ -244,10 +243,7 @@ export function mergeNullable(
   isTarget: boolean,
 ): void {
   const branches = out[key] as unknown[]
-  const other = unwrapAllOf(branches[0], out)
-  if (!isRecord(other)) {
-    return
-  }
+  const other = unwrapAllOf(branches[0], out) as Record<string, unknown>
   branches[0] = other
   // A branch that accepts every value, as Zod writes for a nullable unknown and
   // Pydantic for `Optional[Any]`, makes the `anyOf` accept every value too.

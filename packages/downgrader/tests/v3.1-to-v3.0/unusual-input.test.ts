@@ -301,6 +301,30 @@ describe('unusual input', () => {
     expect(schemas({ type: ['string', 'null'], enum: undefined }, nullable)?.Owner).toEqual(ref)
   })
 
+  it('writes an empty schema for a value that is none, where Kiota, NSwag and oapi-codegen stop', () => {
+    const content = (schema: unknown) => ({ 'application/json': { schema } })
+    const doc = (none: unknown, text: unknown, list: unknown, oneOf: string) => ({
+      paths: {
+        '/a': { get: { responses: { 200: { description: 'OK', content: content(none) } } } },
+      },
+      components: {
+        schemas: {
+          Empty: none,
+          User: { type: 'object', properties: { id: none, name: text, tags: list } },
+          List: { type: 'array', items: none },
+          // Every value matches the first branch now.
+          Either: { [oneOf]: [text, { type: 'string' }] },
+        },
+      },
+    })
+    const out = downgradeSpecV31ToV30({
+      openapi: '3.1.2',
+      info,
+      ...doc(null, 'string', ['a'], 'oneOf'),
+    } as any)
+    expect(out).toEqual({ openapi: '3.0.4', info, ...doc({}, {}, {}, 'anyOf') })
+  })
+
   it('tolerates malformed input without throwing', () => {
     const doc = {
       'openapi': '3.1.2',
@@ -338,14 +362,14 @@ describe('unusual input', () => {
     expect(out.components?.schemas).toEqual({
       S: { properties: 'none', allOf: {}, example: { a: 1 } },
       R: {},
-      U: { anyOf: [1, 2] },
-      V: { anyOf: [1, onlyNull] },
+      U: {},
+      V: {},
       W: { oneOf: [{ type: 'string', allOf: 'x' }, onlyNull] },
-      N: { anyOf: [null, { type: 'string', enum: ['a', 'b'] }] },
+      N: { anyOf: [{}, { type: 'string', enum: ['a', 'b'] }] },
       O: { anyOf: null, oneOf: [{ anyOf: [{ type: 'string' }, {}] }, onlyNull] },
       T: {},
       P: { anyOf: [{ $ref: '#/x-none/a' }, onlyNull] },
-      L: { anyOf: [null, { type: 'array', items: {} }] },
+      L: { anyOf: [{}, { type: 'array', items: {} }] },
     })
     expect(out.components?.requestBodies).toEqual({
       B: { content: { 'text/plain': null } },

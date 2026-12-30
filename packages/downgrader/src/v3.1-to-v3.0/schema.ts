@@ -904,18 +904,20 @@ function isListOrMap(schema: unknown): boolean {
 }
 
 export function convertSchema(value: unknown, ctx: Context): unknown {
-  if (typeof value === 'boolean') {
-    return value ? {} : { not: {} }
+  if (!isRecord(value)) {
+    if (typeof value === 'boolean') {
+      return value ? {} : { not: {} }
+    }
+    // Some documents hold null, a text or a list in place of a schema, such as an
+    // empty key in YAML. Kiota, NSwag and oapi-codegen stop there.
+    return loosened({})
   }
   const pair = nullPair(value)
   if (pair !== undefined) {
     return loosened(convertObject(pair, ctx, SCHEMA_FIELDS, finishSchema) as object)
   }
   const ref = getRef(value)
-  if (
-    ref !== undefined &&
-    (isBareRef(value as Record<string, unknown>, ctx) || isTaggedRef(value, ctx))
-  ) {
+  if (ref !== undefined && (isBareRef(value, ctx) || isTaggedRef(value, ctx))) {
     return convertSchemaRef(ref, ctx, value)
   }
   return convertObject(value, ctx, SCHEMA_FIELDS, finishSchema, revisitSchema)
