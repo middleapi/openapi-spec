@@ -3,8 +3,10 @@
 import { clone, find, isRecord } from '../shared'
 import { state } from './state'
 
+// A `$ref` is a URI, which allows no `{`, as in a path with a param, and reads a `%`.
 function pointTo(pointer: string, key: string): string {
-  return `${pointer}/${key.replaceAll('~', '~0').replaceAll('/', '~1')}`
+  const token = key.replace(/[%{}]/g, encodeURIComponent)
+  return `${pointer}/${token.replaceAll('~', '~0').replaceAll('/', '~1')}`
 }
 
 function idPointers(schemas: unknown, pointer: string): [id: unknown, pointer: string][] {
