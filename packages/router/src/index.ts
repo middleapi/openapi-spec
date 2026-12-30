@@ -62,8 +62,11 @@ interface Node<T> {
   literals: string[] | undefined
   /** The literal children, in the order of `literals`. */
   literalNodes: Node<T>[] | undefined
-  /** The children for params, each with its param, those with more text around it first. */
-  params: (RouteParam & Node<T>)[] | undefined
+  /**
+   * The children for params, those with more text around them first. A child is
+   * apart from its param, as engines read nodes faster if all have the same fields.
+   */
+  params: (RouteParam & { readonly node: Node<T> })[] | undefined
   /** The routes whose catch-all param starts here, most specific first. */
   catchAlls: CatchAll<T>[] | undefined
   route: Route<T> | undefined
@@ -298,7 +301,7 @@ function expand<T>(node: Node<T>, index: number): void {
         child = nodes[at]!
       } else if (!segment.catchAll) {
         // A catch-all param leads to no child.
-        child = insert((node.params ??= []), { ...EMPTY_NODE, ...segment })
+        child = insert((node.params ??= []), { ...segment, node: { ...EMPTY_NODE } }).node
       }
     }
 
@@ -445,7 +448,7 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
   }
 
   for (const param of node.params ?? NONE) {
-    const found = matchesPattern(param, segment) && find(param, segments, index + 1)
+    const found = matchesPattern(param, segment) && find(param.node, segments, index + 1)
     if (found) {
       return found
     }
