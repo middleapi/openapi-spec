@@ -105,6 +105,9 @@ const EMPTY_NODE: Readonly<Node<never>> = {
   pending: undefined,
 }
 
+/** Stands in for a list that a node lacks. A new list each time is slower on Bun. */
+const NONE: readonly never[] = []
+
 /**
  * Matches request paths against OpenAPI path templates, the way oRPC routes
  * them:
@@ -441,14 +444,14 @@ function find<T>(node: Node<T>, segments: readonly string[], index: number): Rou
     return route
   }
 
-  for (const param of node.params ?? []) {
+  for (const param of node.params ?? NONE) {
     const found = matchesPattern(param, segment) && find(param, segments, index + 1)
     if (found) {
       return found
     }
   }
 
-  for (const catchAll of node.catchAlls ?? []) {
+  for (const catchAll of node.catchAlls ?? NONE) {
     if (matchesCatchAll(catchAll, segments, index)) {
       return catchAll
     }
