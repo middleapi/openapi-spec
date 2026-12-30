@@ -1756,6 +1756,25 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('leaves no $ref into a component path item, which 3.0 lacks', () => {
+    const at = 'post/requestBody/content/application~1json/schema'
+    const body = (next: OpenAPIV3_1.SchemaObject): OpenAPIV3_1.OperationObject => ({
+      requestBody: {
+        content: { 'application/json': { schema: { type: 'object', properties: { next } } } },
+      },
+      responses: { 200: { description: 'OK' } },
+    })
+    const out = convert({
+      paths: { '/a': { $ref: '#/components/pathItems/A' } },
+      components: {
+        pathItems: { A: { post: body({ $ref: `#/components/pathItems/A/${at}` }) } },
+      },
+    })
+    expect(out.paths['/a']).toEqual({
+      post: body({ type: 'object', properties: { next: {} } }),
+    })
+  })
+
   it('replaces a $ref into items or additionalProperties with its target', () => {
     // The conversion can put other schemas there: the items built from every
     // item schema, none for a closed tuple, and true. Any such $ref is
