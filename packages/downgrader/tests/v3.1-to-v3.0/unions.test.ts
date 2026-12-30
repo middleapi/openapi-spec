@@ -1069,6 +1069,14 @@ describe('downgradeSchemaV31ToV30', () => {
       properties: { c: text },
       additionalProperties: false,
     })
+    // An `allOf` whose members all go.
+    expect(
+      downgradeSchemaV31ToV30({ ...closed, allOf: [name], oneOf: [c, { not: requires('c') }] }),
+    ).toEqual({
+      type: 'object',
+      properties: { name: text, c: text },
+      additionalProperties: false,
+    })
     // Not where a part could take other properties, or tells something else about one.
     const others: OpenAPIV3_1.SchemaObject[] = [
       true,

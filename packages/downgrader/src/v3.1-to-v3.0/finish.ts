@@ -398,8 +398,7 @@ function negateRequired(schema: Record<string, unknown>): void {
       }
     }
     // `takeProperties` gives the object what a member of only `properties` says.
-    // `joinChecks` drops an empty list.
-    schema.allOf = schema.allOf.filter(
+    const allOf = schema.allOf.filter(
       (member) =>
         !isMoved(member) &&
         !(
@@ -408,6 +407,11 @@ function negateRequired(schema: Record<string, unknown>): void {
           repeatsProperties(schema.properties, member.properties)
         ),
     )
+    if (allOf.length > 0) {
+      schema.allOf = allOf
+    } else {
+      delete schema.allOf
+    }
   }
   if (all.length > 0) {
     const not = all.length === 1 ? all[0] : { not: { allOf: all.map((one) => ({ not: one })) } }
