@@ -215,6 +215,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 #### `go`
 
 - Does not compile a `default` on a date-time, such as `z.iso.datetime().default("2025-01-01T00:00:00Z")`, or on an object with properties, from 3.1 too. `z.record(z.enum(["a"]), z.string()).default({})` becomes such an object only in 3.0. Nor does it on a nullable enum, date-time or object, such as `z.enum(["a"]).nullable().default("a")`. Written as an `anyOf` with null, as Zod and Pydantic do, these compile from 3.1. An `id` on the enum helps, or `--inline-schema-options RESOLVE_INLINE_ENUMS=true`.
+- Does not compile a `default` on a union, such as `z.union([z.string(), z.array(z.string())]).default([])`, unless it is a string in a property, from 3.1 too. In a parameter it compiles no `default` on a map or on any value either.
 - Does not compile `default: null` on an inline union, such as `z.union([z.string(), z.int()]).nullable().default(null)` or Pydantic's `str | int | None = None` outside FastAPI, which leaves the default out. From 3.1 it does.
 - Does not compile a nullable file or a union with a file, such as `z.file().nullable()` or `z.union([z.file(), z.url()])`. From 3.1 it does, but the file is a string. `z.file().optional()` compiles.
 - Does not compile a union with a list or map of nullable strings, numbers, booleans or enums, such as `z.union([z.string(), z.array(z.string().nullable())])`, from 3.1 too.
