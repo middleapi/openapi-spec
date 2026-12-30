@@ -275,6 +275,11 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - Rejects every value of an enum of numbers, which `z.literal(5)` becomes too. In 3.1 it does so for one with `type: "integer"`, and does not compile Zod's literal.
 - Throws on every value of an object with a file, as Pydantic's `bytes` becomes, in a JSON body, from 3.1 too.
 
+#### `perl`
+
+- Reads each value of a union with no object as `{}`, such as `"a"` for `z.union([z.string(), z.number()])`, and throws on an any value such as `z.unknown()`, from 3.1 too.
+- Reads only from 3.1 an enum of strings and numbers, such as `z.literal(["a", 1])`, and an array of a nullable union with a `discriminator`, such as `z.array(Pet.nullable())`.
+
 #### `php`
 
 - `php-nextgen` reads most of what `php` loses, such as `z.union([z.string(), z.number()])`, `z.tuple([z.string(), z.number()])` and `z.literal(["a", 1])`. It writes a file that PHP cannot parse for a form field that is a nullable map, such as `z.record(z.string(), z.string()).nullable()`, from 3.1 too, and for a whole body that is a union of only strings or only numbers, from 3.0 only.
@@ -311,7 +316,15 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - Rejects every value of a component that is an enum of strings and numbers, such as a named `z.literal(["a", 1])`. From 3.1 it reads the strings, and inline it reads both. A `oneOf` would help, but NSwag does not compile one of only enums.
 - Rejects null in an array or map, such as `z.array(z.string().nullable())`, from 3.1 too, and in a tuple with a nullable member, which it reads from 3.1.
 - Rejects every value in an array of a nullable named tagged union, such as `z.array(Pet.nullable())`, where `Pet` is a named `z.discriminatedUnion()`. From 3.1 it rejects only the null.
+- Does not compile an object, map, union or any value in a multipart form, such as `z.object({ file: z.file(), user: User })`, or an array of anything but strings in a header, from 3.1 too. From 3.0 this also holds for a tuple of several types in a multipart form or query.
 - Throws on null as a whole response, such as `.output(User.nullable())`, from 3.1 too. An object around the value helps, such as `z.object({ user: User.nullable() })`.
+
+#### `rust-axum`
+
+- Does not compile a date with a `pattern`, such as `z.iso.datetime()` or `z.iso.date()`, or a union with a date, from 3.1 too. `--type-mappings DateTime=String,date=String` helps.
+- Does not compile an array or map of a named array of strings, such as `z.array(Tags)`, from 3.1 too. `--generate-alias-as-model` helps, but then an array that holds itself does not compile.
+- Does not compile an object that holds itself in a property or union, such as `{ next: Node.optional() }`, from 3.1 too. In an array or map it works.
+- Rejects null in an array or map, such as `z.array(z.string().nullable())`, from 3.1 too.
 
 #### `rust-server`
 
