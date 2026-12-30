@@ -98,14 +98,24 @@ const SCHEMA_FIELDS = defineFields({
       ? convertPatternProperties(schema.patternProperties, item, ctx)
       : convertAdditional(item, ctx),
   allOf: list(convertSchema),
-  // 3.0 allows no extensions in a discriminator.
-  discriminator: (item) => {
+  // 3.0 allows no extensions in a discriminator. Kiota, NSwag and openapi-typescript
+  // stop at a `mapping` to the plain name of a schema, as the FDX API writes.
+  discriminator: (item, ctx) => {
     const out = clone(item)
     if (isRecord(out)) {
       for (const key of Object.keys(out)) {
         if (key.startsWith('x-')) {
           delete out[key]
         }
+      }
+      if (isRecord(out.mapping)) {
+        out.mapping = Object.fromEntries(
+          Object.entries(out.mapping).map(([tag, name]) => {
+            const ref = `#/components/schemas/${String(name)}`
+            const isName = !String(name).includes('/') && resolvePointer(ref, ctx) !== undefined
+            return [tag, isName ? ref : name]
+          }),
+        )
       }
     }
     return out

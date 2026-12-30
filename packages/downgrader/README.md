@@ -347,6 +347,7 @@ A `$ref` with something beside it:
 Discriminators:
 
 - A `discriminator` without a `mapping` gets one when each branch is a `$ref` to a component that holds the tag to string values of its own, since a tag otherwise names its schema. Where none can be written, as when two branches share a tag, the `discriminator` is removed, unless its tags name their schemas.
+- A `mapping` to the plain name of a schema component, such as `Cat`, becomes one to `#/components/schemas/Cat`, as tools stop at a name.
 - A `discriminator` is removed when its union's `$ref`s are replaced, such as ones into `$defs`, or a branch is not a bare `$ref`, since it picks only among named components. A schema with its own `properties` keeps it for the schemas that extend it. It is also removed beside a `$ref` or a `type` list with no union, where it does nothing.
 
 [js-type]: https://json-schema.org/draft/2020-12/json-schema-validation#name-type
