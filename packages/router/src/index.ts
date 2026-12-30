@@ -174,7 +174,7 @@ export class Router<T> {
       return undefined
     }
 
-    const segments = pathname.includes('%') ? split(pathname).map(decode) : split(pathname)
+    const segments = split(pathname, pathname.includes('%'))
     const found = find(tree, segments, 0)
     return (
       found && { data: found.data, params: found.params && toParams(found, segments, pathname) }
@@ -395,12 +395,12 @@ function matchesPattern(expected: Pattern, segment: string): boolean {
 }
 
 /**
- * Splits a path into segments. A trailing slash adds none, but `/` has one, which
- * is empty.
+ * Splits a path into segments, percent-decoded if it is `encoded`. A trailing
+ * slash adds none, but `/` has one, which is empty.
  * A loop is faster than `path.split('/')`, which V8 makes cheap only for strings
  * it has interned, unlike request paths.
  */
-function split(path: string): string[] {
+function split(path: string, encoded?: boolean): string[] {
   const segments: string[] = []
   let start = 1
   do {
@@ -408,7 +408,7 @@ function split(path: string): string[] {
     const next = path.indexOf('/', start) + 1 || path.length + 1
     // On its own line, as V8 then inlines the `push`.
     const segment = path.slice(start, next - 1)
-    segments.push(segment)
+    segments.push(encoded ? decode(segment) : segment)
     start = next
   } while (start < path.length)
 
