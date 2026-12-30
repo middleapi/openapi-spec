@@ -27,9 +27,9 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Reads the null of a nullable string enum as the string `"null"`, but types it as `null`, so a component that holds one, or refers to one that does, does not compile.
 - Leaves null out of the type of a component that is a nullable object, with the same result.
 
-### clientele 3.0
+### clientele 4.0
 
-- Stops at a component that is a nullable enum. In a map value, it types one as `Any`.
+- Leaves null out of an array of a component that is a nullable enum, such as `z.array(Color)` with a named `z.enum(["a"]).nullable()`, and types a map of a nullable enum as `Any`, both from 3.1 too.
 
 ### Cloudflare Forge 0.5
 
