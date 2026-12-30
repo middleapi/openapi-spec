@@ -6,7 +6,6 @@ import type { Unchecked } from './keywords'
 import {
   CHECKS,
   hasEnum,
-  hasObjectType,
   hasOnly,
   holds,
   isAnnotatedOnly,
@@ -427,7 +426,7 @@ export function describeAny(schema: Record<string, unknown>, ctx: Context): void
     return
   }
   const index = branches.findIndex((branch) => isRecord(branch) && isAnnotatedOnly(branch))
-  if (index !== -1 && branches.some((branch) => hasObjectType(throughRef(branch, ctx)))) {
+  if (index !== -1 && branches.some((branch) => isObject(branch, ctx))) {
     // A copy, since the branch may stand elsewhere too.
     branches[index] = { description: '', ...(branches[index] as object) }
     if (!branches.some((branch) => isNullBranch(branch, schema))) {

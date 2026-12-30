@@ -1710,6 +1710,7 @@ describe('downgradeSchemaV31ToV30', () => {
   it('describes a branch for any value beside an object, as Zod writes z.union([User, z.unknown()])', () => {
     const User = { type: 'object', properties: { id: { type: 'string' } } } as const
     const ref = { $ref: '#/components/schemas/User' }
+    const both = { allOf: [ref, { $ref: '#/components/schemas/Union' }] }
     const open = {}
     const titled = { title: 'Any' }
     const described = { description: 'Any' }
@@ -1722,6 +1723,7 @@ describe('downgradeSchemaV31ToV30', () => {
           // Null would match two branches of a `oneOf`.
           One: { oneOf: [User, open] },
           Described: { anyOf: [described, ref, { type: 'null' }] },
+          Joined: { anyOf: [both, open] },
           // A branch may stand elsewhere too, where it stays as it is.
           Items: { type: 'array', items: open },
           // Beside no object, more clients would lose values than gain some.
@@ -1737,6 +1739,7 @@ describe('downgradeSchemaV31ToV30', () => {
       Titled: { anyOf: [{ title: 'Any', description: '' }, User, onlyNull] },
       One: { oneOf: [User, {}] },
       Described: { anyOf: [described, ref, onlyNull] },
+      Joined: { anyOf: [both, { description: '' }, onlyNull] },
       Items: { type: 'array', items: {} },
       Scalar: { anyOf: [{ type: 'string' }, {}] },
       Named: { anyOf: [{ $ref: '#/components/schemas/Text' }, {}] },
