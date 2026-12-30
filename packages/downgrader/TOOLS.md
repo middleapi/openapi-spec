@@ -263,6 +263,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 
 #### `php`
 
+- `php-nextgen` reads most of what `php` loses, such as `z.union([z.string(), z.number()])`, `z.tuple([z.string(), z.number()])` and `z.literal(["a", 1])`. It writes a file that PHP cannot parse for a form field that is a nullable map, such as `z.record(z.string(), z.string()).nullable()`, from 3.1 too, and for a whole body that is a union of only strings or only numbers, from 3.0 only.
 - Reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one, from 3.1 too, except for a `const` with no `type`, as Valibot writes it.
 - Throws on an array or map of a described `$ref` to an object, enum, integer or boolean, such as `z.array(User.describe("a"))`, from 3.1 only on the map.
 
@@ -280,6 +281,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 
 #### `ruby`
 
+- `ruby-nextgen` reads most of what `ruby` loses, but not a list or map of any value in a union, such as `z.union([z.string(), z.array(z.unknown())])`. It sends an object that allows other keys, such as `z.looseObject({ a: z.string() })`, as `{}` where it is a property of another object, from 3.1 too.
 - Reads null in an array or map of strings, numbers or booleans, such as `z.array(z.string().nullable())`, as `""`, `0` or `false`, from 3.1 too.
 - Throws on an array or map of a named array or map, such as `z.array(Tags)`, where `Tags` is a named array, from 3.1 too.
 - Rejects a whole number in a union with a number, such as `1` for `z.union([z.string(), z.number()])`, and a list or map of any value in a union, such as `z.union([z.string(), z.array(z.unknown())])`, from 3.1 too. But from 3.1 it reads the whole number of Pydantic's `str | int | float`. It also leaves a whole number out of a tuple, such as `z.tuple([z.string(), z.number()])`, but keeps it from 3.1.
