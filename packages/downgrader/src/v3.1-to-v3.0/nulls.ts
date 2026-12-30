@@ -48,7 +48,7 @@ export function follow(value: unknown, ctx: Context): unknown {
     return undefined
   }
   const type = list && isRecord(target) ? singleType(target.type) : undefined
-  return type !== undefined && type !== 'array' ? list : target
+  return (type !== undefined && type !== 'array') || (list && isObject(target, ctx)) ? list : target
 }
 
 // Only null matches it. 3.0 admits null only through `nullable`, which

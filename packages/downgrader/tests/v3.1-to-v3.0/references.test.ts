@@ -1964,6 +1964,8 @@ describe('downgradeSchemaV31ToV30', () => {
           // Both branches match a list of two pets now.
           Either: { oneOf: [{ ...list, minItems: 2 }, pets] },
           Same: { type: 'array', ...pets },
+          Dog: { allOf: [pet, { properties: { bark: {} } }] },
+          Dogs: { type: 'array', $ref: '#/components/schemas/Dog' },
           Untyped: { properties: { id: {} } },
           // It takes a list of anything.
           Any: { type: 'array', $ref: '#/components/schemas/Untyped' },
@@ -1976,6 +1978,8 @@ describe('downgradeSchemaV31ToV30', () => {
       Nullable: { ...list, nullable: true },
       Either: { anyOf: [{ ...list, minItems: 2 }, pets] },
       Same: pets,
+      Dog: { allOf: [pet, { properties: { bark: {} } }] },
+      Dogs: { type: 'array', items: { $ref: '#/components/schemas/Dog' } },
       Untyped: { properties: { id: {} } },
       Any: { type: 'array', allOf: [{ $ref: '#/components/schemas/Untyped' }], items: {} },
     })
