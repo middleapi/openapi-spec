@@ -275,7 +275,7 @@ describe('downgradeSpecV31ToV30', () => {
       paths: {
         '/': {
           post: {
-            requestBody: ref('schemas/Pet'),
+            requestBody: { ...ref('schemas/Pet'), description: 'A pet' },
             responses: { 200: ref('schemas/Pet'), 404: ref('responses/Pet') },
           },
         },
@@ -287,7 +287,7 @@ describe('downgradeSpecV31ToV30', () => {
       },
     })
     expect(out.paths['/']?.post).toStrictEqual({
-      requestBody: json,
+      requestBody: { ...json, description: 'A pet' },
       responses: { 200: json, 404: ref('responses/Pet') },
     })
     expect(out.components).toStrictEqual({

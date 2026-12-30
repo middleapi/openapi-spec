@@ -253,9 +253,11 @@ function partOrRef(convert: Convert): Convert {
   const convertPart = refOr(convert)
   return (value, ctx) => {
     const $ref = getRef(value)
-    return $ref?.startsWith('#/components/schemas/')
-      ? convert({ description: '', content: { 'application/json': { schema: { $ref } } } }, ctx)
-      : convertPart(value, ctx)
+    if (!$ref?.startsWith('#/components/schemas/')) {
+      return convertPart(value, ctx)
+    }
+    const description = (value as Record<string, unknown>).description ?? ''
+    return convert({ description, content: { 'application/json': { schema: { $ref } } } }, ctx)
   }
 }
 
