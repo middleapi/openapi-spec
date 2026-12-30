@@ -288,7 +288,9 @@ function expand<T>(node: Node<T>, index: number): void {
 
     if (text !== previous) {
       previous = text
-      segment = toSegment(text, index)
+      // Most text is a literal without escapes. Reading it here saves an app with
+      // no other text the time to compile `toSegment` and `decode`.
+      segment = text.includes('{') || text.includes('%') ? toSegment(text, index) : text
       if (typeof segment === 'string') {
         const literals = (node.literals ??= [])
         const nodes = (node.literalNodes ??= [])
@@ -373,8 +375,9 @@ function toSegment(text: string, index: number): Pattern {
   }
 
   const name = parts[2]!
-  const before = decode(parts[0]!)
-  const after = decode(parts[3]!)
+  // Most params have no text around them, so an app may never compile `decode`.
+  const before = parts[0]! && decode(parts[0])
+  const after = parts[3]! && decode(parts[3])
   // The number sorts the param with more literal text first, as it always has
   // 10 digits, and JSON keeps one key from being the start of another.
   const key =
