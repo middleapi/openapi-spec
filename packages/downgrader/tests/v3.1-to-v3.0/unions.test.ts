@@ -1041,6 +1041,59 @@ describe('downgradeSchemaV31ToV30', () => {
     }
   })
 
+  it('writes an object that `unevaluatedProperties: false` closes as one closed object', () => {
+    const text: OpenAPIV3_1.SchemaObject = { type: 'string' }
+    const branch = (name: string): OpenAPIV3_1.SchemaObject => ({
+      type: 'object',
+      title: name,
+      properties: { [name]: text },
+      required: [name],
+    })
+    const requires = (name: string): OpenAPIV3_1.SchemaObject => ({ required: [name] })
+    const [a, b, c] = [branch('a'), branch('b'), branch('c')]
+    const noneOfAB = { not: { anyOf: [requires('a'), requires('b')] } }
+    const closed = { type: 'object', unevaluatedProperties: false } as const
+    const name = { properties: { name: text } }
+    // As protoc-gen-connect-openapi writes messages with a `oneof`.
+    expect(
+      downgradeSchemaV31ToV30({ ...closed, allOf: [name, { oneOf: [a, b, noneOfAB] }] }),
+    ).toEqual({
+      type: 'object',
+      properties: { name: text, a: text, b: text },
+      additionalProperties: false,
+      not: { required: ['a', 'b'] },
+    })
+    // One with a single field.
+    expect(downgradeSchemaV31ToV30({ ...closed, oneOf: [c, { not: requires('c') }] })).toEqual({
+      type: 'object',
+      properties: { c: text },
+      additionalProperties: false,
+    })
+    // Not where a part could take other properties, or tells something else about one.
+    const others: OpenAPIV3_1.SchemaObject[] = [
+      true,
+      { $ref: '#/components/schemas/Other' },
+      { type: 'object', additionalProperties: text },
+      { type: 'object', properties: { a: { type: 'integer' } } },
+    ]
+    for (const other of others) {
+      expect(downgradeSchemaV31ToV30({ ...closed, ...name, anyOf: [a, other] })).not.toHaveProperty(
+        'additionalProperties',
+      )
+    }
+    // A `$ref` into a part still finds it.
+    const Named = { ...closed, allOf: [name, { oneOf: [a, b] }] }
+    const Name = { type: 'array', items: { $ref: '#/components/schemas/Named/allOf/0' } } as const
+    expect(convert({ components: { schemas: { Named, Name } } }).components?.schemas).toMatchObject(
+      {
+        Named: { properties: { name: text, a: text, b: text }, allOf: [name, {}] },
+        Name,
+      },
+    )
+    // A `not` around it rejects no more than before.
+    expect(downgradeSchemaV31ToV30({ not: { ...closed, oneOf: [a, b, noneOfAB] } })).toEqual({})
+  })
+
   it('drops an `anyOf` with a branch that takes every value of the object', () => {
     const properties = { a: { type: 'string' }, b: { type: 'string' } } as const
     const anyOf: OpenAPIV3_1.SchemaObject[] = [
