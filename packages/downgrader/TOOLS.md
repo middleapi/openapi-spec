@@ -1,6 +1,6 @@
 # How tools read the 3.0 output
 
-`downgradeSpecV31ToV30` writes valid 3.0, but some tools misread parts of it. This page lists the cases we know, by tool, with the version we tried. Unless an entry says "3.0 only", the tool reads 3.1 too, without that problem, so give it the 3.1 document if you can.
+`downgradeSpecV31ToV30` writes valid 3.0, but some tools misread parts of it. This page lists the cases we know, by tool, with the version we tried. Unless an entry says "3.0 only", the tool reads 3.1 too, without that problem. [Most code generators still do better with 3.0](#which-document-to-give), but give any other tool the 3.1 document if you can.
 
 Four shapes come up often:
 
@@ -10,6 +10,28 @@ Four shapes come up often:
 - **Exclusive bounds**, such as `z.number().positive()`, become `minimum: 0, exclusiveMinimum: true`, as 3.0 has no numeric `exclusiveMinimum`. Tools that fail on the `true` read `z.int().positive()`, as it becomes `minimum: 1`.
 
 ## Code generators
+
+### Which document to give
+
+We wrote 95 random oRPC operations with Zod, Valibot and ArkType, generated a client for each from both documents, and counted the clients that compile or load:
+
+| Generator                             | From 3.1 | From 3.0 |
+| ------------------------------------- | -------- | -------- |
+| Hey API, openapi-typescript, Orval    | 95       | 95       |
+| Kiota (C#)                            | 95       | 95       |
+| NSwag (C#)                            | 57       | 95       |
+| oapi-codegen (Go)                     | 94       | 94       |
+| ogen (Go)                             | 47       | 80       |
+| OpenAPI Generator, `csharp`           | 62       | 47       |
+| OpenAPI Generator, `go`               | 72       | 91       |
+| OpenAPI Generator, `java`             | 77       | 83       |
+| OpenAPI Generator, `php`              | 95       | 95       |
+| OpenAPI Generator, `python`           | 75       | 95       |
+| OpenAPI Generator, `ruby`             | 93       | 95       |
+| OpenAPI Generator, `rust`             | 78       | 90       |
+| OpenAPI Generator, `typescript-fetch` | 78       | 93       |
+
+For `rust`, we added the `chrono` crate that it leaves out. The schemas are more complex than those of most APIs, so expect fewer failures in yours. A client that compiles can still misread a value, so see the entries of your generator too.
 
 ### Tools that read the null branch as a boolean
 
@@ -405,7 +427,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - `php` and `python` reject null in an array or map of an inline nullable enum, such as `z.array(z.enum(["a"]).nullable())`, from 3.1 too. `--inline-schema-options RESOLVE_INLINE_ENUMS=true` helps with an array in `python`, but not in a document with a schema that is only null.
 - In an object that extends another, clients lose the type of a list or map of a described named one, such as `z.intersection(Base, z.object({ ids: z.array(Id.describe("a")) }))`: `rust` and `java` do not compile one of strings or numbers, and most clients write a named enum there as an object with no fields. From 3.1 `java` compiles, and only maps fail in the others.
 - `go`, `java`, `kotlin`, `csharp` and `rust` do not compile a whole body that is a union of only strings or only numbers, such as `z.union([z.email(), z.literal("")])` or `z.union([z.literal(-1), z.number()])`, and the package of `javascript` does not import. From 3.1 all of them compile or import.
-- `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response, nor an array or map of it, nor an array of it in a query.
+- `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. It also leaves out `uuid` for a UUID there or in an array in a query, from 3.1 too. `go` does not compile a `date-time` as a whole response, nor an array or map of it, nor an array of it in a query.
 
 **A nullable `$ref` to an enum**, as an array item or map value, becomes a class for the `oneOf`. We tried it with a number enum.
 
