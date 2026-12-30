@@ -48,7 +48,7 @@ const MEDIA_TYPE_FIELDS = defineFields({
 })
 
 const REQUEST_BODY_FIELDS = defineFields({
-  content: convertContent,
+  content: (item, ctx) => withSchemas(convertContent(item, ctx)),
 })
 
 const RESPONSE_FIELDS = defineFields({
@@ -212,6 +212,24 @@ function ignoresMediaType(encoding: Record<string, unknown>): boolean {
     encoding.explode !== undefined ||
     encoding.allowReserved !== undefined
   )
+}
+
+// A body with no schema may be anything. OpenAPI Generator's `typescript-fetch` stops
+// at one, and its other clients leave the body out, so it cannot be sent. NSwag does
+// not compile a text of any value.
+function withSchemas(content: unknown): unknown {
+  return isRecord(content)
+    ? Object.fromEntries(
+        Object.entries(content).map(([name, mediaType]) => {
+          const isText = /^text\//i.test(name) && !JSON_MEDIA_TYPE.test(name)
+          const any = isText ? { type: 'string' } : {}
+          return [
+            name,
+            isRecord(mediaType) ? { ...mediaType, schema: mediaType.schema ?? any } : mediaType,
+          ]
+        }),
+      )
+    : content
 }
 
 function convertRequestBody(value: unknown, ctx: Context): unknown {

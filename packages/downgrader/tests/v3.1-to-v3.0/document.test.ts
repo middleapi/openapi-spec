@@ -216,6 +216,32 @@ describe('downgradeSpecV31ToV30', () => {
     )
   })
 
+  it('adds a schema to a request body without one, which OpenAPI Generator cannot send', () => {
+    const convert = (content: object) => {
+      const post = { requestBody: { content }, responses: { 200: { description: 'OK', content } } }
+      return downgradeSpecV31ToV30({ openapi: '3.1.2', info, paths: { '/a': { post } } } as any)
+        .paths['/a']?.post
+    }
+    const example = { a: 1 }
+    const content = {
+      'application/json': { example },
+      'text/plain': {},
+      'text/json': {},
+      'text/csv': { schema: {} },
+    }
+    const post = convert(content)
+    expect(post?.requestBody).toEqual({
+      content: {
+        'application/json': { example, schema: {} },
+        'text/plain': { schema: { type: 'string' } },
+        'text/json': { schema: {} },
+        'text/csv': { schema: {} },
+      },
+    })
+    // A client would read a response that may be empty.
+    expect(post?.responses[200]).toEqual({ description: 'OK', content })
+  })
+
   it('drops a request body whose content is empty, at which OpenAPI Generator stops', () => {
     const post = (requestBody: OpenAPIV3_1.RequestBodyObject) => ({
       '/a': { post: { requestBody, responses } },
@@ -225,7 +251,7 @@ describe('downgradeSpecV31ToV30', () => {
     expect(convertPost({ description: 'None', content: {} })).toEqual({
       '/a': { post: { responses } },
     })
-    const body = { content: { 'text/plain': {} } }
+    const body = { content: { 'text/plain': { schema: {} } } }
     expect(convertPost(body)).toEqual(post(body))
   })
 
