@@ -274,6 +274,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - With `serializationLibrary=jackson`, sends a number as one and reads enums of numbers. But it leaves out the properties that the schema names when it sends an object that allows others, such as a `z.looseObject()`, from 3.1 too. With `gson`, it throws on every such object.
 - Rejects every value of an enum of numbers, which `z.literal(5)` becomes too. In 3.1 it does so for one with `type: "integer"`, and does not compile Zod's literal.
 - Rejects every value in an array or map of a nullable named string, number, enum or array, such as `z.array(Color.nullable())`, and so does `kotlin-spring`. From 3.1 they read them. In an array, a nullable enum with no `id` works.
+- Does not compile an array of numbers with a default, such as `z.array(z.number()).default([1])`, from 3.1 too. `z.number().meta({ format: "double" })` helps.
 - Does not compile an array or map in a header, or an array or map of an enum in a form, such as `z.array(z.enum(["a"]))`, from 3.1 too.
 - Throws on every value of an object with a file, as Pydantic's `bytes` becomes, in a JSON body, from 3.1 too.
 
