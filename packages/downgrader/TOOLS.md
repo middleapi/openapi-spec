@@ -224,6 +224,11 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - Leaves out a required property of any value that is null, such as `z.unknown()`, from 3.1 too. So it does with `z.json()`, which it sends from 3.1.
 - Returns a whole response that is a string, such as oRPC's `.output(z.string())`, as its JSON text with the quotes, and null there as the text `null`, or as `0` for a number, from 3.1 too. An object around the value helps, such as `z.object({ name: z.string().nullable() })`.
 
+#### `go-server`, `go-gin-server` and `go-echo-server`
+
+- Read no value of a union other than of objects, such as `z.union([z.string(), z.number()])`, from 3.1 too, nor of an enum of strings and numbers, such as `z.literal(["a", 1])`. From 3.1 they read the strings of that enum.
+- An array of a nullable union with a `discriminator`, such as Pydantic's `list[Pet | None]`: `go-server` does not compile, from 3.1 too, and the others lose every field of each item, which they read from 3.1. Without the `discriminator`, as oRPC writes it, they read its objects.
+
 #### `java`
 
 - With `native`, compiles neither an array nor a map of a described `$ref` to a named `z.int()`. In 3.1, only the map value fails.
