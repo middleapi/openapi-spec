@@ -181,6 +181,11 @@ Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 
 We tried 7.29. Look for your client below, and under [Several clients](#several-clients).
 
+#### `aspnetcore`
+
+- Rejects every object of a union whose `discriminator` has a `mapping`, from 3.1 too. The downgrader adds one where it is missing. Without the `discriminator`, as oRPC writes a `z.discriminatedUnion()`, it reads the union as one class with the fields of every branch, and so adds `"bark": false` to a cat.
+- Rejects every value of a union other than of objects, such as `z.union([z.string(), z.number()])`, from 3.1 too, and of an enum of strings and numbers, such as `z.literal(["a", 1])`. From 3.1 it reads the strings of that enum, but `1` as `a`.
+
 #### `csharp`
 
 - Does not compile a whole response that is a described or nullable `$ref` to a named array or map, such as `Tags.nullable()`, where `Tags` is a named array, from 3.1 too.
