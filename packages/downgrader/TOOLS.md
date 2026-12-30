@@ -13,22 +13,23 @@ Four shapes come up often:
 
 ### Which document to give
 
-We wrote 105 random oRPC operations with Zod, Valibot and ArkType, generated a client for each from both documents, and counted the clients that compile or load:
+We wrote 95 random oRPC operations with Zod, Valibot and ArkType, generated a client for each from both documents, and counted the clients that compile or load:
 
 | Generator                             | From 3.1 | From 3.0 |
 | ------------------------------------- | -------- | -------- |
-| Kiota (C#)                            | 105      | 105      |
-| NSwag (C#)                            | 63       | 105      |
-| oapi-codegen (Go)                     | 104      | 104      |
-| ogen (Go)                             | 50       | 88       |
-| OpenAPI Generator, `csharp`           | 66       | 52       |
-| OpenAPI Generator, `go`               | 75       | 99       |
-| OpenAPI Generator, `java`             | 85       | 91       |
-| OpenAPI Generator, `php`              | 105      | 105      |
-| OpenAPI Generator, `python`           | 80       | 105      |
-| OpenAPI Generator, `ruby`             | 103      | 105      |
-| OpenAPI Generator, `rust`             | 85       | 99       |
-| OpenAPI Generator, `typescript-fetch` | 84       | 103      |
+| Hey API, openapi-typescript, Orval    | 95       | 95       |
+| Kiota (C#)                            | 95       | 95       |
+| NSwag (C#)                            | 57       | 95       |
+| oapi-codegen (Go)                     | 94       | 94       |
+| ogen (Go)                             | 47       | 80       |
+| OpenAPI Generator, `csharp`           | 62       | 47       |
+| OpenAPI Generator, `go`               | 72       | 91       |
+| OpenAPI Generator, `java`             | 77       | 83       |
+| OpenAPI Generator, `php`              | 95       | 95       |
+| OpenAPI Generator, `python`           | 75       | 95       |
+| OpenAPI Generator, `ruby`             | 93       | 95       |
+| OpenAPI Generator, `rust`             | 78       | 90       |
+| OpenAPI Generator, `typescript-fetch` | 78       | 93       |
 
 For `rust`, we added the `chrono` crate that it leaves out. The schemas are more complex than those of most APIs, so expect fewer failures in yours. A client that compiles can still misread a value, so see the entries of your generator too.
 
@@ -426,7 +427,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - `php` and `python` reject null in an array or map of an inline nullable enum, such as `z.array(z.enum(["a"]).nullable())`, from 3.1 too. `--inline-schema-options RESOLVE_INLINE_ENUMS=true` helps with an array in `python`, but not in a document with a schema that is only null.
 - In an object that extends another, clients lose the type of a list or map of a described named one, such as `z.intersection(Base, z.object({ ids: z.array(Id.describe("a")) }))`: `rust` and `java` do not compile one of strings or numbers, and most clients write a named enum there as an object with no fields. From 3.1 `java` compiles, and only maps fail in the others.
 - `go`, `java`, `kotlin`, `csharp` and `rust` do not compile a whole body that is a union of only strings or only numbers, such as `z.union([z.email(), z.literal("")])` or `z.union([z.literal(-1), z.number()])`, and the package of `javascript` does not import. From 3.1 all of them compile or import.
-- `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. It also leaves out `uuid` for a UUID there or in an array in a query, from 3.1 too. `go` does not compile it as a whole response, nor an array or map of it, nor an array of it in a query.
+- `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. It also leaves out `uuid` for a UUID there or in an array in a query, from 3.1 too. `go` does not compile a `date-time` as a whole response, nor an array or map of it, nor an array of it in a query.
 
 **A nullable `$ref` to an enum**, as an array item or map value, becomes a class for the `oneOf`. We tried it with a number enum.
 
