@@ -247,6 +247,12 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - With `jersey3`, rejects the map in a union with a map of strings, whole numbers, booleans or anything, such as `z.union([z.string(), z.record(z.string(), z.any())])`, which it reads from 3.1.
 - With `native`, does not compile a named string or a record in a query with `style: deepObject`, as oRPC 1.x writes them, from 3.1 too.
 
+#### `javascript`
+
+- Writes no model for an `anyOf`, so it throws on every value of a union whose branches can take the same value, such as `z.url().or(z.literal(""))`, `z.union([Cat, User])` or `z.array(Pet.nullable())`, where `Pet` is a named `z.discriminatedUnion()`. From 3.1, where most unions are an `anyOf`, it also throws on `z.union([z.string(), z.number()])`.
+- Reads no value of a named enum of strings and numbers, such as `z.literal(["a", 1])` with an `id`. From 3.1 it does. Without the `id` it works.
+- Rejects a whole number in a union with a number, such as `1` for `z.union([z.string(), z.number()])`. `z.int()` works.
+
 #### `kotlin`
 
 - Sends a number with no `format`, such as `z.number()`, as a string, which `z.number().meta({ format: "double" })` helps, and it rejects every value of a union, such as `z.union([z.string(), z.number()])`. So it does from 3.1. It also rejects every tuple of several types, which it reads from 3.1. With `serializationLibrary=kotlinx_serialization` and `generateOneOfAnyOfWrappers=true` it reads unions, but then does not compile one with a URL, a UUID or a number with no `format`, nor any `z.looseObject()`.
@@ -361,7 +367,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - `csharp`, `php`, `python`, `rust`, `kotlin` and `dart` fail on an array or map of arrays of an enum, such as `z.record(z.string(), z.array(z.enum(["a"])))`, and `kotlin` and `dart` on a map of an enum. With an `id` on the enum, `csharp`, `php`, `rust` and `kotlin` read it.
 - `php` and `python` reject null in an array or map of an inline nullable enum, such as `z.array(z.enum(["a"]).nullable())`, from 3.1 too. `--inline-schema-options RESOLVE_INLINE_ENUMS=true` helps with an array in `python`, but not in a document with a schema that is only null.
 - In an object that extends another, clients lose the type of a list or map of a described named one, such as `z.intersection(Base, z.object({ ids: z.array(Id.describe("a")) }))`: `rust` and `java` do not compile one of strings or numbers, and most clients write a named enum there as an object with no fields. From 3.1 `java` compiles, and only maps fail in the others.
-- `go`, `java` and `rust` do not compile a whole body that is a union of only strings or only numbers, such as `z.union([z.email(), z.literal("")])` or `z.union([z.literal(-1), z.number()])`. From 3.1 they do.
+- `go`, `java`, `kotlin`, `csharp` and `rust` do not compile a whole body that is a union of only strings or only numbers, such as `z.union([z.email(), z.literal("")])` or `z.union([z.literal(-1), z.number()])`, and the package of `javascript` does not import. From 3.1 all of them compile or import.
 - `rust` leaves `chrono` out of `Cargo.toml` when a `date-time` is in no property, such as in a union or as a whole body. `go` does not compile it as a whole response, nor an array or map of it, nor an array of it in a query.
 
 **A nullable `$ref` to an enum**, as an array item or map value, becomes a class for the `oneOf`. We tried it with a number enum.
