@@ -8,6 +8,7 @@ import {
   IDENTIFIER_KEYWORDS,
   isAnnotation,
   jsonKey,
+  mayApply,
   singleType,
 } from './keywords'
 import { nullPair } from './nulls'
@@ -15,9 +16,11 @@ import { anchored, state } from './state'
 
 // The schemas before each `allOf`, `anyOf` or `oneOf` in the path of a `$ref`.
 export function branchHolders(ref: string, ctx: Context): unknown[] {
-  return Array.from(ref.matchAll(/\/(?:all|any|one)Of\//g), ({ index }) =>
-    resolvePointer(ref.slice(0, index), ctx),
-  )
+  return holdersOf(ref, /\/(?:all|any|one)Of\//g, ctx)
+}
+
+function holdersOf(ref: string, keyword: RegExp, ctx: Context): unknown[] {
+  return Array.from(ref.matchAll(keyword), ({ index }) => resolvePointer(ref.slice(0, index), ctx))
 }
 
 // A `$ref` into a removed part or keyword, or into any `items` or
@@ -70,7 +73,12 @@ function isReplaced(ref: string, ctx: Context): boolean {
       // Empty for most, for which the pattern need not be compiled.
       (keywords !== '' && INTO_REPLACED.test(keywords)) ||
       // Its union or `allOf` moves into a branch.
-      (ref.includes('Of/') && branchHolders(ref, ctx).some((holder) => nullPair(holder)))) &&
+      (ref.includes('Of/') && branchHolders(ref, ctx).some((holder) => nullPair(holder))) ||
+      // They go beside another `type` than `"object"`.
+      (ref.includes('/properties/') &&
+        holdersOf(ref, /\/properties\//g, ctx).some(
+          (holder) => isRecord(holder) && !mayApply('properties', holder),
+        ))) &&
     resolvePointer(ref, ctx) !== undefined
   )
 }

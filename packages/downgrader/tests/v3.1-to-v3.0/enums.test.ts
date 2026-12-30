@@ -612,7 +612,7 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(
       downgradeSchemaV31ToV30({
         type: 'string',
-        properties: { a: {} },
+        minProperties: 1,
         description: 'd',
         anyOf: [
           { const: 'x', description: 'd' },
@@ -621,7 +621,7 @@ describe('downgradeSchemaV31ToV30', () => {
       }),
     ).toEqual({
       type: 'string',
-      properties: { a: {} },
+      minProperties: 1,
       description: 'd',
       enum: ['x', 'y'],
     })

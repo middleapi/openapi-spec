@@ -1790,6 +1790,32 @@ describe('downgradeSchemaV31ToV30', () => {
     ).toEqual({ properties: { a: { additionalProperties: value }, b: value } })
   })
 
+  it('replaces a $ref into properties that go beside another type with its target', () => {
+    const text = { type: 'string', properties: { a: { type: 'integer' } } } as const
+    expect(
+      convert({
+        components: {
+          schemas: {
+            Dropped: { $ref: '#/components/schemas/Text/properties/a' },
+            Kept: { $ref: '#/components/schemas/Pet/properties/name' },
+            Pet: { type: 'object', properties: { name: text } },
+            Text: text,
+          },
+        },
+      }).components?.schemas,
+    ).toEqual({
+      Dropped: { type: 'integer' },
+      Kept: { $ref: '#/components/schemas/Pet/properties/name' },
+      Pet: { type: 'object', properties: { name: { type: 'string' } } },
+      Text: { type: 'string' },
+    })
+    expect(
+      downgradeSchemaV31ToV30({
+        properties: { text, dropped: { $ref: '#/properties/text/properties/a' } },
+      }),
+    ).toEqual({ properties: { text: { type: 'string' }, dropped: { type: 'integer' } } })
+  })
+
   it('replaces a $ref into items or additionalProperties with its target', () => {
     // The conversion can put other schemas there: the items built from every
     // item schema, none for a closed tuple, and true. Any such $ref is
