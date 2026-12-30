@@ -441,6 +441,8 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - Drops a model with a nullable boolean literal, such as `z.literal(true).nullable()`, or a decimal one, such as `z.literal(2.5)`, and writes three equal classes for any other nullable enum.
 - Cannot parse a nullable extended reference, such as `User.extend({ ... }).nullable()` in Hono, that is a shared schema of its own. In a property it can.
 - Reads a boolean `const` as any boolean, so it can read a value of a union tagged with `true` and `false` as the wrong object.
+- Drops an operation with an array in a header, or with a union that holds itself, such as a filter with `and` and `or`, from 3.1 too.
+- Stops at a 3.1 document with `items: false`, as oRPC writes a `z.tuple()`. From 3.0 it reads the tuple.
 - Reads the `format: binary` that Pydantic's `bytes` becomes as a file, so it throws on the string in a JSON body. From 3.1 it reads the string.
 
 ### openapi-to-graphql 3.0 (3.0 only)
