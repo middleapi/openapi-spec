@@ -36,6 +36,7 @@ import {
   PLAIN_KEYWORDS,
   REMOVED_KEYWORDS,
   RESTRICTING_KEYWORDS,
+  mayApply,
   singleType,
   TYPE_KEYWORDS,
   V30_SCHEMA_KEYWORDS,
@@ -79,13 +80,6 @@ import { holdsOnly, valueTypes } from './unions'
 const convertUnion = list(convertBranch)
 const convertProperties = map(convertStandalone)
 export const convertReference = refOr(clone)
-
-// Beside another `type`, `items` and `properties` say nothing. OpenAPI Generator reads
-// any 3.0 schema with `items` as a list, and its Python client cannot be imported with
-// `properties` in a list.
-function mayApply(keyword: string, { type }: Record<string, unknown>): boolean {
-  return TYPE_KEYWORDS.get(singleType(type))?.includes(keyword) !== false
-}
 
 const SCHEMA_FIELDS = defineFields({
   ...Object.fromEntries(REMOVED_KEYWORDS.map((key) => [key, DROP])),

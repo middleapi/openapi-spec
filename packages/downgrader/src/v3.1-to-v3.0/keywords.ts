@@ -288,6 +288,13 @@ export function singleType(type: unknown): string | undefined {
   return rest.length === 1 ? rest[0] : undefined
 }
 
+// Beside another `type`, `items` and `properties` say nothing. OpenAPI Generator reads
+// any 3.0 schema with `items` as a list, and its Python client cannot be imported with
+// `properties` in a list.
+export function mayApply(keyword: string, { type }: Record<string, unknown>): boolean {
+  return TYPE_KEYWORDS.get(singleType(type))?.includes(keyword) !== false
+}
+
 export function isOnlyNull(values: unknown): boolean {
   return Array.isArray(values) && values.length === 1 && values[0] === null
 }
