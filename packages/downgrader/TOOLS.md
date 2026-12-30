@@ -202,8 +202,10 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 
 - Does not compile a `default` on an inline enum or literal, such as `z.enum(["a"]).default("a")`, or on a named string, from 3.1 too. An `id` on the enum helps.
 - Throws on a value of a union of objects, such as a `z.discriminatedUnion()`, that lacks a property another branch requires, from 3.1 too.
-- Throws on null in an array or map of strings, numbers or booleans, such as `z.array(z.string().nullable())`, and leaves it out of an array of objects, from 3.1 too.
-- Does not compile an array of dates or of a named map, from 3.1 too.
+- Throws on null in an array or map of strings, numbers or booleans, such as `z.array(z.string().nullable())`, or in a map of any value, and leaves it out of an array of objects, from 3.1 too.
+- Does not compile an array of dates or maps, or a map of maps, from 3.1 too.
+- Does not compile for most FastAPI APIs, from 3.1 too, since FastAPI documents its validation errors with an array of strings or integers, a union without an object.
+- Does not compile a tuple of several types, such as `z.tuple([z.string(), z.number()])`, and leaves the string out of one with an object, such as `z.tuple([User, z.string()])`. From 3.1 it reads both as an array of any value.
 
 #### `go`
 
