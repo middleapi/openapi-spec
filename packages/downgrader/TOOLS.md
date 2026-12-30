@@ -263,6 +263,10 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - Reads no value of a named enum of strings and numbers, such as `z.literal(["a", 1])` with an `id`. From 3.1 it does. Without the `id` it works.
 - Rejects a whole number in a union with a number, such as `1` for `z.union([z.string(), z.number()])`. `z.int()` works.
 
+#### `jaxrs-cxf`, `jaxrs-spec` and other Java servers
+
+- Read no union of strings and numbers, such as `z.union([z.string(), z.number()])`, from 3.1 too, and no enum of both, such as `z.literal(["a", 1])`, of which they read the strings from 3.1.
+
 #### `kotlin`
 
 - Sends a number with no `format`, such as `z.number()`, as a string, which `z.number().meta({ format: "double" })` helps, and it rejects every value of a union, such as `z.union([z.string(), z.number()])`. So it does from 3.1. It also rejects every tuple of several types, which it reads from 3.1. With `serializationLibrary=kotlinx_serialization` and `generateOneOfAnyOfWrappers=true` it reads unions, but then does not compile one with a URL, a UUID or a number with no `format`, nor any `z.looseObject()`.
@@ -353,7 +357,8 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - Every client stops at a `default` that is no full date-time, such as Pydantic's `at: datetime = datetime(2025, 1, 1)`, which has no time zone. `--skip-validate-spec` helps, as the client then leaves the default out. From 3.1 `python` and `typescript-fetch` do so by themselves, while `java` and `go` do not compile it.
 - `java` and `go` do not compile a `default` beside a union, such as `z.union([z.string(), z.number()]).default("a")` or `z.url().or(z.literal("")).default("")`.
 - `python-flask`, `python-aiohttp` and `scala-http4s` stop at a nullable string enum written inline, and `scala-http4s` also at a body or parameter that is only null.
-- `kotlin`, `go`, `rust`, and up to 7.28 `java` read an integer with no `format`, such as `z.int()`, as 32-bit, and so does Kiota. `go` then does not compile one in a parameter, as its limits need 64 bits. `z.int().meta({ format: "int64" })` helps, but Hey API's Zod schemas read that as a `bigint`.
+- `kotlin`, `kotlin-spring`, `kotlin-server`, `go`, `rust`, and up to 7.28 `java` read an integer with no `format`, such as `z.int()`, as 32-bit, and so does Kiota. `go` then does not compile one in a parameter, as its limits need 64 bits. `z.int().meta({ format: "int64" })` helps, but Hey API's Zod schemas read that as a `bigint`.
+- `spring`, the `jaxrs-*` servers, `java-play-framework`, `java-camel`, `java-micronaut-client`, and `java` with `useBeanValidation=true` do not compile an array or map of whole numbers, such as `z.array(z.int())`, from 3.1 too, as they write its limits without the `L` that Java needs. `z.int().meta({ format: "int64" })` or `useBeanValidation=false` helps.
 - `go`, `go-server`, `go-gin-server` and `go-echo-server` read a number with no `format`, such as `z.number()`, as `float32`, which keeps about seven digits. So they do from 3.1. `z.number().meta({ format: "double" })` helps.
 - A named string with two patterns, such as `z.string().regex(/a/).regex(/b/)`, breaks some clients: `go` and `rust` do not compile a `$ref` to one, `java` and `csharp` no parameter that is one, `java` with `native` also no map of it or union with it, and `python` writes a package that does not import if one is a whole body or response. `typescript-fetch` loses the value of one in a union. Written inline it works.
 - Most clients cannot send an array in a query with `style: deepObject`, as oRPC writes each one, from 3.1 too. `typescript-fetch`, `typescript-axios`, `javascript`, `java`, `kotlin`, `csharp`, `rust`, `ruby` and `dart` send `v=a,b`, and `python` takes only a list of lists. Rename the parameter from `v` to `v[]` and give it `style: form`, which oRPC also reads.
