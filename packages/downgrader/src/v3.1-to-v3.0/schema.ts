@@ -617,6 +617,41 @@ function finishType(
   }
 }
 
+// The schema and the members of its unions and `allOf`, and of theirs.
+function partsOf(schema: Record<string, unknown>): Record<string, unknown>[] {
+  const parts = new Set<unknown>([schema])
+  for (const part of parts) {
+    if (isRecord(part)) {
+      for (const members of [part.oneOf, part.anyOf, part.allOf]) {
+        if (Array.isArray(members)) {
+          members.forEach((member) => parts.add(member))
+        }
+      }
+    }
+  }
+  return [...parts] as Record<string, unknown>[]
+}
+
+// Whether `unevaluatedProperties: false` leaves only the properties that the parts
+// of the schema name, each in one way, so that it means a closed object with all.
+function isClosedByParts(schema: Record<string, unknown>): boolean {
+  if (schema.unevaluatedProperties !== false) {
+    return false
+  }
+  const parts = partsOf(omitKeys(schema, (name) => name === 'unevaluatedProperties'))
+  const known = new Map<string, unknown>()
+  return parts.every(
+    (part) =>
+      isRecord(part) &&
+      isAnnotatedOnly(part, 'type', 'required', 'not', 'properties', 'allOf', 'anyOf', 'oneOf') &&
+      Object.entries({ ...(part.properties as object) }).every(([name, property]) => {
+        const isSame = !known.has(name) || jsonKey(known.get(name)) === jsonKey(property)
+        known.set(name, property)
+        return isSame
+      }),
+  )
+}
+
 // Gives `out`, a closed object, the properties that only its union names, also one in
 // an `allOf`, as protoc-gen-connect-openapi writes a `oneof`. It rejected every value
 // with one of them, so no value that matched is lost. Otherwise code generators type
@@ -627,17 +662,8 @@ function takeProperties(out: Record<string, unknown>): boolean {
   }
   const own = isRecord(out.properties) ? out.properties : {}
   const added = new Map<string, unknown>()
-  const parts = new Set([out.oneOf, out.anyOf, out.allOf].flat())
-  let hasUnion = isUnion(out)
-  for (const part of parts) {
-    if (!isRecord(part)) {
-      continue
-    }
-    hasUnion ||= isUnion(part)
-    for (const member of [part.oneOf, part.anyOf, part.allOf].flat()) {
-      parts.add(member)
-    }
-    const { properties } = part
+  const parts = partsOf(out).filter(isRecord)
+  for (const { properties } of parts) {
     for (const [name, property] of isRecord(properties) ? Object.entries(properties) : []) {
       if (!Object.hasOwn(own, name)) {
         // Parts that tell different things about it each keep their own.
@@ -646,7 +672,7 @@ function takeProperties(out: Record<string, unknown>): boolean {
       }
     }
   }
-  if (!hasUnion || added.size === 0) {
+  if (!parts.some(isUnion) || added.size === 0) {
     return false
   }
   out.properties = { ...own, ...Object.fromEntries(added) }
@@ -771,7 +797,11 @@ function finishSchema(
   if (typeof schema.const === 'string') {
     delete out.format
   }
-  const tookProperties = out.additionalProperties === false && takeProperties(out)
+  const isClosed = out.additionalProperties === false || (isRare && isClosedByParts(schema))
+  const tookProperties = isClosed && takeProperties(out)
+  if (tookProperties) {
+    out.additionalProperties = false
+  }
   // Most schemas have no `oneOf` or `not`, in a document where nothing is loose.
   let loose =
     ((LOOSE.size > 0 || out.oneOf !== undefined || out.not !== undefined) &&

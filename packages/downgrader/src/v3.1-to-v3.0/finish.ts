@@ -397,8 +397,21 @@ function negateRequired(schema: Record<string, unknown>): void {
         all.push(...violations(branches as Record<string, unknown>[], key, schema))
       }
     }
-    // `joinChecks` drops an empty list.
-    schema.allOf = schema.allOf.filter((member) => !isMoved(member))
+    // `takeProperties` gives the object what a member of only `properties` says.
+    const allOf = schema.allOf.filter(
+      (member) =>
+        !isMoved(member) &&
+        !(
+          isRecord(member) &&
+          hasOnly(member, (key) => key === 'properties') &&
+          repeatsProperties(schema.properties, member.properties)
+        ),
+    )
+    if (allOf.length > 0) {
+      schema.allOf = allOf
+    } else {
+      delete schema.allOf
+    }
   }
   if (all.length > 0) {
     const not = all.length === 1 ? all[0] : { not: { allOf: all.map((one) => ({ not: one })) } }
@@ -455,10 +468,10 @@ function violations(
   // For "at most one of these", grpc-gateway writes a branch for none of them.
   const some = checks.filter(({ required }) => required !== undefined)
   const none = checks.filter(({ required }) => required === undefined)
+  const rules = some.map(({ required, not }) => ({ required, not }))
   const mayBeNone =
     none.length === 1 &&
-    jsonKey(none[0]!.not) ===
-      jsonKey({ anyOf: some.map(({ required, not }) => ({ required, not })) })
+    jsonKey(none[0]!.not) === jsonKey(rules.length === 1 ? rules[0] : { anyOf: rules })
   const all = (mayBeNone ? some : checks).map(withoutUnionInNot)
   // Each branch is in many pairs, so those leave out its title and description.
   const bare = all.map((check) => omitKeys(check, isAnnotation))
