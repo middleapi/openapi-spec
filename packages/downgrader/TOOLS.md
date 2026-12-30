@@ -171,6 +171,7 @@ Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 - Fails on a `$ref` with a sibling `default` or validation keyword to a schema with a `multipleOf`.
 - Fails on `default: null` for a nullable object, such as `z.record(z.string(), z.string()).nullable().default(null)`, or a nullable `$ref`, as Pydantic writes `Optional[User] = None` outside FastAPI, which leaves the default out. From 3.1 it reads one. `ignore_not_implemented` keeps the type and skips only the default.
 - Fails on an `anyOf` with two branches of the same type, such as `z.union([Cat, Dog])` or `z.url().or(z.literal(""))`, from 3.1 too. It reads the `oneOf` of a `z.discriminatedUnion()`.
+- Stops at a `oneOf` that holds itself, such as a recursive `z.discriminatedUnion()` or `z.xor()`, from 3.1 too, also with `ignore_not_implemented`. An `id` on every branch helps.
 - Fails on a string with several patterns, such as `z.string().startsWith("a").endsWith("z")`, from 3.1 too, also with `ignore_not_implemented`. One pattern that checks all of them works.
 - In 3.1, it fails on a `type` list with two types besides `"null"`.
 - Fails on a parameter or form field that is a nullable array, and on a parameter or URL-encoded form field that is a nullable `$ref` to an array or object. From 3.1 it reads them.
