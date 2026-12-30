@@ -120,7 +120,18 @@ function convertBody(value: unknown, ctx: Context): unknown {
 }
 
 function convertParameter(value: unknown, ctx: Context): unknown {
-  return convertObject(value, ctx, PARAMETER_FIELDS)
+  return convertObject(value, ctx, PARAMETER_FIELDS, finishParameter)
+}
+
+// Both versions require these, but some documents lack them. ogen stops there, and most
+// other code generators at a parameter with no schema.
+function finishParameter(out: Record<string, unknown>): void {
+  if (out.content === undefined) {
+    out.schema ??= {}
+  }
+  if (out.in === 'path') {
+    out.required = true
+  }
 }
 
 function convertMediaType(value: unknown, ctx: Context): unknown {

@@ -163,7 +163,7 @@ describe('downgradeSpecV31ToV30', () => {
       const headers = { a: ref('headers', notes) }
       const links = { a: ref('links', notes) }
       const content = { 'a/b': { examples, encoding: { a: { headers } } } }
-      const parameter = { in: 'query', name: 'a', examples }
+      const parameter = { in: 'query', name: 'a', schema: {}, examples }
       return {
         paths: {
           '/a': {
@@ -214,6 +214,29 @@ describe('downgradeSpecV31ToV30', () => {
     expect(convert({ paths: { '/a': pathItem(operation) } }).paths['/a']).toEqual(
       pathItem({ responses: { default: { description: '' } } }),
     )
+  })
+
+  it('adds the schema and the required that a parameter lacks, where many code generators stop', () => {
+    const doc = (missing: object, required: object) => ({
+      paths: {
+        '/a/{id}': {
+          parameters: [{ name: 'id', in: 'path', ...required, schema: { type: 'string' } }],
+          get: {
+            parameters: [
+              { name: 'q', in: 'query', ...missing },
+              { name: 'c', in: 'query', content: { 'application/json': { schema: {} } } },
+            ],
+            responses: { 200: { description: 'OK', headers: { 'X-A': { ...missing } } } },
+          },
+        },
+      },
+    })
+    const out = downgradeSpecV31ToV30({ openapi: '3.1.2', info, ...doc({}, {}) } as any)
+    expect(out).toEqual({
+      openapi: '3.0.4',
+      info,
+      ...doc({ schema: {} }, { required: true }),
+    })
   })
 
   it('adds a schema to a request body without one, which OpenAPI Generator cannot send', () => {
