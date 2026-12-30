@@ -351,6 +351,23 @@ describe('unusual input', () => {
     expect(out).toEqual({ openapi: '3.0.4', info, ...doc({}) })
   })
 
+  it('writes an empty object for an empty entry, where most code generators stop', () => {
+    const doc = (empty: unknown, file: unknown) => ({
+      paths: {
+        '/a': empty,
+        '/b': {
+          post: {
+            requestBody: { content: { 'application/json': empty } },
+            responses: { 200: { description: 'OK', content: { 'image/png': file } } },
+          },
+        },
+      },
+    })
+    const out = downgradeSpecV31ToV30({ openapi: '3.1.2', info, ...doc(null, null) } as any)
+    const file = { schema: { type: 'string', format: 'binary' } }
+    expect(out).toEqual({ openapi: '3.0.4', info, ...doc({}, file) })
+  })
+
   it('tolerates malformed input without throwing', () => {
     const doc = {
       'openapi': '3.1.2',
@@ -372,7 +389,7 @@ describe('unusual input', () => {
           L: { anyOf: [null, { type: 'array' }] },
         },
         requestBodies: {
-          B: { content: { 'text/plain': null } },
+          B: { content: { 'text/plain': null, 'image/png': 'none' } },
           C: { content: 'none' },
           D: { content: { 'multipart/form-data': { encoding: { a: null } } } },
         },
@@ -398,9 +415,9 @@ describe('unusual input', () => {
       L: { anyOf: [{}, { type: 'array', items: {} }] },
     })
     expect(out.components?.requestBodies).toEqual({
-      B: { content: { 'text/plain': null } },
+      B: { content: { 'text/plain': {}, 'image/png': 'none' } },
       C: { content: 'none' },
-      D: { content: { 'multipart/form-data': { encoding: { a: null } } } },
+      D: { content: { 'multipart/form-data': { encoding: { a: {} } } } },
     })
   })
 })
