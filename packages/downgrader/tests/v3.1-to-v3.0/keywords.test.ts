@@ -581,10 +581,26 @@ describe('downgradeSchemaV31ToV30', () => {
     },
   )
 
-  it('keeps items beside an unknown type or none', () => {
-    const items = { type: 'string' }
-    expect(downgradeSchemaV31ToV30({ items } as any)).toEqual({ items })
-    expect(downgradeSchemaV31ToV30({ type: 'list', items } as any)).toEqual({ type: 'list', items })
+  it.each(['array', 'boolean', 'integer', 'number', 'string'] as const)(
+    'drops properties beside the type %s, for which they say nothing',
+    (type) => {
+      const properties = { a: { type: 'string' as const } }
+      const rest = type === 'array' ? { type, items: {} } : { type }
+      expect(downgradeSchemaV31ToV30({ type, properties })).toEqual(rest)
+      expect(downgradeSchemaV31ToV30({ type: [type, 'null'], properties })).toEqual({
+        ...rest,
+        nullable: true,
+      })
+    },
+  )
+
+  it('keeps items and properties beside an unknown type or none', () => {
+    const both = { items: { type: 'string' }, properties: { a: { type: 'string' } } }
+    expect(downgradeSchemaV31ToV30(both as any)).toEqual(both)
+    expect(downgradeSchemaV31ToV30({ type: 'list', ...both } as any)).toEqual({
+      type: 'list',
+      ...both,
+    })
   })
 
   it('keeps every keyword 3.0 shares as it is', () => {

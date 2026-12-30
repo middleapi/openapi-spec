@@ -77,7 +77,15 @@ import {
 import { holdsOnly, valueTypes } from './unions'
 
 const convertUnion = list(convertBranch)
+const convertProperties = map(convertStandalone)
 export const convertReference = refOr(clone)
+
+// Beside another `type`, `items` and `properties` say nothing. OpenAPI Generator reads
+// any 3.0 schema with `items` as a list, and its Python client cannot be imported with
+// `properties` in a list.
+function mayApply(keyword: string, { type }: Record<string, unknown>): boolean {
+  return TYPE_KEYWORDS.get(singleType(type))?.includes(keyword) !== false
+}
 
 const SCHEMA_FIELDS = defineFields({
   ...Object.fromEntries(REMOVED_KEYWORDS.map((key) => [key, DROP])),
@@ -143,12 +151,9 @@ const SCHEMA_FIELDS = defineFields({
             ? [...new Set(item)]
             : item,
         ),
-  // `finishSchema` builds it from a tuple. Beside another type it says nothing, but
-  // OpenAPI Generator reads any 3.0 schema with one as a list.
+  // `finishSchema` builds it from a tuple.
   items: (item, ctx, schema) =>
-    schema.prefixItems === undefined &&
-    !Array.isArray(item) &&
-    TYPE_KEYWORDS.get(singleType(schema.type))?.includes('items') !== false
+    schema.prefixItems === undefined && !Array.isArray(item) && mayApply('items', schema)
       ? convertElement(item, ctx)
       : DROP,
   not: convertSchema,
@@ -156,7 +161,8 @@ const SCHEMA_FIELDS = defineFields({
   // forbids. OpenAPI Generator reads one as an object, and oapi-codegen stops at
   // one with no `type`.
   oneOf: (item, ctx) => (isEmptyList(item) ? DROP : convertUnion(item, ctx)),
-  properties: map(convertStandalone),
+  properties: (item, ctx, schema) =>
+    mayApply('properties', schema) ? convertProperties(item, ctx) : DROP,
   readOnly: convertOneWay,
   // 3.0 requires at least one entry. Some write `required: true` on a property,
   // which means nothing in 3.1, and stops ogen and OpenAPI Generator.
