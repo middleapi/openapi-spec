@@ -311,6 +311,23 @@ describe('downgradeSchemaV31ToV30', () => {
       expect(mapped([], {})).toEqual({ propertyName })
     })
 
+    it('writes a plain schema name in a mapping as a $ref, where Kiota, NSwag and openapi-typescript stop', () => {
+      const cat = '#/components/schemas/Cat'
+      const pet = (mapping: Record<string, string>): OpenAPIV3_1.SchemaObject => ({
+        type: 'object',
+        properties: { kind: { type: 'string' } },
+        discriminator: { propertyName: 'kind', mapping },
+      })
+      const Cat: OpenAPIV3_1.SchemaObject = { allOf: [{ $ref: '#/components/schemas/Pet' }] }
+      const files = { 'Cat.yaml': 'Cat.yaml', 'dog': 'Dog' }
+      const out = downgradeSpecV31ToV30({
+        openapi: '3.1.2',
+        info: { title: 'API', version: '1.0.0' },
+        components: { schemas: { Pet: pet({ cat: 'Cat', kitty: cat, ...files }), Cat } },
+      })
+      expect(out.components?.schemas).toEqual({ Pet: pet({ cat, kitty: cat, ...files }), Cat })
+    })
+
     it('writes the mapping of a recursive union that a union before it leads to, as OpenAI writes a filter', () => {
       const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
       const schemas = convert({
