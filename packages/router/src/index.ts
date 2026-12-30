@@ -406,9 +406,10 @@ function split(path: string, encoded?: boolean): string[] {
   do {
     // Where the next segment starts, past the end if this is the last.
     const next = path.indexOf('/', start) + 1 || path.length + 1
+    const text = path.slice(start, next - 1)
     // On its own line, as V8 then inlines the `push`.
-    const segment = path.slice(start, next - 1)
-    segments.push(encoded ? decode(segment) : segment)
+    const segment = encoded ? decode(text) : text
+    segments.push(segment)
     start = next
   } while (start < path.length)
 
