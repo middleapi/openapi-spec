@@ -1,4 +1,4 @@
-import type { Context } from '../shared'
+import type { Context, Convert } from '../shared'
 import {
   clone,
   convertObject,
@@ -61,7 +61,7 @@ const OPERATION_FIELDS = defineFields({
   callbacks: map(refOr(convertCallback)),
   parameters: list(refOr(convertParameter)),
   requestBody: convertOperationBody,
-  responses: map(refOr(convertResponse), isNotExtension, true),
+  responses: map(partOrRef(convertResponse), isNotExtension, true),
   security: convertSecurity,
 })
 
@@ -80,8 +80,8 @@ const COMPONENTS_FIELDS = defineFields({
   links: map(convertReference),
   parameters: map(refOr(convertParameter)),
   pathItems: DROP,
-  requestBodies: map(refOr(convertRequestBody)),
-  responses: map(refOr(convertResponse)),
+  requestBodies: map(partOrRef(convertRequestBody)),
+  responses: map(partOrRef(convertResponse)),
   schemas: map(convertStandalone),
   securitySchemes: map((item, ctx) =>
     schemeType(item, ctx) === 'mutualTLS' ? DROP : convertReference(item, ctx),
@@ -247,7 +247,21 @@ function convertRequestBody(value: unknown, ctx: Context): unknown {
   return convertObject(value, ctx, REQUEST_BODY_FIELDS)
 }
 
-const convertBodyOrRef = refOr(convertRequestBody)
+// Many tools stop at a `$ref` to a schema in place of a body or response, by which its
+// author means one of JSON.
+function partOrRef(convert: Convert): Convert {
+  const convertPart = refOr(convert)
+  return (value, ctx) => {
+    const $ref = getRef(value)
+    if (!$ref?.startsWith('#/components/schemas/')) {
+      return convertPart(value, ctx)
+    }
+    const description = (value as Record<string, unknown>).description ?? ''
+    return convert({ description, content: { 'application/json': { schema: { $ref } } } }, ctx)
+  }
+}
+
+const convertBodyOrRef = partOrRef(convertRequestBody)
 
 // Many write an empty or no `content` for no body, at which ogen and OpenAPI Generator stop.
 function convertOperationBody(value: unknown, ctx: Context): unknown {

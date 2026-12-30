@@ -265,6 +265,38 @@ describe('downgradeSpecV31ToV30', () => {
     expect(post?.responses[200]).toEqual({ description: 'OK', content })
   })
 
+  it('reads a $ref to a schema in place of a body or response as one of JSON', () => {
+    const ref = (path: string) => ({ $ref: `#/components/${path}` })
+    const json = {
+      description: '',
+      content: { 'application/json': { schema: ref('schemas/Pet') } },
+    }
+    const out = convert({
+      paths: {
+        '/': {
+          post: {
+            requestBody: { ...ref('schemas/Pet'), description: 'A pet' },
+            responses: { 200: ref('schemas/Pet'), 404: ref('responses/Pet') },
+          },
+        },
+      },
+      components: {
+        requestBodies: { Pet: ref('schemas/Pet') },
+        responses: { Pet: ref('schemas/Pet') },
+        schemas: { Pet: { type: 'object' } },
+      },
+    })
+    expect(out.paths['/']?.post).toStrictEqual({
+      requestBody: { ...json, description: 'A pet' },
+      responses: { 200: json, 404: ref('responses/Pet') },
+    })
+    expect(out.components).toStrictEqual({
+      requestBodies: { Pet: json },
+      responses: { Pet: json },
+      schemas: { Pet: { type: 'object' } },
+    })
+  })
+
   it('drops a request body whose content is empty or missing, at which OpenAPI Generator stops', () => {
     const post = (requestBody: OpenAPIV3_1.RequestBodyObject) => ({
       '/a': { post: { requestBody, responses } },
