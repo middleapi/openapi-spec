@@ -419,7 +419,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - `rust` and `spring` do not compile a required nullable one, and `rust-axum` none that is nullable and has a `pattern`.
 - `kotlin` with `kotlinx_serialization` reads it as an array of numbers.
 - `python` types it as `bytes | str`, but fails to send `bytes`. Give it the base64 string.
-- `csharp` does not compile a union with one. From 3.1 it does.
+- `csharp` does not compile a union with one, nor does `java` with `okhttp-gson` one that stays an `anyOf`, such as `z.base64().or(z.literal(""))`, or one with an array of them. From 3.1 they do.
 
 ### openapi-client-axios-typegen 7.8
 
