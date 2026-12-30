@@ -1769,6 +1769,44 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('keeps a $ref back into its own target through another one', () => {
+    const at = (name: string) => ({ $ref: `#/components/schemas/Tree/properties/${name}` })
+    const Tree: OpenAPIV3_1.SchemaObject = {
+      type: 'object',
+      properties: {
+        a: { type: 'object', properties: { b: at('b') } },
+        b: { type: 'object', properties: { a: at('a') } },
+      },
+    }
+    const a = { type: 'object', properties: { b: at('b') } }
+    const b = { type: 'object', properties: { a } }
+    expect(convert({ components: { schemas: { Tree } } }).components?.schemas).toEqual({
+      Tree: { type: 'object', properties: { a: { type: 'object', properties: { b } }, b } },
+    })
+  })
+
+  it('reads a %2F in a $ref back into its own target as a slash', () => {
+    const Tree: OpenAPIV3_1.SchemaObject = {
+      type: 'object',
+      properties: {
+        a: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { next: { $ref: '#/components/schemas/Tree/properties/a%2Fitems' } },
+          },
+        },
+      },
+    }
+    const next = { type: 'object', properties: { next: {} } }
+    expect(convert({ components: { schemas: { Tree } } }).components?.schemas).toEqual({
+      Tree: {
+        type: 'object',
+        properties: { a: { type: 'array', items: { type: 'object', properties: { next } } } },
+      },
+    })
+  })
+
   it('leaves no $ref into a component path item, which 3.0 lacks', () => {
     const at = 'post/requestBody/content/application~1json/schema'
     const body = (next: OpenAPIV3_1.SchemaObject): OpenAPIV3_1.OperationObject => ({
