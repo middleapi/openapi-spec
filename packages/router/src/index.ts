@@ -167,15 +167,15 @@ export class Router<T> {
    * even if one with another method does.
    */
   match(method: string, pathname: `/${string}`): RouterMatch<T> | undefined {
-    const tree = this.roots[this.methods.indexOf(method)]
+    const at = this.methods.indexOf(method)
     // `split` takes the first char for a `/`, so `*users/1`, which Node accepts
     // in a request, would match `/users/{id}`.
-    if (!tree || pathname[0] !== '/') {
+    if (at === -1 || pathname[0] !== '/') {
       return undefined
     }
 
     const segments = split(pathname, pathname.includes('%'))
-    const found = find(tree, segments, 0)
+    const found = find(this.roots[at]!, segments, 0)
     return (
       found && { data: found.data, params: found.params && toParams(found, segments, pathname) }
     )
