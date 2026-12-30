@@ -258,7 +258,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 #### `php`
 
 - Reads a union of objects as one class with the fields of every branch, so it rejects all tags of a `z.discriminatedUnion()` but one, from 3.1 too, except for a `const` with no `type`, as Valibot writes it.
-- Throws on an array or map of a described `$ref` to an object or enum, such as `z.array(User.describe("a"))`, from 3.1 only on the map.
+- Throws on an array or map of a described `$ref` to an object, enum, integer or boolean, such as `z.array(User.describe("a"))`, from 3.1 only on the map.
 
 #### `python`
 
