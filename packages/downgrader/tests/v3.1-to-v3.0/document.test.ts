@@ -265,15 +265,17 @@ describe('downgradeSpecV31ToV30', () => {
     expect(post?.responses[200]).toEqual({ description: 'OK', content })
   })
 
-  it('drops a request body whose content is empty, at which OpenAPI Generator stops', () => {
+  it('drops a request body whose content is empty or missing, at which OpenAPI Generator stops', () => {
     const post = (requestBody: OpenAPIV3_1.RequestBodyObject) => ({
       '/a': { post: { requestBody, responses } },
     })
     const convertPost = (requestBody: OpenAPIV3_1.RequestBodyObject) =>
       convert({ paths: post(requestBody) }).paths
-    expect(convertPost({ description: 'None', content: {} })).toEqual({
-      '/a': { post: { responses } },
-    })
+    for (const none of [{ description: 'None', content: {} }, { description: 'None' }]) {
+      expect(convertPost(none as OpenAPIV3_1.RequestBodyObject)).toEqual({
+        '/a': { post: { responses } },
+      })
+    }
     const body = { content: { 'text/plain': { schema: {} } } }
     expect(convertPost(body)).toEqual(post(body))
   })
