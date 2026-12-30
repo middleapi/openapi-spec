@@ -205,8 +205,10 @@ export function map(
     for (const key in value) {
       if (Object.hasOwn(value, key)) {
         const item = value[key]
+        // An empty entry in YAML, such as `application/json:`, reads as null, and most
+        // code generators stop there.
         const converted =
-          item === undefined ? DROP : isEntry(key) ? convert(item, ctx) : clone(item)
+          item === undefined ? DROP : isEntry(key) ? convert(item ?? {}, ctx) : clone(item)
         if (converted !== DROP) {
           setOwn(out, key, converted)
           isEmpty = false
