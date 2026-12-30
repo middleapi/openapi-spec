@@ -112,7 +112,8 @@ const SCHEMA_FIELDS = defineFields({
         out.mapping = Object.fromEntries(
           Object.entries(out.mapping).map(([tag, name]) => {
             const ref = `#/components/schemas/${String(name)}`
-            return [tag, resolvePointer(ref, ctx) === undefined ? name : ref]
+            const isName = !String(name).includes('/') && resolvePointer(ref, ctx) !== undefined
+            return [tag, isName ? ref : name]
           }),
         )
       }

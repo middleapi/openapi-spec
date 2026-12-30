@@ -319,7 +319,7 @@ describe('downgradeSchemaV31ToV30', () => {
         discriminator: { propertyName: 'kind', mapping },
       })
       const Cat: OpenAPIV3_1.SchemaObject = { allOf: [{ $ref: '#/components/schemas/Pet' }] }
-      const files = { 'Cat.yaml': 'Cat.yaml', 'dog': 'Dog' }
+      const files = { 'Cat.yaml': 'Cat.yaml', 'dog': 'Dog', 'part': 'Cat/allOf/0' }
       const out = downgradeSpecV31ToV30({
         openapi: '3.1.2',
         info: { title: 'API', version: '1.0.0' },
