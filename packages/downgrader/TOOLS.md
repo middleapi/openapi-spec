@@ -30,7 +30,7 @@ We wrote 105 random oRPC operations with Zod, Valibot and ArkType, generated a c
 | OpenAPI Generator, `rust`             | 85       | 99       |
 | OpenAPI Generator, `typescript-fetch` | 84       | 103      |
 
-The schemas are more complex than those of most APIs, so expect fewer failures in yours. A client that compiles can still misread a value, so see the entries of your generator too.
+For `rust`, we added the `chrono` crate that it leaves out. The schemas are more complex than those of most APIs, so expect fewer failures in yours. A client that compiles can still misread a value, so see the entries of your generator too.
 
 ### Tools that read the null branch as a boolean
 
