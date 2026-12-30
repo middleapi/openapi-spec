@@ -222,13 +222,15 @@ function rejectParams(path: string): void {
  *   digits, `_`, and `-`
  */
 export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string}`) => boolean {
-  if (UNUSUAL_BRACE.test(prefix)) {
+  if (prefix.includes('{') && UNUSUAL_BRACE.test(prefix)) {
     rejectParams(prefix)
   }
   // The prefix up to its first `{` or `%`, but for a slash at the end, which a
   // path may lack. A path has to start with it, unless an escape comes before
-  // its end.
-  const text = /^([^%{]*[^%/{])?/.exec(prefix)![0]
+  // its end. Found without a regex, which an app without params then never
+  // compiles.
+  const start = prefix.split('{')[0]!.split('%')[0]!
+  const text = start.endsWith('/') ? start.slice(0, -1) : start
   const last = text.slice(-1)
   // Every path is under `/`, though it has an empty segment.
   const head = prefix === '/' ? [] : split(prefix).map(toSegment)

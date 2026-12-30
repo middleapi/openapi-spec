@@ -162,8 +162,7 @@ describe('createPrefixMatcher', () => {
     })
     expectPrefix('/a//b', { '/a//b': true, '/a//b/c': true, '/a//c': false, '/a/b': false })
     expectPrefix('/a//{+path}', { '/a//b': true, '/a/b/c': false })
-    // `/a` could be ruled out here, but only a prefix with an empty segment lets it by
-    expectPrefix('/a//', { '/a//': true, '/a//info': true, '/a': true, '/a/b': false })
+    expectPrefix('/a//', { '/a//': true, '/a//info': true, '/a': false, '/a/b': false })
     expectPrefix('//', { '//': true, '/': true, '//a': true, '/a': false })
   })
 
