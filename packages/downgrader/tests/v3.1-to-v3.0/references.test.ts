@@ -2107,21 +2107,28 @@ describe('downgradeSchemaV31ToV30', () => {
         '/': {
           get: {
             parameters: [ref('#/components/parameters/Limit')],
-            responses: { 400: ref('#/components/responses/Failed') },
+            responses: {
+              400: ref('#/components/responses/Failed'),
+              500: ref('#/components/x-responses/Failed'),
+            },
           },
         },
       },
       components: {
-        schemas: {
+        'schemas': {
           Error: ref('#/components/responses/Failed'),
+          Token: ref('#/components/securitySchemes/Token'),
           Limits: { type: 'array', items: ref('#/components/parameters/Limit') },
         },
-        parameters: { Limit },
-        responses: { Failed },
+        'parameters': { Limit },
+        'responses': { Failed },
+        'securitySchemes': { Token: { type: 'http', scheme: 'bearer' } },
+        'x-responses': { Failed },
       },
     })
     expect(out.components?.schemas).toStrictEqual({
       Error: { 'description': 'Failed', 'x-content': {} },
+      Token: ref('#/components/securitySchemes/Token'),
       Limits: {
         type: 'array',
         items: { 'x-name': 'limit', 'x-in': 'query', 'x-schema': { type: 'integer' } },
@@ -2129,7 +2136,7 @@ describe('downgradeSchemaV31ToV30', () => {
     })
     expect(out.paths?.['/']?.get).toStrictEqual({
       parameters: [ref('#/components/parameters/Limit')],
-      responses: { 400: ref('#/components/responses/Failed') },
+      responses: { 400: ref('#/components/responses/Failed'), 500: Failed },
     })
   })
 

@@ -169,8 +169,9 @@ const SCHEMA_FIELDS = defineFields({
     item === true && schema.readOnly === true ? DROP : convertOneWay(item),
 })
 
-// A whole component that is no schema, such as a response.
-const NAMED_PART = /^#\/components\/(?!schemas\/)[^/]+\/[^/%]+$/
+// A whole component that is no schema, such as a response. One in an extension is
+// not converted there, so it is where a `$ref` uses it.
+const NAMED_PART = /^#\/components\/(?!schemas\/|x-)[^/]+\/[^/%]+$/
 
 /** A 3.0 Reference Object holds only `$ref`. */
 export function refOr(convert: Convert): Convert {
