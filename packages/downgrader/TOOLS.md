@@ -138,7 +138,6 @@ In these, a nullable `$ref` or union also takes any boolean:
 - Kubb 4.39 reads the null branch as `never`, so a nullable `$ref` leaves null out. From 3.1 it keeps the null.
 - Kubb 4.39 leaves null out of the type of an array item, and out of a union branch with `nullable: true`.
 - Kubb 5.45 leaves null out of a nullable file. Its Zod plugin also leaves null out of a map value, and makes each object `$ref` in a `oneOf` strict, so a nullable `$ref`, or one in a union with a string, rejects keys the schema does not list. The plugin also requires a discriminator's tag that has a `default`, from 3.1 too.
-- The Zod file that Kubb 5.45 writes throws on import for a `$ref` to a part of a component, such as `#/components/schemas/Pet/properties/id`, from 3.1 too. Give that part a name of its own.
 
 ### Modelina 5
 
@@ -409,7 +408,6 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 - `csharp` and `rust` read no value of a union with a `discriminator` whose tags are numbers, `true` or `false`, such as Pydantic's `Literal[1]`, from 3.1 too. `java` reads numbers, but `true` and `false` only from 3.1.
 - `typescript-axios`, `typescript-angular`, `typescript-node`, `typescript-nestjs` and `typescript` do not compile a parameter that is an array or map of a named array, such as `z.array(Tags)`, where `Tags` is a named array, from 3.1 too.
 - `typescript-axios` sends an object in a query with `style: deepObject` as `a=1` in place of `v[a]=1`, and `rust` does not compile one, from 3.1 too.
-- A `$ref` to a property of another schema that is a list, such as `#/components/schemas/User/properties/tags`: `go` and `rust` do not compile, from 3.1 too. A component for the list helps.
 - `go`, `java` and `typescript-fetch` do not compile a `multipart/form-data` response, as oRPC 2.0 writes an object with a file, from 3.1 too. Pass `--global-property skipFormModel=false`.
 - Several clients cannot send a union of several types, such as `z.union([z.string(), z.number()])`, in a query, path or header, from 3.1 too. `go`, `java`, `kotlin` and `csharp` send its class as text, such as `v=QVParameter value`, but in a query `kotlin` leaves out any union, also one of only strings, and `java` with `native` sends `one_of_0=a`. `rust` takes text there, but sends an optional query parameter with quotes around it, and does not compile a list of such a union in a query, or a required one in a `multipart/form-data` body. `python`, `ruby` and the TypeScript clients send it right. The same holds for an array of such a union, and from 3.0 also for a tuple of several types or an array of a nullable `$ref` to an enum. `z.string()` in its place helps, as each value is text there.
 - `typescript-fetch` and `typescript-axios` send a union in a `multipart/form-data` body, such as `z.union([z.string(), z.number()])`, as a file that holds its JSON, so `a` arrives as `"a"` in a file. In an `application/x-www-form-urlencoded` body, `typescript-fetch` sends a union, an object or a map as the text `[object Blob]`. So they do from 3.1. One type in place of the union, such as `z.string()`, helps.

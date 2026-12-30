@@ -203,13 +203,6 @@ export const COMMON_KEYWORDS = new Set([
   'oneOf',
 ])
 
-/** Whether the first key of `path`, which starts with `/`, is one no keyword names, so a schema renames it to an extension. */
-export function becomesExtension(path: string): boolean {
-  const next = path.indexOf('/', 1)
-  const key = next === -1 ? path.slice(1) : path.slice(1, next)
-  return !V30_SCHEMA_KEYWORDS.has(key) && !REMOVED_KEYWORDS.includes(key)
-}
-
 // A key holding `undefined` counts as missing, so it must not replace another
 // schema's when the two are merged.
 export function withoutUndefined(value: Record<string, unknown>): Record<string, unknown> {

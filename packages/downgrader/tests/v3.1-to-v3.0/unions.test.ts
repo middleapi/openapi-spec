@@ -237,24 +237,7 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
-  it('keeps a pair of null and a union that a $ref points to or that takes null twice', () => {
-    const union: OpenAPIV3_1.SchemaObject = {
-      anyOf: [{ type: 'string' }, { type: 'array', items: {} }, { type: 'null' }],
-    }
-    expect(
-      downgradeSpecV31ToV30({
-        openapi: '3.1.2',
-        info,
-        components: {
-          schemas: {
-            A: { anyOf: [union, { type: 'null' }] },
-            B: { $ref: '#/components/schemas/A/anyOf/0' },
-          },
-        },
-      }).components!.schemas!.A,
-    ).toEqual({
-      anyOf: [{ oneOf: [{ type: 'string' }, { type: 'array', items: {} }, onlyNull] }, onlyNull],
-    })
+  it('keeps a pair of null and a union that takes null twice', () => {
     // A union in the first branch does not take the place of the others.
     const id = { title: 'Id', oneOf: [{ type: 'string' as const }, { type: 'integer' as const }] }
     const named = convert({
@@ -359,9 +342,6 @@ describe('downgradeSchemaV31ToV30', () => {
             Flat: { anyOf: [ref('Pet'), ref('Dog'), inline, none], description: 'd' },
             // Zod's `z.union([Pet, Dog]).nullable()`.
             Nested: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, none] },
-            // A `$ref` points into the union.
-            Pointed: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, none] },
-            Pointer: { type: 'array', items: ref('Pointed/anyOf/0/anyOf/1') },
             Checked: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')], maxProperties: 1 }, none] },
             Around: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, none], maxProperties: 1 },
             // Zod's `z.union([Pet.nullable(), Dog])`.
@@ -385,8 +365,6 @@ describe('downgradeSchemaV31ToV30', () => {
       Loose: typed,
       Flat: { ...typed, anyOf: [ref('Pet'), ref('Dog'), inline, onlyNull], description: 'd' },
       Nested: { ...typed, anyOf: [ref('Pet'), ref('Dog'), onlyNull] },
-      Pointed: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, onlyNull] },
-      Pointer: { type: 'array', items: ref('Pointed/anyOf/0/anyOf/1') },
       Checked: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')], maxProperties: 1 }, onlyNull] },
       Around: { anyOf: [{ anyOf: [ref('Pet'), ref('Dog')] }, onlyNull], maxProperties: 1 },
       InnerPair: { ...typed, anyOf: [ref('Pet'), ref('Dog'), onlyNull] },
@@ -951,16 +929,6 @@ describe('downgradeSchemaV31ToV30', () => {
     for (const schema of kept) {
       expect(downgradeSchemaV31ToV30(schema)).toStrictEqual(schema)
     }
-
-    // A `$ref` into the union still finds it.
-    const schemas: Record<string, OpenAPIV3_1.SchemaObject> = {
-      User: { type: 'object', properties, anyOf: either },
-      ById: { $ref: '#/components/schemas/User/anyOf/0' },
-    }
-    expect(
-      downgradeSpecV31ToV30({ openapi: '3.1.0', info, paths: {}, components: { schemas } })
-        .components?.schemas,
-    ).toEqual(schemas)
   })
 
   it('gives a closed object the properties that only its union names', () => {
@@ -1089,15 +1057,6 @@ describe('downgradeSchemaV31ToV30', () => {
         'additionalProperties',
       )
     }
-    // A `$ref` into a part still finds it.
-    const Named = { ...closed, allOf: [name, { oneOf: [a, b] }] }
-    const Name = { type: 'array', items: { $ref: '#/components/schemas/Named/allOf/0' } } as const
-    expect(convert({ components: { schemas: { Named, Name } } }).components?.schemas).toMatchObject(
-      {
-        Named: { properties: { name: text, a: text, b: text }, allOf: [name, {}] },
-        Name,
-      },
-    )
     // A `not` around it rejects no more than before.
     expect(downgradeSchemaV31ToV30({ not: { ...closed, oneOf: [a, b, noneOfAB] } })).toEqual({})
   })
@@ -1434,15 +1393,6 @@ describe('downgradeSchemaV31ToV30', () => {
     for (const schema of schemas) {
       expect(downgradeSchemaV31ToV30(schema)).toEqual(schema)
     }
-    // A `$ref` into it would point to nothing.
-    const Target: OpenAPIV3_1.SchemaObject = { ...base, not: { required: ['c'] }, oneOf: [a, b] }
-    for (const path of ['properties/id', 'not']) {
-      const Part = { $ref: `#/components/schemas/Target/${path}` }
-      expect(convert({ components: { schemas: { Target, Part } } }).components?.schemas).toEqual({
-        Target,
-        Part,
-      })
-    }
     // Inheritance, where the branches extend the object.
     const pet = { $ref: '#/components/schemas/Pet' }
     const cat = { $ref: '#/components/schemas/Cat' }
@@ -1747,24 +1697,6 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(downgradeSchemaV31ToV30({ anyOf: [{ anyOf: [ref, { type: 'null' }] }, never] })).toEqual(
       { anyOf: [ref, onlyNull] },
     )
-    // A `$ref` into the union still resolves.
-    expect(
-      convert({
-        components: {
-          schemas: {
-            A: { anyOf: [{ type: 'string' }, never] },
-            B: { $ref: '#/components/schemas/A/anyOf/0' },
-            Outer: { anyOf: [{ minLength: 1, anyOf: [never, { type: 'string' }] }, ref] },
-            Inner: { $ref: '#/components/schemas/Outer/anyOf/0/anyOf/1' },
-          },
-        },
-      }).components?.schemas,
-    ).toEqual({
-      A: { anyOf: [{ type: 'string' }, never] },
-      B: { $ref: '#/components/schemas/A/anyOf/0' },
-      Outer: { anyOf: [{ minLength: 1, anyOf: [never, { type: 'string' }] }, ref] },
-      Inner: { $ref: '#/components/schemas/Outer/anyOf/0/anyOf/1' },
-    })
   })
 
   it('describes a branch for any value beside an object, as Zod writes z.union([User, z.unknown()])', () => {

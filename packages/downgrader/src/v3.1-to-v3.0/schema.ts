@@ -54,7 +54,6 @@ import {
 import { follow, isNullSchema, namedPair, nullPair, onlyNull } from './nulls'
 import { DEFS_REF, pointRefs } from './pointers'
 import {
-  branchHolders,
   getAnnotatedRef,
   isBareRef,
   isInlined,
@@ -64,13 +63,12 @@ import {
   wholeOf,
 } from './references'
 import {
-  branchTargets,
   composed,
   cutHolders,
   elementUnions,
   LOOSE,
   maybeOnlyNull,
-  partTargets,
+  partRefs,
   refTargets,
   state,
   unsettled,
@@ -215,20 +213,8 @@ function losesInTarget(ref: string, target: unknown, ctx: Context): boolean {
   return loose
 }
 
-// Each keyword in the path of a `$ref` that `joinObjects` moves into branches.
-const MOVED = /\/(?:\w*[pP]roperties|not)(?=\/|$)/g
-
 function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
   if (!isInlined(ref, ctx)) {
-    if (ref.includes('Of/')) {
-      branchHolders(ref, ctx).forEach((it) => branchTargets.add(it))
-    }
-    // Most point to a component as a whole.
-    if (ref.includes('roperties') || ref.includes('/not')) {
-      for (const { index } of ref.matchAll(MOVED)) {
-        partTargets.add(resolvePointer(ref.slice(0, index), ctx))
-      }
-    }
     const target = resolvePointer(ref, ctx)
     if (
       // One into another file, such as `a.yaml#/b`, names no `$id`.
@@ -238,6 +224,9 @@ function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
       pointRefs()
     }
     refTargets.add(target)
+    if (target !== undefined && ref.includes('/properties/')) {
+      partRefs.add(ref)
+    }
     const out = { $ref: ref }
     return losesInTarget(ref, target, ctx) || isOfOtherType(holder, ctx) ? loosened(out) : out
   }

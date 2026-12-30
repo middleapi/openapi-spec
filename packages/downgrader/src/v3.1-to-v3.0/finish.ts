@@ -22,7 +22,7 @@ import {
   repeats,
 } from './keywords'
 import { branchRejectsNull, isNullBranch, throughRef } from './nulls'
-import { branchTargets, composed, refTargets } from './state'
+import { composed, refTargets } from './state'
 import {
   areDisjoint,
   dropBranches,
@@ -98,16 +98,11 @@ function copyTarget(
 // it becomes a copy of that. Beside a limit of its own, such as `Name.max(5)`, where
 // Zod repeats all of `Name`, the Go, Rust and Java clients do not compile it. Two
 // enums with the same values break the Go client.
-export function copyTargets(inputs: unknown, ctx: Context): void {
+export function copyTargets(ctx: Context): void {
   const schemas = resolvePointer('#/components/schemas', ctx)
   const left = new Set<unknown>()
-  for (const [name, schema] of isRecord(schemas) ? Object.entries(schemas) : []) {
-    if (
-      isRecord(schema) &&
-      Array.isArray(schema.allOf) &&
-      schema.allOf.length === 1 &&
-      !branchTargets.has((inputs as Record<string, object>)[name]!)
-    ) {
+  for (const schema of isRecord(schemas) ? Object.values(schemas) : []) {
+    if (isRecord(schema) && Array.isArray(schema.allOf) && schema.allOf.length === 1) {
       left.add(schema)
     }
   }
@@ -205,12 +200,11 @@ function joinNamed(named: Map<object, Record<string, unknown>>, ctx: Context): S
     const types = branches.filter((branch) => !isNullBranch(branch, schema))
     return types.every((branch) => isSafeBranch(branch, ctx)) && areDisjoint(types, ctx)
   }
-  const places = composed.filter(({ schema, input }) => {
+  const places = composed.filter(({ schema }) => {
     const branches = schema.anyOf ?? schema.oneOf
     return (
       Array.isArray(branches) &&
       !isNullBranch(branches[1], schema) &&
-      !branchTargets.has(input) &&
       schema.discriminator === undefined &&
       // Reads every branch, as `unions` has to hold all that could join below.
       branches.filter(unionOf).length > 0 &&
@@ -264,26 +258,23 @@ function settleUnion(
   key: 'anyOf' | 'oneOf',
   ctx: Context,
 ): void {
-  const isBranchTarget = branchTargets.has(input)
   const isTarget = refTargets.has(input)
-  typeUnion(schema, key, isBranchTarget, ctx)
+  typeUnion(schema, key, ctx)
   const branches = schema.anyOf ?? schema.oneOf
   // Most unions have no null, which comes last.
   if (Array.isArray(branches) && isNullBranch(branches.at(-1), schema)) {
     const [inner] = branches
     // A cycle of objects, where the union holds itself, stays.
-    if (!isBranchTarget && branches.length === 2 && inner !== schema) {
+    if (branches.length === 2 && inner !== schema) {
       dropOuterNull(schema, ctx, isTarget)
       joinNullable(schema, ctx, isTarget)
     }
     nullableObjects(schema, ctx)
   }
-  if (schema.properties !== undefined && !isBranchTarget) {
+  if (schema.properties !== undefined) {
     negateRequired(schema)
   }
-  if (!isBranchTarget) {
-    noteObjectUnion(schema, input)
-  }
+  noteObjectUnion(schema, input)
 }
 
 // Finishes the unions and `allOf`s once the whole input is converted, since only
@@ -296,7 +287,7 @@ export function finishUnions(ctx: Context): ReturnType<typeof namedOneOf> {
   const nearList = findNearLists()
   const finish = (schema: Record<string, unknown>, input: object, key: 'anyOf' | 'oneOf'): void => {
     const isSelf = (ref: string | undefined): boolean => isUnionRef(ref, input, key, ctx)
-    if (!branchTargets.has(input) && dropBranches(schema, key, isSelf, ctx)) {
+    if (dropBranches(schema, key, isSelf, ctx)) {
       const isTarget = refTargets.has(input)
       // Only two enums can merge, which most unions lack. Null alone is none.
       const enums = (schema[key] as unknown[]).filter(hasEnum)
@@ -331,7 +322,7 @@ export function finishUnions(ctx: Context): ReturnType<typeof namedOneOf> {
         )
       ) {
         late.add(schema)
-      } else if (!branchTargets.has(input)) {
+      } else {
         joinChecks(schema)
       }
       continue
@@ -356,7 +347,7 @@ export function finishUnions(ctx: Context): ReturnType<typeof namedOneOf> {
   for (const { schema, input, key } of composed) {
     if (key !== 'allOf') {
       settleUnion(schema, input, key, ctx)
-    } else if (!branchTargets.has(input)) {
+    } else {
       if (late.has(schema)) {
         if (schema.properties !== undefined) {
           negateRequired(schema)
