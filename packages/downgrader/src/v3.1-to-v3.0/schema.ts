@@ -57,7 +57,7 @@ import {
   getAnnotatedRef,
   isBareRef,
   isInlined,
-  isOfOtherType,
+  hasOtherType,
   isTaggedRef,
   keepsDiscriminator,
   wholeOf,
@@ -73,6 +73,7 @@ import {
   state,
   unsettled,
 } from './state'
+import { keptType } from './types'
 import { holdsOnly, valueTypes } from './unions'
 
 const convertUnion = list(convertBranch)
@@ -230,7 +231,7 @@ function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
       partRefs.add(ref)
     }
     const out = { $ref: ref }
-    return losesInTarget(ref, target, ctx) || isOfOtherType(holder, ctx) ? loosened(out) : out
+    return losesInTarget(ref, target, ctx) || hasOtherType(holder, ctx) ? loosened(out) : out
   }
   const out = inline(ref, ctx, convertSchema)
   if (out === DROP) {
@@ -243,7 +244,7 @@ function convertSchemaRef(ref: string, ctx: Context, holder: unknown): unknown {
     cutHolders.add(holder)
     return loosened({})
   }
-  return isOfOtherType(holder, ctx) ? loosened(out as object) : out
+  return hasOtherType(holder, ctx) ? loosened(out as object) : out
 }
 
 // 3.0 `items` applies one schema to every item, so a tuple becomes an array
@@ -330,23 +331,6 @@ function convertPatternProperties(
 function convertOneWay(item: unknown): unknown {
   state.hasOneWay ||= item === true
   return clone(item)
-}
-
-// Whether a nullable `type` only repeats those of the union beside it, as
-// SmallRye writes a described nullable `$ref`. ogen cannot read both.
-function repeatsType(schema: Record<string, unknown>, ctx: Context): boolean {
-  const { type } = schema
-  const branches = schema.anyOf ?? schema.oneOf
-  return (
-    Array.isArray(type) &&
-    type.includes('null') &&
-    Array.isArray(branches) &&
-    isAnnotatedOnly(schema, 'type', 'anyOf', 'oneOf') &&
-    branches.every((branch) => {
-      const target = follow(branch, ctx)
-      return isRecord(target) && [target.type].flat().every((item) => type.includes(item))
-    })
-  )
 }
 
 // 3.0 takes one type, which `SCHEMA_FIELDS` keeps, and marks null with
@@ -579,11 +563,8 @@ function finishType(
   out: Record<string, unknown>,
   schema: Record<string, unknown>,
   type: unknown,
-  ctx: Context,
 ): void {
-  if ((out.anyOf ?? out.oneOf) !== undefined && repeatsType(schema, ctx)) {
-    delete out.type
-  } else if (type === 'null' || Array.isArray(type)) {
+  if (type === 'null' || Array.isArray(type)) {
     convertType(out, type)
   }
   // Only null matches it. `enum` is set again to follow `type` and `nullable`.
@@ -738,13 +719,19 @@ function finishSchema(
       isRare ||= !COMMON_KEYWORDS.has(key)
     }
   }
+  let type = needsFinish ? keptType(input, ctx) : input.type
+  const isOther = type !== input.type
+  if (isOther) {
+    delete out.type
+  }
   // Nothing is left to finish, as in most schemas of a real document. An array
   // of anything still needs its `items`.
   if (
     !needsFinish &&
-    typeof schema.type === 'string' &&
-    schema.type !== 'null' &&
-    (schema.type !== 'array' || out.items !== undefined)
+    !isOther &&
+    typeof type === 'string' &&
+    type !== 'null' &&
+    (type !== 'array' || out.items !== undefined)
   ) {
     if ((LOOSE.size > 0 && holdsLoose(out)) || (state.hasOneWay && requiresOneWay(schema, ctx))) {
       LOOSE.add(out)
@@ -753,7 +740,7 @@ function finishSchema(
     return
   }
   // The null of a nullable value, the most common schema that is not finished yet.
-  if (schema.type === 'null' && Object.keys(schema).length === 1) {
+  if (type === 'null' && Object.keys(schema).length === 1) {
     Object.assign(out, onlyNull())
     return
   }
@@ -764,6 +751,7 @@ function finishSchema(
       items = { $ref: input.$ref }
     } else {
       schema = moveRef(out, input, input.$ref, ctx)
+      type = schema.type
     }
   }
   let isLooserConst = false
@@ -813,6 +801,8 @@ function finishSchema(
     ((LOOSE.size > 0 || out.oneOf !== undefined || out.not !== undefined) &&
       loosen(out, schema, ctx)) ||
     lost ||
+    // A list of types only goes where it says nothing more than the union.
+    (isOther && !Array.isArray(input.type)) ||
     constOutsideEnum ||
     isLooserConst ||
     items !== undefined ||
@@ -822,7 +812,6 @@ function finishSchema(
     (state.hasOneWay && requiresOneWay(schema, ctx))
   // Written 3.0-style in a 3.1 document, `nullable` can only mean what it means
   // in 3.0.
-  let { type } = schema
   if (schema.nullable === true && type !== undefined && !hasType(type, 'null')) {
     type = [type, 'null'].flat()
     loose = true
@@ -832,7 +821,7 @@ function finishSchema(
     out.enum = [...out.enum, null]
     loose = true
   }
-  finishType(out, schema, type, ctx)
+  finishType(out, schema, type)
   if (out.default !== undefined || (out.type === 'number' && out.enum !== undefined)) {
     unsettled.push(out)
   }

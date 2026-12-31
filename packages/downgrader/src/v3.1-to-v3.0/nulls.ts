@@ -17,6 +17,7 @@ import {
 } from './keywords'
 import { getAnnotatedRef, isInlined, wholeOf } from './references'
 import { cutHolders, nullPairs, unsettled } from './state'
+import { keptType } from './types'
 
 // The schema that a chain of `$ref`s from `value` ends at. A `$ref` back into
 // a target being inlined is cut to `{}`, which keeps nothing, and so is a
@@ -150,11 +151,13 @@ function rejectsNull(schema: unknown): boolean {
 
 // The schema that `schema` stands for, read through its `$ref`, which keeps
 // nothing where a copy cut it to `{}`. What `nullPair` reads as nullable tells
-// nothing either.
+// nothing either. Its `type` is the one that 3.0 keeps.
+// One of `"array"` beside the `$ref` makes a list of its target.
 export function throughRef(schema: unknown, ctx: Context): unknown {
   const ref = getRef(schema)
   let target = schema
-  if (ref !== undefined && nullPair(schema) === undefined) {
+  const isList = singleType((schema as Unchecked)?.type) === 'array'
+  if (ref !== undefined && !isList && nullPair(schema) === undefined) {
     target = cutHolders.has(schema) ? undefined : resolvePointer(ref, ctx)
     // A schema that is only a `$ref` into its own `$defs` becomes that definition.
     // Another `$ref` to the definition can take null too, by a `nullable: true` beside it.
@@ -164,7 +167,11 @@ export function throughRef(schema: unknown, ctx: Context): unknown {
       target = resolvePointer(definition!, ctx)
     }
   }
-  return nullPair(target) === undefined ? target : undefined
+  if (nullPair(target) !== undefined) {
+    return undefined
+  }
+  const type = isRecord(target) ? keptType(target, ctx) : undefined
+  return isRecord(target) && type !== target.type ? { ...target, type } : target
 }
 
 // A schema that rejects null by its `type`, read through one `$ref`.

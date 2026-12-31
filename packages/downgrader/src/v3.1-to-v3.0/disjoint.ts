@@ -4,6 +4,7 @@ import type { Context } from '../shared'
 import { getRef, hasType, isRecord, resolvePointer } from '../shared'
 import { follow } from './nulls'
 import { getAnnotatedRef } from './references'
+import { keptType } from './types'
 
 // What 3.0 keeps of a schema however loose the rest of it becomes: its type,
 // the properties that an object requires, in both directions or in one only,
@@ -53,7 +54,7 @@ function tagsOf(schema: Record<string, unknown>, ctx: Context): Tags {
     schema.patternProperties === undefined &&
     isAlone(schema)
   return {
-    type: schema.type,
+    type: keptType(schema, ctx),
     values,
     required,
     oneWay,
