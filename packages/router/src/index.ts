@@ -233,7 +233,9 @@ export function createPrefixMatcher(prefix: `/${string}`): (pathname: `/${string
   const text = start.endsWith('/') ? start.slice(0, -1) : start
   const last = text.slice(-1)
   // Every path is under `/`, though it has an empty segment.
-  const head = prefix === '/' ? [] : split(prefix).map(toSegment)
+  const segments = prefix === '/' ? [] : split(prefix)
+  // Text without a `{` or `%` is read as it is, as in `expand`.
+  const head = start === prefix ? segments : segments.map(toSegment)
 
   // oRPC tests each pending lazy router's prefix on every request, so the cheap
   // checks come first. The last char of `text` alone rules out most paths.
@@ -257,7 +259,10 @@ function matchesHead(head: readonly Pattern[], pathname: string): boolean {
     const text = pathname.slice(start, next - 1)
     // Any text will do for a param with none around it, so that isn't decoded.
     const plain = typeof expected !== 'string' && expected.key === 'a'
-    if (plain ? !text : !matchesPattern(expected, decode(text))) {
+    const segment = !plain && text.includes('%') ? decode(text) : text
+    // A literal is compared here first, as an app with no other text then never
+    // compiles `matchesPattern`.
+    if (plain ? !text : segment !== expected && !matchesPattern(expected, segment)) {
       return false
     }
     start = next
@@ -288,7 +293,9 @@ function expand<T>(node: Node<T>, index: number): void {
 
     if (text !== previous) {
       previous = text
-      segment = toSegment(text, index)
+      // Most text is a literal without escapes. An app with no other text then
+      // never compiles `toSegment`, `decode`, or a regex.
+      segment = text.includes('{') || text.includes('%') ? toSegment(text, index) : text
       if (typeof segment === 'string') {
         const literals = (node.literals ??= [])
         const nodes = (node.literalNodes ??= [])
@@ -365,16 +372,16 @@ function insert<E extends { readonly key: string }>(sorted: E[], entry: E): E {
 /** Reads a segment: its decoded text if it is a literal, or its param. */
 function toSegment(text: string, index: number): Pattern {
   // For a param, the text before it, its `+`, if any, its name, and the text
-  // after it. The first check saves an app without params the time to compile
-  // the regex.
-  const parts = text.includes('{') && text.split(PARAM)
-  if (!parts || parts.length === 1) {
+  // after it.
+  const parts = text.split(PARAM)
+  if (parts.length === 1) {
     return decode(text)
   }
 
   const name = parts[2]!
-  const before = decode(parts[0]!)
-  const after = decode(parts[3]!)
+  // Most params have no text around them, so an app may never compile `decode`.
+  const before = parts[0]! && decode(parts[0])
+  const after = parts[3]! && decode(parts[3])
   // The number sorts the param with more literal text first, as it always has
   // 10 digits, and JSON keeps one key from being the start of another.
   const key =

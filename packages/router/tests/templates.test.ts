@@ -49,15 +49,20 @@ describe('params with text around them in a segment', () => {
   })
 
   it('matches text around the param however the route percent-encodes it', () => {
-    const router = routerOf('/files/{name}%2Ejson', '/caf%C3%A9/{+path}/{id}%3Araw', '/p/{x}%2541')
+    const router = routerOf(
+      '/files/{name}%2Ejson',
+      '/caf%C3%A9/{+path}/{id}%3Araw',
+      '/p/%2541{x}%2541',
+    )
 
     expectMatches(router, {
       '/files/report.json': ['/files/{name}%2Ejson', { name: 'report' }],
       '/files/report%2ejson': ['/files/{name}%2Ejson', { name: 'report' }],
       '/files/report%2Exml': undefined,
       '/caf%C3%A9/a/b/1:raw': ['/caf%C3%A9/{+path}/{id}%3Araw', { path: 'a/b', id: '1' }],
-      '/p/1%2541': ['/p/{x}%2541', { x: '1' }],
-      '/p/1A': undefined,
+      '/p/%25411%2541': ['/p/%2541{x}%2541', { x: '1' }],
+      '/p/A1%2541': undefined,
+      '/p/%25411A': undefined,
     })
   })
 
