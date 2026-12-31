@@ -3,7 +3,6 @@
 
 import type { Context } from '../shared'
 import { getRef, isRecord, resolvePointer } from '../shared'
-import type { Unchecked } from './keywords'
 import { isAnnotatedOnly } from './keywords'
 import { isOtherType } from './references'
 
@@ -24,9 +23,8 @@ function isIdleType(schema: Record<string, unknown>, ctx: Context): boolean {
     branches.length > 0 &&
     isAnnotatedOnly(schema, 'type', 'anyOf', 'oneOf') &&
     branches.every((branch) => {
-      const ref = getRef(branch)
-      const target = ref === undefined ? branch : resolvePointer(ref, ctx)
-      if (!isRecord(target) || (ref !== undefined && (branch as Unchecked)?.type !== undefined)) {
+      const target = withoutRefs(branch, ctx)
+      if (!isRecord(target)) {
         return false
       }
       return Array.isArray(type)
@@ -34,4 +32,18 @@ function isIdleType(schema: Record<string, unknown>, ctx: Context): boolean {
         : isOtherType(type, target) || target.type === 'null'
     })
   )
+}
+
+// What a chain of `$ref`s ends at, unless a `type` stands beside one or it never ends.
+function withoutRefs(branch: unknown, ctx: Context): unknown {
+  const visited = new Set<string>()
+  let target = branch
+  for (let ref = getRef(target); ref !== undefined; ref = getRef(target)) {
+    if (visited.has(ref) || (target as Record<string, unknown>).type !== undefined) {
+      return undefined
+    }
+    visited.add(ref)
+    target = resolvePointer(ref, ctx)
+  }
+  return target
 }

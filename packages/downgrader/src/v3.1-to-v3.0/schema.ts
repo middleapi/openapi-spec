@@ -801,7 +801,8 @@ function finishSchema(
     ((LOOSE.size > 0 || out.oneOf !== undefined || out.not !== undefined) &&
       loosen(out, schema, ctx)) ||
     lost ||
-    isOther ||
+    // A list of types only goes where it says nothing more than the union.
+    (isOther && !Array.isArray(input.type)) ||
     constOutsideEnum ||
     isLooserConst ||
     items !== undefined ||

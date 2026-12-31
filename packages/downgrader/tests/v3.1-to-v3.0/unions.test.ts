@@ -1812,6 +1812,26 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
+  it('drops a list of types that only repeats those of the union beside it', () => {
+    const type = ['string', 'null']
+    const text = { $ref: '#/components/schemas/Text' }
+    const alias = { $ref: '#/components/schemas/Alias' }
+    const nullable = { type, anyOf: [{ type: 'string' }, { type: 'null' }] }
+    const schemas = {
+      Text: { type: 'string' },
+      Alias: text,
+      Use: { type, description: 'd', anyOf: [alias, { type: 'null' }] },
+      // Nothing gets looser, so what holds it keeps its meaning.
+      Not: { not: nullable },
+    }
+    expect(convert({ components: { schemas } } as any).components?.schemas).toEqual({
+      Text: { type: 'string' },
+      Alias: text,
+      Use: { description: 'd', anyOf: [alias, onlyNull] },
+      Not: { not: { type: 'string', nullable: true } },
+    })
+  })
+
   it('keeps an anyOf where a wrong type in a branch goes', () => {
     const short = { type: 'string', maxLength: 4 }
     const downgrade = (...oneOf: unknown[]) => downgradeSchemaV31ToV30({ oneOf } as never)
