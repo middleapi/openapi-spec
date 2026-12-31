@@ -1570,9 +1570,9 @@ describe('downgradeSchemaV31ToV30', () => {
           oneOf: [{ $ref: '#/components/schemas/Cat' }, { $ref: '#/components/schemas/Name' }],
         }),
       ).toEqual({ anyOf: [ref, onlyNull] })
-      // A union with a `type` counts by that `type` alone, and one with no branches not at all.
+      // A `type` that only repeats the union beside it does not count, nor a union with no branches.
       expect(pet({ type: ['object', 'null'], anyOf: [{ type: 'object' }] })).toEqual({
-        anyOf: [ref, onlyNull],
+        oneOf: [ref, onlyNull],
       })
       expect(pet({ anyOf: [] })).toEqual({ anyOf: [ref, onlyNull] })
       // msgspec writes an `Enum` with no `type`.
@@ -2024,7 +2024,7 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
-  it('drops a nullable type that only repeats those of the union beside it, as SmallRye writes it', () => {
+  it('drops a list of types that only repeats those of the union beside it, as SmallRye writes one', () => {
     const user = { $ref: '#/components/schemas/User' }
     const loop = { $ref: '#/components/schemas/Loop' }
     const none = { type: 'null' }
@@ -2037,6 +2037,7 @@ describe('downgradeSchemaV31ToV30', () => {
             Ref: { type: ['object', 'null'], description: 'd', anyOf: [user, none] },
             Enum: { type: ['string', 'null'], anyOf: [{ type: 'string', enum: ['a'] }, none] },
             One: { type: ['object', 'null'], oneOf: [user, none] },
+            Two: { type: ['string', 'object'], anyOf: [{ type: 'string', minLength: 1 }, user] },
             // The type narrows these, or belongs to a keyword beside it.
             Wider: { type: ['string', 'null'], anyOf: [{ type: ['string', 'number'] }, none] },
             Beside: { type: ['object', 'null'], minProperties: 1, anyOf: [user, none] },
@@ -2054,6 +2055,7 @@ describe('downgradeSchemaV31ToV30', () => {
       Ref: { description: 'd', oneOf: [user, onlyNull] },
       Enum: { type: 'string', nullable: true, enum: ['a', null] },
       One: { oneOf: [user, onlyNull] },
+      Two: { anyOf: [{ type: 'string', minLength: 1 }, user] },
       Wider: {
         type: 'string',
         nullable: true,

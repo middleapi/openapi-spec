@@ -80,19 +80,24 @@ function isRemovedBesideRef(value: Record<string, unknown>, key: string, ctx: Co
     IDENTIFIER_KEYWORDS.has(key) ||
     key === 'discriminator' ||
     (key === 'nullable' && value.type === undefined) ||
-    (key === 'type' && isOfOtherType(value, ctx)) ||
+    (key === 'type' && hasOtherType(value, ctx)) ||
     (!isAnnotation(key) && repeatsTarget(value, key, ctx))
   )
 }
 
 // Whether the `type` beside a `$ref` is not the target's, as Uber Eats writes
 // `type: "object"` beside one to a list. Nothing matches both, and tools read the
-// target. One of `"array"` makes a list of it.
-export function isOfOtherType(value: unknown, ctx: Context): boolean {
+// target.
+export function hasOtherType(value: unknown, ctx: Context): boolean {
   const { $ref, type } = value as Record<string, unknown>
-  const target = typeof type === 'string' ? resolvePointer($ref as string, ctx) : undefined
+  return type !== undefined && isOtherType(type, resolvePointer($ref as string, ctx))
+}
+
+// One of `"array"` beside a `$ref` makes a list of its target.
+export function isOtherType(type: unknown, target: unknown): boolean {
   const other = isRecord(target) ? singleType(target.type) : undefined
   return (
+    typeof type === 'string' &&
     other !== undefined &&
     type !== other &&
     type !== 'array' &&

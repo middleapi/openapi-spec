@@ -1775,4 +1775,68 @@ describe('downgradeSchemaV31ToV30', () => {
       anyOf: [{}, { type: 'string' }],
     })
   })
+
+  it('drops a type that no branch of the union beside it has', () => {
+    const text = { $ref: '#/components/schemas/Text' }
+    const branches: OpenAPIV3_1.SchemaObject[] = [{ type: 'string' }, { type: 'integer' }]
+    const union = { oneOf: branches }
+    const schemas = (values: Record<string, unknown>) =>
+      convert({ components: { schemas: { Text: { type: 'string' }, ...values } } } as any)
+        .components?.schemas
+    expect(
+      schemas({
+        Id: { type: 'object', description: 'd', ...union },
+        Ref: { type: 'object', anyOf: [text, { type: 'boolean' }] },
+        Nullable: { type: 'object', oneOf: [text, { type: 'null' }] },
+        // Nothing but the string matched it, so it takes no integer.
+        Not: { not: { type: 'object', ...union } },
+        // One branch has it, or something else stands beside it.
+        Same: { type: 'number', ...union },
+        Beside: { type: 'object', required: ['a'], ...union },
+        Unknown: { type: 'object', anyOf: [{}, { type: 'string' }] },
+        Any: { type: 'object', anyOf: [true, { type: 'string' }] },
+        // The `type` beside this `$ref` makes a list of its target.
+        List: { type: 'object', anyOf: [{ ...text, type: 'array' }, { type: 'string' }] },
+      }),
+    ).toEqual({
+      Text: { type: 'string' },
+      Id: { description: 'd', ...union },
+      Ref: { oneOf: [text, { type: 'boolean' }] },
+      Nullable: { oneOf: [text, onlyNull] },
+      Not: {},
+      Same: { type: 'number', ...union },
+      Beside: { type: 'object', required: ['a'], ...union },
+      Unknown: { type: 'object', anyOf: [{}, { type: 'string' }] },
+      Any: { type: 'object', anyOf: [{}, { type: 'string' }] },
+      List: { type: 'object', oneOf: [{ type: 'array', items: text }, { type: 'string' }] },
+    })
+  })
+
+  it('keeps an anyOf where a wrong type in a branch goes', () => {
+    const short = { type: 'string', maxLength: 4 }
+    const downgrade = (...oneOf: unknown[]) => downgradeSchemaV31ToV30({ oneOf } as never)
+    expect(downgrade({ type: 'object', anyOf: [{ type: 'string' }] }, short)).toEqual({
+      type: 'string',
+    })
+    // A list of `Item`, which can be null in 3.0.
+    const ref = (name: string, type: string) => ({
+      $ref: `#/components/schemas/${name}`,
+      type: [type, 'null'],
+    })
+    const schemas = {
+      Item: { type: 'number' },
+      Items: { oneOf: [{ type: 'object' }, ref('Item', 'array')] },
+      Owner: { oneOf: [ref('Items', 'string'), { type: 'null' }] },
+    }
+    expect(convert({ components: { schemas } } as any).components?.schemas?.Owner).toEqual({
+      anyOf: [
+        { type: 'string', nullable: true, allOf: [{ $ref: '#/components/schemas/Items' }] },
+        onlyNull,
+      ],
+    })
+    // One that holds itself.
+    const self = { $ref: '#/components/schemas/Self', type: 'array' }
+    const Self = { type: 'integer', oneOf: [self, { type: 'null' }] }
+    expect(() => convert({ components: { schemas: { Self } } } as any)).not.toThrow()
+  })
 })
