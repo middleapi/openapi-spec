@@ -759,7 +759,8 @@ function finishSchema(
       items = { $ref: input.$ref }
     } else {
       schema = moveRef(out, input, input.$ref, ctx)
-      type = schema.type
+      // Only the annotations may be left beside the `$ref`.
+      type = schema === input ? type : undefined
     }
   }
   let isLooserConst = false
