@@ -3,19 +3,28 @@
 
 import type { Context } from '../shared'
 import { getRef, isRecord, resolvePointer } from '../shared'
-import { isAnnotatedOnly } from './keywords'
+import { isAnnotatedOnly, isOfType, isOnlyNull, singleType } from './keywords'
 import { isOtherType } from './references'
 
 export function keptType(schema: Record<string, unknown>, ctx: Context): unknown {
   const { type } = schema
-  return type === undefined || isIdleType(schema, ctx) ? undefined : type
+  return type === undefined || isIdleType(schema, ctx) || isValue(schema) ? undefined : type
+}
+
+// Whether `type: "object"` stands beside plain values, as some write it.
+function isValue(schema: Record<string, unknown>): boolean {
+  return (
+    singleType(schema.type) === 'object' &&
+    holdsNone(schema.const === undefined ? schema.enum : [schema.const], 'object') &&
+    isAnnotatedOnly(schema, 'type', 'enum', 'const')
+  )
 }
 
 // Whether a list of types only repeats those of the union beside it, as SmallRye
 // writes a described nullable `$ref`, or a `type` is that of no branch, as many write
 // `"object"` beside plain values. ogen cannot read either, and OpenAPI Generator's
 // Python client cannot be imported with such a list.
-function isIdleType(schema: Record<string, unknown>, ctx: Context): boolean {
+export function isIdleType(schema: Record<string, unknown>, ctx: Context): boolean {
   const { type } = schema
   const branches = schema.anyOf ?? schema.oneOf
   return (
@@ -46,4 +55,15 @@ function withoutRefs(branch: unknown, ctx: Context): unknown {
     target = resolvePointer(ref, ctx)
   }
   return target
+}
+
+// Whether no value of an `enum` is of the one `type` beside it.
+export function holdsNone(values: unknown, types: unknown): boolean {
+  const type = singleType(types)
+  return (
+    Array.isArray(values) &&
+    type !== undefined &&
+    !isOnlyNull(values) &&
+    !values.some((value) => value !== null && isOfType(value, type))
+  )
 }

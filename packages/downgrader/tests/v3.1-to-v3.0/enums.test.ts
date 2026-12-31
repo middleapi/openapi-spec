@@ -160,10 +160,10 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(downgradeSchemaV31ToV30({ type: 'array', const: { a: 1 } })).toEqual({
       type: 'array',
       items: {},
-      enum: [{ a: 1 }],
     })
     expect(downgradeSchemaV31ToV30({ type: 'object', const: [1] })).toEqual({
-      type: 'object',
+      type: 'array',
+      items: {},
       enum: [[1]],
     })
     expect(downgradeSchemaV31ToV30({ const: [1], minItems: 1 })).toEqual({
@@ -196,10 +196,6 @@ describe('downgradeSchemaV31ToV30', () => {
     expect(downgradeSchemaV31ToV30({ enum: [{ code: 1000 }], minProperties: 1 })).toEqual({
       type: 'object',
       minProperties: 1,
-      enum: [{ code: 1000 }],
-    })
-    expect(downgradeSchemaV31ToV30({ type: 'string', enum: [{ code: 1000 }] })).toEqual({
-      type: 'string',
       enum: [{ code: 1000 }],
     })
     expect(downgradeSchemaV31ToV30({ enum: [{ code: 1000 }, null] })).toEqual({
@@ -839,7 +835,7 @@ describe('downgradeSchemaV31ToV30', () => {
     })
   })
 
-  it('keeps the enum of an array that lists arrays or null, or stands beside other items', () => {
+  it('keeps the enum of an array that lists arrays or null, but not one beside other items', () => {
     expect(downgradeSchemaV31ToV30({ type: 'array', enum: [['a'], ['b']] })).toStrictEqual({
       type: 'array',
       enum: [['a'], ['b']],
@@ -853,7 +849,6 @@ describe('downgradeSchemaV31ToV30', () => {
     })
     expect(downgradeSchemaV31ToV30({ type: 'array', enum: ['a'], items: true })).toStrictEqual({
       type: 'array',
-      enum: ['a'],
       items: {},
     })
     expect(
@@ -862,8 +857,55 @@ describe('downgradeSchemaV31ToV30', () => {
         enum: ['a'],
         prefixItems: [{ type: 'string' }],
       }),
-    ).toHaveProperty('enum', ['a'])
+    ).toStrictEqual({ type: 'array', items: {} })
   })
+
+  it.each([
+    [{ type: 'string', enum: [true, false] }, { type: 'string' }],
+    [
+      { type: 'integer', enum: ['0 = Pending', '1 = Canceled'], default: 0 },
+      { type: 'integer', default: 0 },
+    ],
+    [
+      { type: ['integer', 'null'], enum: ['1', null] },
+      { type: 'integer', nullable: true },
+    ],
+    [{ type: 'boolean', const: 'yes' }, { type: 'boolean' }],
+    [
+      { type: 'object', enum: ['low', 'high'] },
+      { type: 'string', enum: ['low', 'high'] },
+    ],
+    [
+      { type: ['object', 'null'], enum: ['low', null] },
+      { type: 'string', nullable: true, enum: ['low', null] },
+    ],
+    [
+      { type: 'object', additionalProperties: { type: 'string' }, enum: ['low', 'high'] },
+      { type: 'object', additionalProperties: { type: 'string' } },
+    ],
+    // It takes more now, so a `not` around it would reject more.
+    [{ not: { type: ['object', 'null'], enum: ['low'] } }, {}],
+    // One that fits is enough.
+    [
+      { type: 'string', enum: ['yes', false] },
+      { type: 'string', enum: ['yes', false] },
+    ],
+    // Two branches can match now.
+    [
+      {
+        oneOf: [
+          { type: 'string', enum: [1] },
+          { type: 'string', enum: ['a'] },
+        ],
+      },
+      { type: 'string', anyOf: [{ type: 'string' }, { type: 'string', enum: ['a'] }] },
+    ],
+  ])(
+    'drops an enum that holds no value of its type, or the type object: %j',
+    (schema, expected) => {
+      expect(downgradeSchemaV31ToV30(schema as OpenAPIV3_1.SchemaObject)).toEqual(expected)
+    },
+  )
 
   it('keeps meaning an empty enum, which 3.0 forbids, as a schema that rejects every value', () => {
     expect(downgradeSchemaV31ToV30({ type: 'string', enum: [] })).toEqual({
