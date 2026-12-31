@@ -41,6 +41,21 @@ describe('unusual input', () => {
     expect(downgradeSchemaV31ToV30({ maximum: 5, exclusiveMaximum: 10 })).toEqual({ maximum: 5 })
   })
 
+  it('reads a type that does not exist in a list beside a $ref', () => {
+    const Id = { type: 'integer' }
+    const $ref = '#/components/schemas/Id'
+    const schemas = {
+      Id,
+      Known: { $ref, type: ['string', 'int'] },
+      Unknown: { $ref, type: ['integer', 'null', 'date'], minimum: 1 },
+    }
+    expect(convert({ components: { schemas: schemas as any } }).components!.schemas).toEqual({
+      Id,
+      Known: { type: 'integer', oneOf: [{ type: 'string' }, { type: 'integer' }] },
+      Unknown: { type: 'integer', nullable: true, minimum: 1, allOf: [{ $ref }] },
+    })
+  })
+
   // YAML reads `type: [string, null]`, as TCGdex writes it, with a bare null.
   it('reads a null in a type list as "null"', () => {
     expect(downgradeSchemaV31ToV30({ type: ['string', null] } as never)).toEqual({
