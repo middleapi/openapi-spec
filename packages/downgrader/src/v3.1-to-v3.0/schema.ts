@@ -357,7 +357,7 @@ function convertType(out: Record<string, unknown>, type: 'null' | string[]): voi
           }
           branch.enum = values
         }
-        for (const key of TYPE_KEYWORDS.get(item) ?? []) {
+        for (const key of TYPE_KEYWORDS.get(item)!) {
           if (out[key] !== undefined) {
             branch[key] = out[key]
           }
@@ -719,10 +719,18 @@ function finishSchema(
       isRare ||= !COMMON_KEYWORDS.has(key)
     }
   }
-  let type = needsFinish ? keptType(input, ctx) : input.type
+  let { type } = schema
+  if (needsFinish || !TYPE_KEYWORDS.has(type)) {
+    type = keptType(input, ctx)
+  }
   const isOther = type !== input.type
   if (isOther) {
-    delete out.type
+    const single = singleType(type)
+    if (single === undefined) {
+      delete out.type
+    } else {
+      out.type = single
+    }
   }
   // Nothing is left to finish, as in most schemas of a real document. An array
   // of anything still needs its `items`.

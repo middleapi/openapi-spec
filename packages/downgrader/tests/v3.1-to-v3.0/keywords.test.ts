@@ -607,10 +607,37 @@ describe('downgradeSchemaV31ToV30', () => {
   it('keeps items and properties beside an unknown type or none', () => {
     const both = { items: { type: 'string' }, properties: { a: { type: 'string' } } }
     expect(downgradeSchemaV31ToV30(both as any)).toEqual(both)
-    expect(downgradeSchemaV31ToV30({ type: 'list', ...both } as any)).toEqual({
-      type: 'list',
-      ...both,
-    })
+    expect(downgradeSchemaV31ToV30({ type: 'list', ...both } as any)).toEqual(both)
+  })
+
+  it.each<[object, OpenAPIV3_0.SchemaObject]>([
+    [{ type: 'int' }, { type: 'integer' }],
+    [
+      { type: 'int', enum: [1, 2], description: 'd' },
+      { type: 'integer', enum: [1, 2], description: 'd' },
+    ],
+    [
+      { type: 'float', maximum: 5 },
+      { type: 'number', maximum: 5 },
+    ],
+    [
+      { type: 'bool', nullable: true },
+      { type: 'boolean', nullable: true },
+    ],
+    [{ type: 'date', description: 'd' }, { description: 'd' }],
+    [
+      { type: 'array', items: { type: '' } },
+      { type: 'array', items: {} },
+    ],
+    [
+      { type: 'any', enum: ['a', 'b'] },
+      { type: 'string', enum: ['a', 'b'] },
+    ],
+    // It took every value, so it still does.
+    [{ not: { type: 'date' } }, {}],
+    [{ not: { type: 'int' } }, {}],
+  ])('replaces a type that does not exist: %j', (schema, expected) => {
+    expect(downgradeSchemaV31ToV30(schema as OpenAPIV3_1.SchemaObject)).toEqual(expected)
   })
 
   it('keeps every keyword 3.0 shares as it is', () => {

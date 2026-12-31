@@ -3,12 +3,32 @@
 
 import type { Context } from '../shared'
 import { getRef, isRecord, resolvePointer } from '../shared'
-import { isAnnotatedOnly, isOfType, isOnlyNull, singleType } from './keywords'
+import { isAnnotatedOnly, isOfType, isOnlyNull, singleType, TYPE_KEYWORDS } from './keywords'
 import { isOtherType } from './references'
+
+// What some documents name as in a programming language.
+const OTHER_NAMES = new Map<unknown, string>([
+  ['bool', 'boolean'],
+  ['float', 'number'],
+  ['int', 'integer'],
+])
 
 export function keptType(schema: Record<string, unknown>, ctx: Context): unknown {
   const { type } = schema
-  return type === undefined || isIdleType(schema, ctx) || isValue(schema) ? undefined : type
+  if (type === undefined || isIdleType(schema, ctx) || isValue(schema)) {
+    return undefined
+  }
+  if (Array.isArray(type) ? type.every(isKnown) : isKnown(type)) {
+    return type
+  }
+  const types: unknown[] = [type].flat()
+  const names = new Set(types.map((item) => (isKnown(item) ? item : OTHER_NAMES.get(item))))
+  names.delete(undefined)
+  return names.size > 1 ? [...names] : [...names][0]
+}
+
+function isKnown(type: unknown): boolean {
+  return typeof type !== 'string' || type === 'null' || TYPE_KEYWORDS.has(type)
 }
 
 // Whether `type: "object"` stands beside plain values, as some write it.

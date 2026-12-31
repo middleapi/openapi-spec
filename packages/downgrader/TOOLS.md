@@ -507,7 +507,7 @@ We tried 7.29. Look for your client below, and under [Several clients](#several-
 
 ### Orval 8.57
 
-- Writes nothing for a 3.0 document with a mistake that it lets pass in 3.1, such as `type: "int"`, `properties: null` or a `discriminator` that is a string. The error it prints names the place to correct.
+- Writes nothing for a 3.0 document with a mistake that it lets pass in 3.1, such as a `discriminator` that is a string. The error it prints names the place to correct.
 - The file that its Zod client writes throws on import for a string with three patterns, and for a nullable one with two, such as `z.string().regex(/a/).regex(/b/).nullable()`. From 3.1 it does not. One pattern that checks all of them works.
 - Its Zod client leaves null out of a nullable array that is a whole body or response, such as `z.array(z.string()).nullable()`. From 3.1 it does not.
 - Types a component that takes any value as an empty interface, which leaves out null, from 3.1 too. In 3.0, `z.json()` becomes such a component. An inline `z.unknown()` keeps null.
