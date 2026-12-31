@@ -26,6 +26,33 @@ describe('percent-encoding', () => {
     })
   })
 
+  it('tells close texts apart in every part of a route, and keeps them in values', () => {
+    // Letter case, spaces, the two ways to write an accent, and `%41`, which is
+    // `A` if decoded twice
+    const texts = ['a', 'A', ' ', ' a', 'a ', 'é', 'e\u0301', '%2541']
+    const routesOf = (text: string): `/${string}`[] => [
+      `/1/{x}/${text}`,
+      `/2/${text}{x}`,
+      `/3/{x}${text}`,
+      `/4/{+x}/${text}`,
+      `/5/${text}{+x}`,
+      `/6/{+x}${text}`,
+    ]
+    const router = routerOf(...texts.map((text) => `/${text}` as const), ...texts.flatMap(routesOf))
+
+    for (const text of texts) {
+      expectMatches(router, { [`/${text}`]: [`/${text}`] })
+      for (const route of routesOf(text)) {
+        for (const other of texts) {
+          const value = route.includes('+') ? `1${other}1/${other}/1${other}1` : `1${other}1`
+          expectMatches(router, {
+            [route.replace(/\{.*\}/, value)]: [route, { x: decodeURIComponent(value) }],
+          })
+        }
+      }
+    }
+  })
+
   it('decodes the last segments of long routes and requests', () => {
     const router = routerOf(
       '/a/long/static/path/caf%C3%A9',

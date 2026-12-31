@@ -127,6 +127,7 @@ describe('createPrefixMatcher', () => {
       '/a%2525b': false,
     })
     expectPrefix('/a%2541', { '/a%2541': true, '/a%41': false, '/aA': false })
+    expectPrefix('/{x}/%2541', { '/1/%2541': true, '/1/%41': false })
     expectPrefix('/api', { '/api/%ZZ': true, '/api/%': true, '/%ZZ': false, '/api%ZZ': false })
     expectPrefix('/caf%C3%A9', {
       '/café': true,
@@ -145,11 +146,25 @@ describe('createPrefixMatcher', () => {
       '/1': false,
     })
     expectPrefix('/a/%7Bid%7D', { '/%61/{id}': true, '/%61/1': false })
+    expectPrefix('/a', { '/%61/b%20c': true, '/%62/a%20c': false })
     expectPrefix('/v1^beta', {
       '/v1^beta/info': true,
       '/v1%5Ebeta/info': true,
       '/v1beta/info': false,
     })
+  })
+
+  it('tells close texts apart, before and after a param', () => {
+    // As in the test of the router in `encoding.test.ts`
+    const texts = ['a', 'A', ' ', ' a', 'a ', 'é', 'e\u0301', '%2541']
+
+    for (const text of texts) {
+      for (const other of texts) {
+        expectPrefix(`/${text}`, { [`/${other}/1`]: text === other })
+        expectPrefix(`/${text}/{x}`, { [`/${other}/1`]: text === other })
+        expectPrefix(`/{x}/${text}`, { [`/1/${other}`]: text === other })
+      }
+    }
   })
 
   it('keeps empty segments and encoded slashes in a prefix', () => {

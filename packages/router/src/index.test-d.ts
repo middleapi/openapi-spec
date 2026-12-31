@@ -1,7 +1,10 @@
 import { createPrefixMatcher, Router } from '@openapi-spec/router'
 
 const router = new Router<string>()
-router.match('GET', '/users/1')?.params satisfies Record<string, string> | undefined
+router.match('GET', '/users/1')! satisfies {
+  data: string
+  params: Record<string, string> | undefined
+}
 
 // Only the types reject a path without a leading slash: nothing throws for one.
 // @ts-expect-error
