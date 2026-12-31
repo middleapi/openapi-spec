@@ -33,16 +33,20 @@ We wrote 95 random oRPC operations with Zod, Valibot and ArkType, generated a cl
 
 For `rust`, we added the `chrono` crate that it leaves out. The schemas are more complex than those of most APIs, so expect fewer failures in yours. A client that compiles can still misread a value, so see the entries of your generator too.
 
-We also tried whole public documents, of up to 400 KB for the first three, 300 KB for Kiota and 250 KB for the last two:
+We also tried whole public documents, of up to 400 KB for the first three, 300 KB for Kiota and 250 KB for the others, with a quarter of them for the last three:
 
-| Client                    | Documents | From 3.1 | From 3.0 |
-| ------------------------- | --------- | -------- | -------- |
-| NSwag                     | 8,836     | 7,300    | 7,685    |
-| oapi-codegen              | 8,836     | 7,112    | 7,332    |
-| ogen (generates)          | 8,836     | 6,865    | 7,350    |
-| Kiota                     | 8,729     | 8,241    | 8,345    |
-| OpenAPI Generator, `go`   | 8,672     | 7,166    | 7,358    |
-| OpenAPI Generator, `java` | 8,672     | 7,697    | 7,958    |
+| Client                                | Documents | From 3.1 | From 3.0 |
+| ------------------------------------- | --------- | -------- | -------- |
+| NSwag                                 | 8,836     | 7,300    | 7,692    |
+| oapi-codegen                          | 8,836     | 7,112    | 7,379    |
+| ogen (generates)                      | 8,836     | 6,865    | 7,412    |
+| Kiota                                 | 8,729     | 8,241    | 8,346    |
+| OpenAPI Generator, `go`               | 8,672     | 7,166    | 7,389    |
+| OpenAPI Generator, `java`             | 8,672     | 7,697    | 8,006    |
+| OpenAPI Generator, `python`           | 8,672     | 7,538    | 7,790    |
+| OpenAPI Generator, `rust`             | 2,165     | 1,853    | 1,888    |
+| OpenAPI Generator, `typescript-axios` | 2,173     | 2,040    | 2,095    |
+| OpenAPI Generator, `typescript-fetch` | 2,177     | 1,866    | 1,969    |
 
 Nearly all of the others fail from both, often for names that clash or for mistakes in the document.
 
@@ -172,6 +176,8 @@ Refitter 2.4 writes its C# types with NSwag, so most of these apply to it too.
 - Its C# client sends `false`, `0` or the first `enum` value for an optional boolean, number, enum or `const` left unset, unless `GenerateOptionalPropertiesAsNullable` is on. So it does from 3.1.
 - Its C# client does not compile an `enum` of integers with one over 32 bits, such as Pydantic's `Literal[1, 5000000000]`, from 3.1 too. `json_schema_extra={"format": "int64"}` helps.
 - Its C# client does not compile a response for a range of statuses, such as `4XX`, from 3.1 too.
+- Its C# client does not compile a component named `Client`, as its own class has that name, from 3.1 too. Set `ClassName` to another one.
+- Stops at an `x-enumDescriptions` that is an object, from 3.1 too. It reads only a list.
 - Its C# client does not compile a response that lists a file before JSON, unless another operation returns only a file, from 3.1 too.
 - Its C# client does not compile an optional header that is a date-time, or a header that is a list of a named enum, from 3.1 too.
 - Its C# client throws on null in a property without a `type`, as `z.unknown()` writes. `nullable: true` there helps, but Ajv 8 refuses one without a `type`, so the output has none. 3.1 has the problem too.
