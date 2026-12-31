@@ -907,6 +907,17 @@ describe('downgradeSchemaV31ToV30', () => {
     },
   )
 
+  it('still tells objects apart by a tag that loses its type object', () => {
+    const tagged = (kind: string) => ({
+      type: 'object',
+      properties: { kind: { type: 'object', enum: [kind] }, id: { type: 'int' } },
+      required: ['kind'],
+    })
+    expect(downgradeSchemaV31ToV30({ oneOf: [tagged('a'), tagged('b')] } as never)).toHaveProperty(
+      'oneOf',
+    )
+  })
+
   it('keeps meaning an empty enum, which 3.0 forbids, as a schema that rejects every value', () => {
     expect(downgradeSchemaV31ToV30({ type: 'string', enum: [] })).toEqual({
       type: 'string',

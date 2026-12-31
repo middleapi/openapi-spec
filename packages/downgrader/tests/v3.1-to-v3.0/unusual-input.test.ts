@@ -29,8 +29,14 @@ describe('unusual input', () => {
     })
     // A type that does not exist, named like a key every object has.
     expect(downgradeSchemaV31ToV30({ type: ['string', 'constructor'] as any })).toEqual({
-      anyOf: [{ type: 'string' }, { type: 'constructor' }],
+      type: 'string',
     })
+    expect(downgradeSchemaV31ToV30({ type: ['int', 'integer', 'string'] as any })).toEqual({
+      oneOf: [{ type: 'integer' }, { type: 'string' }],
+    })
+    expect(downgradeSchemaV31ToV30({ type: ['date'] as any })).toEqual({})
+    // It takes more now, so a `not` around it would reject more.
+    expect(downgradeSchemaV31ToV30({ not: { type: ['string', 'int'] as any } })).toEqual({})
     expect(downgradeSchemaV31ToV30({ type: ['string'] })).toEqual({ type: 'string' })
     expect(downgradeSchemaV31ToV30({ maximum: 5, exclusiveMaximum: 10 })).toEqual({ maximum: 5 })
   })

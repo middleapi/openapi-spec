@@ -47,7 +47,7 @@ function tagsOf(schema: Record<string, unknown>, ctx: Context): Tags {
     if (
       Array.isArray(held) &&
       held.every((item) => typeof item !== 'object' || item === null) &&
-      !holdsNone(held, (property as Record<string, unknown>).type)
+      !holdsNone(held, keptType(property as Record<string, unknown>, ctx))
     ) {
       values.set(name, held)
     }

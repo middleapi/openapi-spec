@@ -1834,7 +1834,13 @@ describe('downgradeSchemaV31ToV30', () => {
 
   it('keeps an anyOf where a wrong type in a branch goes', () => {
     const short = { type: 'string', maxLength: 4 }
+    const least = { type: 'number', minimum: 4 }
     const downgrade = (...oneOf: unknown[]) => downgradeSchemaV31ToV30({ oneOf } as never)
+    expect(downgrade({ type: 'date' }, short)).toEqual({ anyOf: [{}, short] })
+    expect(downgrade({ type: 'int' }, least)).toEqual({
+      type: 'number',
+      anyOf: [{ type: 'integer' }, least],
+    })
     expect(downgrade({ type: 'object', anyOf: [{ type: 'string' }] }, short)).toEqual({
       type: 'string',
     })
