@@ -4,7 +4,7 @@ import type { Context } from '../shared'
 import { getRef, hasType, isRecord, resolvePointer } from '../shared'
 import { follow } from './nulls'
 import { getAnnotatedRef } from './references'
-import { keptType } from './types'
+import { holdsNone, keptType } from './types'
 
 // What 3.0 keeps of a schema however loose the rest of it becomes: its type,
 // the properties that an object requires, in both directions or in one only,
@@ -44,7 +44,11 @@ function tagsOf(schema: Record<string, unknown>, ctx: Context): Tags {
           ? property.enum
           : [property.const]
         : undefined
-    if (Array.isArray(held) && held.every((item) => typeof item !== 'object' || item === null)) {
+    if (
+      Array.isArray(held) &&
+      held.every((item) => typeof item !== 'object' || item === null) &&
+      !holdsNone(held, (property as Record<string, unknown>).type)
+    ) {
       values.set(name, held)
     }
   }

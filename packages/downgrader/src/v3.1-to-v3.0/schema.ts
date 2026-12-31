@@ -73,7 +73,7 @@ import {
   state,
   unsettled,
 } from './state'
-import { keptType } from './types'
+import { holdsNone, isIdleType, keptType } from './types'
 import { holdsOnly, valueTypes } from './unions'
 
 const convertUnion = list(convertBranch)
@@ -784,6 +784,11 @@ function finishSchema(
     schema.const !== undefined &&
     Array.isArray(schema.enum) &&
     !includesJson(schema.enum, schema.const)
+  // Nothing matches it, and ogen and many clients stop at one such as `[true]` in a string.
+  const fitsNone = holdsNone(out.enum, type)
+  if (fitsNone) {
+    delete out.enum
+  }
   const lost = isRare && finishRare(out, schema, ctx)
   // A `format` says nothing more about a single string, but oapi-codegen stops
   // at an `enum` with one, as ArkType 2 writes for the nil UUID in a union, and
@@ -802,8 +807,9 @@ function finishSchema(
       loosen(out, schema, ctx)) ||
     lost ||
     // A list of types only goes where it says nothing more than the union.
-    (isOther && !Array.isArray(input.type)) ||
+    (isOther && !(Array.isArray(input.type) && isIdleType(input, ctx))) ||
     constOutsideEnum ||
+    fitsNone ||
     isLooserConst ||
     items !== undefined ||
     isEmptyList(schema.oneOf) ||
